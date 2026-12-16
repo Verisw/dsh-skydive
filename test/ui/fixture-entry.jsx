@@ -155,6 +155,7 @@ async function boot() {
   let autoRunMs = 0
   let runTimer = null
   let clock = 0
+  let voiceFailure = null
   const events = []
   const listeners = new Set()
   const state = {
@@ -251,6 +252,30 @@ async function boot() {
   const ctx = {
     uiSession: { adapter: { current: bindingStore } },
     sessions: { list: listStore },
+    remote: {
+      speech: {
+        async catalog() {
+          return {
+            ok: true,
+            value: {
+              maxAudioBytes: 4 * 1024 * 1024,
+              maxDurationSeconds: 120,
+              providers: [
+                { id: 'deepseek-asr', name: 'DeepSeek', location: 'cloud', languages: ['auto'], preparation: { phase: 'ready' } },
+                { id: 'sensevoice-local', name: 'SenseVoiceSmall', location: 'host-local', languages: ['auto', 'zh', 'en', 'yue', 'ja', 'ko'], preparation: { phase: 'standby' } },
+              ],
+              selection: { mode: 'auto', providerId: 'deepseek-asr', language: 'auto' },
+            },
+          }
+        },
+        async transcribe(request, signal) {
+          events.push({ type: 'transcribe', ...request })
+          if (signal?.aborted) return { ok: false, error: { code: 'aborted', message: '已取消' } }
+          if (voiceFailure) return { ok: false, error: voiceFailure }
+          return { ok: true, value: { text: '把设置打开', audioSeconds: 1.1, inferenceSeconds: 0.2 } }
+        },
+      },
+    },
     slots: {
       inject(_name, callback) { callback(); return () => {} },
       register(definition, component) {
@@ -291,6 +316,9 @@ async function boot() {
     setRunning(value) {
       running = Boolean(value)
       emit()
+    },
+    setVoiceFailure(value) {
+      voiceFailure = value || null
     },
     addWhale(text, mood = 'working') {
       state.whale = { text, mood, updatedAt: ++clock }

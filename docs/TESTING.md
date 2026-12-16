@@ -10,17 +10,18 @@ SKYDIVE_LIVE_CAPTURE=1 npm test
 npm run verify
 ```
 
-当前 `node:test` 覆盖 20 项：
+当前 `node:test` 覆盖 25 项：
 
 - `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）。
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
 - `host.test.mjs`：状态/配置/抓帧/清理 4 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
 - `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入、敏感操作确认、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
+- `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 
 已记录结果（2026-12-16，最终版）：
 
-- `SKYDIVE_LIVE_CAPTURE=1 npm test`：**20 pass / 0 fail**。
+- `SKYDIVE_LIVE_CAPTURE=1 npm test`：**25 pass / 0 fail**。
 - 真实抓屏测试首次编译 Swift 助手并返回 1920×1080 JPEG；临时文件在读取后删除。
 - 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
 
@@ -32,7 +33,7 @@ npm run test:ui
 npm run verify
 ```
 
-`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable，以及 `/api/skydive/*`（含 `command`/`cancel`）的响应；屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。测试在无头 Chrome 中运行 **18 项检查**：
+`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable、`/api/skydive/*`（含 `command`/`cancel`）以及 DSH 语音 Remote（`remote.speech.catalog/transcribe`）；屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。无头 Chrome 以 `--use-fake-device-for-media-stream` 与 `--use-file-for-fake-audio-capture` 提供确定性假麦克风，实际走 `getUserMedia → MediaRecorder → AudioContext.decodeAudioData → OfflineAudioContext → encodeWave`。测试运行 **20 项检查**：
 
 1. React + client.jsx 夹具可启动，没有 boot error。
 2. 折叠态鲸鱼娘胶囊可见，含「鲸鱼娘领航」「Skydive」。
@@ -42,16 +43,18 @@ npm run verify
 6. `skydive_say` 对应的播报进入气泡；3 个 SVG 标注（圈/箭头/带字气泡）出现在预览上，页脚显示「鲸鱼娘标了 3 处」。
 7. 运行中再次 Enter 以 `mode:'steer'` 发送并包含「实时转舵」，气泡切到「收到转舵」。
 8. `done` 播报和会话 settle 后切到完成姿态，鲸鱼娘跳一下、出现星星。
-9. 设置抽屉保存鼠标速度、刷新间隔、语音语言、自定义规则、语音自动发令；顶部速度 chip 同步。
-10. 关闭「看屏」后图片卸载并显示闭眼占位，再开恢复预览。
-11. 当前无头环境没有可用语音接口时的提示路径（有 WebSpeech 的实机另测）。
-12. 「清标注」清空 SVG 标注并更新气泡。
-13. 点预览画面触发 `cancel`，卡片进入 `paused`，气泡显示「船长接管」。
-14. 输入框内连按两次 Esc：第一次失焦，第二次取消任务。
-15. 红色停止键取消当前任务但不关闭面板。
-16. 按住顶栏拖动卡片，位置变化并写入 `localStorage`。
-17. 收起按钮与 `Ctrl+Space` 可折叠/展开（真实窗口另有 `Cmd+Shift+Space` 兜底）。
-18. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`，且整个流程无未捕获页面异常 / 控制台错误。
+9. 点击语音按钮进入 `listening`，从假麦克风录制约 0.65 秒后停止；转写请求带 `providerId: 'deepseek-asr'`、`language: 'auto'`，base64 解码为合法 RIFF/WAVE、16 kHz、单声道、16-bit PCM 且含非零信号；转写文本插入 HUD 输入框，气泡提示已写入。
+10. 语音服务返回 `quota-exceeded` 时，气泡显示「额度或余额不足」的可操作提示，原草稿保持不变。
+11. 设置抽屉保存鼠标速度、刷新间隔、语音语言、自定义规则、语音自动发令；顶部速度 chip 同步。
+12. 关闭「看屏」后图片卸载并显示闭眼占位，再开恢复预览。
+13. 「清标注」清空 SVG 标注并更新气泡。
+14. 点预览画面触发 `cancel`，卡片进入 `paused`，气泡显示「船长接管」。
+15. 输入框内连按两次 Esc：第一次失焦，第二次取消任务。
+16. 红色停止键取消当前任务但不关闭面板。
+17. 按住顶栏拖动卡片，位置变化并写入 `localStorage`。
+18. 收起按钮与 `Ctrl+Space` 可折叠/展开（真实窗口另有 `Cmd+Shift+Space` 兜底）。
+19. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
+20. 整个流程无未捕获页面异常或控制台错误。
 
 生成的合成截图在 [screenshot.png](screenshot.png)（由 `SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui` 更新）。它使用假会话与合成桌面，不含用户真实数据，可安全公开。
 
@@ -71,7 +74,7 @@ npm run verify
 | 转舵 | HUD 发令命中当前运行中会话时自动用 `mode:'steer'`；主会话收到 `[实时转舵]` 用户消息，HUD 气泡切「收到转舵！鲸鱼娘马上调整航向～」，按钮为「转舵」 | 通过 |
 | 接管/停止 | 另建空闲会话，从 HUD 发出「计时巡检」任务后点「接管」：新会话主聊天显示「已停止」，HUD 切「已停舵」；新会话再次发令后用 CUA 连按两次 Esc：同样停止并切「已停舵」 | 通过（「接管」与双 Esc；停止按钮与点预览接管由无头 UI 夹具覆盖） |
 | 设置与持久化 | 展开真实设置抽屉，鼠标速度/刷新/语音语言/自定义规则/语音自动发令控件齐全；「看屏」开关多次写入 `/api/skydive/config` 并反映到磁盘设置。其余字段的保存由无头 UI 夹具与状态单元测试覆盖 | 通过 |
-| 语音 | Web Speech API 在无头 Chrome 中存在但未做真实麦克风说话验证；无接口时的提示路径与文字输入路径已测 | 未覆盖真实语音识别 |
+| 语音 | HUD 麦克风 → DSH 官方语音输入（DeepSeek 云端识别，自动语种）→ 插回草稿或自动发令。真实 DSH 实机：点击麦克风后进入「倾听中」，再点后录音停止并成功拿到云端转写回执；当时环境静音，转写文本为空，气泡正确提示「没听清船长说了什么，再点麦克风说一次？」；无错误气泡。Chrome 假麦克风夹具验证了非零音频 → 16 kHz 单声道 16-bit WAV → 文本插入；失败码（如额度不足）验证了可操作提示且不破坏草稿。**实际开口说话的字准未在当前环境人工核验** | 通过（链路与静音回执通过；真实说话字准待人工确认） |
 | 控制台/进程 | 通过 CUA 真实截图与主会话文本确认无崩溃；本地 `skydive-capture` 临时目录在抓屏后清理；Node 单测验证无残留 | 通过（无远程 DevTools 控制台检查） |
 
 ### 实机过程中发现并修复的问题
@@ -82,11 +85,12 @@ npm run verify
 4. **`Ctrl+Space` 被 macOS 输入法占用**：新增 `Cmd+Shift+Space`（Windows/Linux 为 `Ctrl+Shift+Space`），真实 DSH 中验证可收起/展开。
 5. **休眠/锁屏时 `screencapture` 卡住**：引入 ScreenCaptureKit 单帧助手与 `SIGKILL` 硬超时；无可用显示器时快速返回结构化错误而非永久挂起。
 6. **跨会话/重载的旧鲸鱼娘播报误恢复领航状态**：HUD 初始挂载现在把已有 `host.whale` 只作为已读水位而不应用；切换当前 DSH 会话时重置 `taskActive`、阶段与气泡。实测客户端热重载后胶囊回到「鲸鱼娘随叫随到，点我开合～」而不再显示旧测试播报。
+7. **语音原先依赖浏览器 Web Speech API，在 Electron 里没有可用识别接口**：现改为 DSH 官方「语音输入」的授权 Remote：可选获取 `remote.speech`（通过 `ctx.get('remote.speech')`，不让插件强依赖语音 Bundle），用 `MediaRecorder + AudioContext + OfflineAudioContext` 录成 16 kHz 单声道 16-bit PCM WAV，调用 `catalog()` 确认所选 Provider 为 `ready/standby`，再调用 `transcribe({audioBase64, providerId, language})`。真实 HUD 已验证录音开始/停止与云端往返（静音返回空文本），无控制台报错；官方 Plugin 未启用或未登录/未下载本地模型时给出中文指引并保留键盘输入。
 
 ## 四、发布前检查
 
 - [x] 解锁桌面后回填实机结果
-- [x] `SKYDIVE_LIVE_CAPTURE=1 npm run verify` 全部通过（20 单元/契约 + 18 无头 UI 检查 + 包卫生）
+- [x] `SKYDIVE_LIVE_CAPTURE=1 npm run verify` 全部通过（25 单元/契约 + 20 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
 - [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致

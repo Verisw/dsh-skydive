@@ -85,6 +85,125 @@ function buildSkydivePrompt(text, settings = {}, { running = false } = {}) {
   ].join("\n");
 }
 
+// lib/voice-audio.js
+var VOICE_SAMPLE_RATE = 16e3;
+var VOICE_MAX_BYTES_DEFAULT = 4 * 1024 * 1024;
+var VOICE_MAX_SECONDS_DEFAULT = 120;
+var LANGUAGE_HINT = {
+  "zh-CN": "zh",
+  "zh-TW": "zh",
+  "en-US": "en",
+  "en-GB": "en",
+  "ja-JP": "ja"
+};
+function encodeWave(samples, sampleRate = VOICE_SAMPLE_RATE) {
+  const bytes = new Uint8Array(44 + samples.length * 2);
+  const view = new DataView(bytes.buffer);
+  const text = (at, value) => {
+    for (let i = 0; i < value.length; i += 1) bytes[at + i] = value.charCodeAt(i);
+  };
+  text(0, "RIFF");
+  view.setUint32(4, bytes.length - 8, true);
+  text(8, "WAVE");
+  text(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i += 1) {
+    const sample = Math.max(-1, Math.min(1, Number(samples[i]) || 0));
+    view.setInt16(44 + i * 2, Math.round(sample * (sample < 0 ? 32768 : 32767)), true);
+  }
+  return bytes;
+}
+function bytesToBase64(bytes) {
+  const chunk = 32768;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+function voiceLanguageHint(configured, supported) {
+  if (!Array.isArray(supported) || supported.length === 0) return "auto";
+  const wanted = LANGUAGE_HINT[configured] || configured;
+  if (supported.includes(wanted)) return wanted;
+  if (supported.includes(configured)) return configured;
+  return "auto";
+}
+function inspectVoiceCatalog(catalog) {
+  if (!catalog || !Array.isArray(catalog.providers) || !catalog.selection) {
+    return { ok: false, message: "DSH 语音输入服务没有返回可用识别器，请打开官方「语音输入」查看～" };
+  }
+  const provider = catalog.providers.find((item) => item.id === catalog.selection.providerId);
+  if (!provider) {
+    return { ok: false, message: "DSH 语音输入还没选好识别器，请先点主输入框旁的官方麦克风完成设置～" };
+  }
+  const phase = provider.preparation?.phase || "ready";
+  if (phase === "ready" || phase === "standby") {
+    const seconds = Number(catalog.maxDurationSeconds);
+    const bytes = Number(catalog.maxAudioBytes);
+    return {
+      ok: true,
+      provider,
+      selection: { ...catalog.selection },
+      maxDurationSeconds: Number.isFinite(seconds) && seconds > 0 ? seconds : VOICE_MAX_SECONDS_DEFAULT,
+      maxAudioBytes: Number.isFinite(bytes) && bytes > 0 ? bytes : VOICE_MAX_BYTES_DEFAULT
+    };
+  }
+  if (phase === "unavailable") {
+    return { ok: false, message: "DSH 语音识别还没登录，请先点主输入框旁的官方麦克风完成 DeepSeek 账号登录或准备本地模型～" };
+  }
+  if (phase === "unprepared" || phase === "cancelled") {
+    return { ok: false, message: "DSH 语音识别还没准备好，请在官方「语音输入」里登录 DeepSeek 云端识别或下载本地模型～" };
+  }
+  if (phase === "failed") {
+    return { ok: false, message: `DSH 语音服务准备失败：${provider.preparation?.message || "未知错误"}。请打开官方「语音输入」查看～` };
+  }
+  if (phase === "downloading") {
+    return { ok: false, message: "DSH 语音模型正在下载，等官方「语音输入」准备完成后再点麦克风～" };
+  }
+  return { ok: false, message: "DSH 语音识别正在准备中，稍等一下再点麦克风～" };
+}
+function describeVoiceError(error) {
+  const details = error && typeof error === "object" ? error.details || {} : {};
+  const code = details.code || error?.code || "";
+  const raw = String(details.reason || error?.message || error || "未知错误").replace(/^speech\/[^:]+:\s*/, "").trim();
+  const shown = raw.length > 100 ? `${raw.slice(0, 100)}…` : raw;
+  switch (code) {
+    case "sign-in-required":
+      return "需要 DeepSeek 登录，请先用主输入框旁的官方麦克风完成登录～";
+    case "api-key-invalid":
+      return "DeepSeek API Key 被拒绝了，请到模型设置检查～";
+    case "quota-exceeded":
+      return "DeepSeek 语音额度或余额不足，可在官方「语音输入」里改用本地模型～";
+    case "rate-limited":
+      return "语音服务有点忙，稍等几秒再点麦克风～";
+    case "timeout":
+    case "service-unavailable":
+      return "语音服务暂时没响应，等会儿再试～";
+    case "invalid-audio":
+      return "这段录音没被识别服务接受，船长再说一次～";
+    case "speech/unavailable":
+      return "DSH 官方语音输入还没启用，请到「插件」里打开「语音输入」～";
+    case "permission":
+      return "麦克风权限还没允许，点系统弹窗里的“允许”再叫我～";
+    case "deviceMissing":
+      return "没找到可用的麦克风，船长检查一下输入设备～";
+    case "empty":
+      return "没有录到声音，船长再试一次～";
+    case "aborted":
+      return "已经取消录音～";
+    default:
+      return shown || "语音识别出错了，请稍后再试～";
+  }
+}
+
 // src/client.jsx
 var h = import_react.default.createElement;
 var inject = ["slots", "uiSession", "sessions"];
@@ -152,6 +271,145 @@ async function safeJson(response) {
     return await response.json();
   } catch {
     return { ok: false, message: `HTTP ${response.status}` };
+  }
+}
+function normalizeRemoteEnvelope(raw) {
+  if (raw && typeof raw === "object" && typeof raw.ok === "boolean") {
+    if (raw.ok) return { ok: true, value: raw.value };
+    return { ok: false, error: raw.error || { message: "语音服务返回了未知错误" } };
+  }
+  return { ok: true, value: raw };
+}
+var MicrophoneCapture = class {
+  constructor({ maxDurationSeconds, onInterrupt }) {
+    this.maxDurationSeconds = maxDurationSeconds;
+    this.onInterrupt = onInterrupt;
+    this.recorder = null;
+    this.stream = null;
+    this.chunks = [];
+    this.cancelled = false;
+    this.stopping = false;
+    this.timer = null;
+  }
+  clearTimer() {
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+  }
+  async start() {
+    const devices = navigator.mediaDevices;
+    if (!devices || typeof devices.getUserMedia !== "function") {
+      throw new Error("当前 DSH 前端不支持麦克风采集。");
+    }
+    if (typeof MediaRecorder === "undefined") {
+      throw new Error("当前 DSH 前端不支持录音编码。");
+    }
+    const stream = await devices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true },
+      video: false
+    });
+    if (this.cancelled) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    this.stream = stream;
+    for (const track of stream.getAudioTracks()) {
+      track.addEventListener("ended", () => {
+        if (!this.cancelled && !this.stopping) this.onInterrupt?.();
+      }, { once: true });
+    }
+    const recorder = new MediaRecorder(stream);
+    this.recorder = recorder;
+    recorder.ondataavailable = (event) => {
+      if (event.data && event.data.size > 0) this.chunks.push(event.data);
+    };
+    recorder.start();
+  }
+  disposeStream() {
+    if (this.stream) {
+      for (const track of this.stream.getTracks()) {
+        try {
+          track.stop();
+        } catch {
+        }
+      }
+      this.stream = null;
+    }
+  }
+  cancel() {
+    this.cancelled = true;
+    this.stopping = true;
+    this.clearTimer();
+    const recorder = this.recorder;
+    if (recorder && recorder.state !== "inactive") {
+      try {
+        recorder.stop();
+      } catch {
+      }
+    }
+    this.disposeStream();
+  }
+  async stop() {
+    this.clearTimer();
+    const recorder = this.recorder;
+    if (!recorder) throw new Error("麦克风还没准备好，再点一次试试～");
+    this.stopping = true;
+    await new Promise((resolve, reject) => {
+      const done = () => resolve();
+      const fail = () => reject(new Error("录音过程中出错了，再点一次麦克风试试～"));
+      if (recorder.state === "inactive") {
+        done();
+        return;
+      }
+      recorder.addEventListener("stop", done, { once: true });
+      recorder.addEventListener("error", fail, { once: true });
+      try {
+        recorder.stop();
+      } catch (error) {
+        reject(error);
+      }
+    }).finally(() => this.disposeStream());
+    const blob = new Blob(this.chunks, { type: recorder.mimeType || "audio/webm" });
+    if (blob.size === 0) throw new Error("没有录到声音，船长再试一次～");
+    return await blobToWave(blob, this.maxDurationSeconds);
+  }
+};
+function mapMicrophoneError(error) {
+  if (error?.name === "NotAllowedError" || error?.name === "SecurityError") {
+    return "麦克风权限还没允许，点系统弹窗里的“允许”再叫我～";
+  }
+  if (error?.name === "NotFoundError" || error?.name === "OverconstrainedError") {
+    return "没找到可用的麦克风，船长检查一下输入设备～";
+  }
+  if (error?.name === "NotReadableError" || error?.name === "AbortError") {
+    return "麦克风被别的应用占用了，关掉占用它的程序再点我～";
+  }
+  const message = String(error?.message || error || "未知错误");
+  return message.includes("麦克风") || message.includes("录音") || message.includes("录到") ? message : `麦克风启动失败：${message}`;
+}
+async function blobToWave(blob, maxDurationSeconds) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC || typeof OfflineAudioContext === "undefined") {
+    throw new Error("当前 DSH 前端不支持录音转码。");
+  }
+  const context = new AC();
+  try {
+    const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+    const seconds = Math.min(decoded.duration, maxDurationSeconds || VOICE_MAX_SECONDS_DEFAULT);
+    const frames = Math.max(1, Math.floor(seconds * VOICE_SAMPLE_RATE));
+    const offline = new OfflineAudioContext(1, frames, VOICE_SAMPLE_RATE);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offline.destination);
+    source.start();
+    const rendered = await offline.startRendering();
+    return encodeWave(rendered.getChannelData(0));
+  } finally {
+    try {
+      await context.close();
+    } catch {
+    }
   }
 }
 function createFace(ctx) {
@@ -231,9 +489,51 @@ function createFace(ctx) {
       clearTimeout(timeout);
     }
   }
+  function getSpeechRemote() {
+    try {
+      const viaGet = typeof ctx.get === "function" ? ctx.get("remote.speech") : void 0;
+      if (viaGet) return viaGet;
+    } catch {
+    }
+    try {
+      return ctx.remote?.speech;
+    } catch {
+      return void 0;
+    }
+  }
+  const voice = {
+    get available() {
+      const speech = getSpeechRemote();
+      return Boolean(speech && typeof speech.catalog === "function" && typeof speech.transcribe === "function");
+    },
+    async catalog() {
+      const speech = getSpeechRemote();
+      if (!speech || typeof speech.catalog !== "function") {
+        return { ok: false, error: { code: "speech/unavailable", message: "DSH 官方语音输入未启用" } };
+      }
+      try {
+        return normalizeRemoteEnvelope(await speech.catalog());
+      } catch (error) {
+        return { ok: false, error: { code: "speech/client-transport", message: String(error?.message || error) } };
+      }
+    },
+    async transcribe(request, signal) {
+      const speech = getSpeechRemote();
+      if (!speech || typeof speech.transcribe !== "function") {
+        return { ok: false, error: { code: "speech/unavailable", message: "DSH 官方语音输入未启用" } };
+      }
+      try {
+        return normalizeRemoteEnvelope(await speech.transcribe(request, signal));
+      } catch (error) {
+        if (signal?.aborted) return { ok: false, error: { code: "aborted", message: "已取消" } };
+        return { ok: false, error: { code: "speech/client-transport", message: String(error?.message || error) } };
+      }
+    }
+  };
   return {
     prompt,
     cancel,
+    voice,
     hooks: { currentId, running }
   };
 }
@@ -832,7 +1132,7 @@ function WhaleSkydive(props) {
   const [sending, setSending] = (0, import_react.useState)(false);
   const [listening, setListening] = (0, import_react.useState)(false);
   const [voiceSupported, setVoiceSupported] = (0, import_react.useState)(true);
-  const [voiceInterim, setVoiceInterim] = (0, import_react.useState)("");
+  const [voiceTranscribing, setVoiceTranscribing] = (0, import_react.useState)(false);
   const [showSettings, setShowSettings] = (0, import_react.useState)(false);
   const [settingsDraft, setSettingsDraft] = (0, import_react.useState)({ ...DEFAULT_SETTINGS });
   const [frameUrl, setFrameUrl] = (0, import_react.useState)("");
@@ -863,9 +1163,11 @@ function WhaleSkydive(props) {
   const frameUrlRef = (0, import_react.useRef)("");
   const frameAbortRef = (0, import_react.useRef)(null);
   const recRef = (0, import_react.useRef)(null);
-  const voiceBaseRef = (0, import_react.useRef)("");
-  const voiceFinalRef = (0, import_react.useRef)("");
   const voiceCancelledRef = (0, import_react.useRef)(false);
+  const voiceTranscribingRef = (0, import_react.useRef)(false);
+  const voiceAbortRef = (0, import_react.useRef)(null);
+  const voiceFinishRef = (0, import_react.useRef)(null);
+  const voiceStartingRef = (0, import_react.useRef)(false);
   const lastPreviewErrorRef = (0, import_react.useRef)("");
   const workCycleRef = (0, import_react.useRef)(0);
   const whaleHydratedRef = (0, import_react.useRef)(false);
@@ -1111,7 +1413,13 @@ function WhaleSkydive(props) {
       clearFrame();
       voiceCancelledRef.current = true;
       try {
-        recRef.current?.abort?.();
+        voiceAbortRef.current?.abort?.();
+      } catch {
+      }
+      const active2 = recRef.current;
+      recRef.current = null;
+      try {
+        active2?.cancel?.();
       } catch {
       }
     };
@@ -1133,9 +1441,8 @@ function WhaleSkydive(props) {
     if (showSettings && host) setSettingsDraft({ ...DEFAULT_SETTINGS, ...host.settings });
   }, [showSettings]);
   (0, import_react.useEffect)(() => {
-    const SR = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
-    setVoiceSupported(Boolean(SR));
-  }, []);
+    setVoiceSupported(Boolean(props.voice?.available));
+  }, [props.voice]);
   (0, import_react.useEffect)(() => {
     function onResize() {
       if (!positionRef.current || !cardRef.current) return;
@@ -1187,7 +1494,6 @@ function WhaleSkydive(props) {
     doneByWhaleRef.current = false;
     setTaskActiveState(true);
     setDraft("");
-    setVoiceInterim("");
     if (textareaRef.current) textareaRef.current.style.height = "37px";
     say(steering ? "收到转舵！鲸鱼娘马上调整航向～" : "好嘞船长！鲸鱼娘这就去办～", "working");
   }, [hostError, say, setTaskActiveState]);
@@ -1305,85 +1611,139 @@ function WhaleSkydive(props) {
     } catch {
     }
   }, [say]);
-  const startVoice = (0, import_react.useCallback)(() => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      setVoiceSupported(false);
-      say("当前桌面前端没有语音识别接口，船长先用键盘告诉我吧～");
+  const finishVoice = (0, import_react.useCallback)(async () => {
+    const active2 = recRef.current;
+    if (!active2) return;
+    recRef.current = null;
+    active2.clearTimer();
+    setListening(false);
+    setVoiceTranscribing(true);
+    voiceTranscribingRef.current = true;
+    voiceCancelledRef.current = false;
+    say("好，让鲸鱼娘把船长的话写下来～");
+    const abort = new AbortController();
+    voiceAbortRef.current = abort;
+    try {
+      const bytes = await active2.stop();
+      if (voiceCancelledRef.current) return;
+      if (bytes.byteLength > active2.maxAudioBytes) {
+        say("这一段太长了，船长说短一点，鲸鱼娘再听～", "idle");
+        return;
+      }
+      const result = await propsRef.current.voice.transcribe({
+        audioBase64: bytesToBase64(bytes),
+        providerId: active2.selection.providerId,
+        language: active2.languageHint
+      }, abort.signal);
+      if (voiceCancelledRef.current) return;
+      if (!result?.ok) {
+        say(`语音识别没成功：${describeVoiceError(result?.error)}`, "idle");
+        return;
+      }
+      const text = String(result.value?.text || "").trim();
+      if (!text) {
+        say("没听清船长说了什么，再点麦克风说一次？", "idle");
+        return;
+      }
+      const base = draftRef.current.replace(/\s+$/, "");
+      const composed = base ? `${base} ${text}` : text;
+      if (hostRef.current?.settings?.voiceAutoSend === true) {
+        setDraft("");
+        sendRef.current?.(composed);
+      } else {
+        setDraft(composed);
+        say("听到啦，已经写进输入框，船长看看对不对～", "idle");
+        setTimeout(() => {
+          try {
+            textareaRef.current?.focus({ preventScroll: true });
+          } catch {
+          }
+        }, 60);
+      }
+    } catch (error) {
+      if (!voiceCancelledRef.current) say(`语音识别没成功：${describeVoiceError(error)}`, "idle");
+    } finally {
+      if (voiceAbortRef.current === abort) voiceAbortRef.current = null;
+      voiceTranscribingRef.current = false;
+      setVoiceTranscribing(false);
+      voiceCancelledRef.current = false;
+      if (phaseRef.current === "listening") setPhase("idle");
+    }
+  }, [say]);
+  voiceFinishRef.current = finishVoice;
+  const startVoice = (0, import_react.useCallback)(async () => {
+    if (recRef.current) {
+      await voiceFinishRef.current?.();
       return;
     }
-    if (recRef.current) {
+    if (voiceTranscribingRef.current) {
+      say("上一句还在识别，船长稍等一下～", "idle");
+      return;
+    }
+    if (voiceStartingRef.current) {
+      say("鲸鱼娘还在等麦克风权限，船长先点“允许”～", "idle");
+      return;
+    }
+    const voice = propsRef.current.voice;
+    if (!voice?.available) {
+      setVoiceSupported(false);
+      say("DSH 的官方语音输入还没启用。请到「插件」里打开「语音输入」，再点麦克风～", "idle");
+      return;
+    }
+    voiceStartingRef.current = true;
+    voiceCancelledRef.current = false;
+    let active2 = null;
+    try {
+      const catalogResult = await voice.catalog();
+      if (voiceCancelledRef.current) return;
+      if (!catalogResult?.ok) {
+        say(`语音输入还没就绪：${describeVoiceError(catalogResult?.error)}`, "idle");
+        return;
+      }
+      const info = inspectVoiceCatalog(catalogResult.value);
+      if (!info.ok) {
+        say(info.message, "idle");
+        return;
+      }
+      const languageHint = voiceLanguageHint(hostRef.current?.settings?.voiceLang || "zh-CN", info.provider.languages);
+      setListening(true);
+      setPhase("listening");
+      say("鲸鱼娘在听，船长请说，说完再点一下麦克风～");
+      active2 = new MicrophoneCapture({
+        maxDurationSeconds: info.maxDurationSeconds,
+        onInterrupt() {
+          if (recRef.current !== active2) return;
+          recRef.current = null;
+          active2.clearTimer();
+          active2.cancel();
+          setListening(false);
+          if (phaseRef.current === "listening") setPhase("idle");
+          say("麦克风中断了，船长再点一次试试～", "idle");
+        }
+      });
+      active2.selection = info.selection;
+      active2.languageHint = languageHint;
+      active2.maxAudioBytes = info.maxAudioBytes;
+      await active2.start();
+      if (voiceCancelledRef.current) {
+        active2.cancel();
+        return;
+      }
+      recRef.current = active2;
+      active2.timer = setTimeout(() => {
+        if (recRef.current === active2) void voiceFinishRef.current?.();
+      }, info.maxDurationSeconds * 1e3);
+    } catch (error) {
+      recRef.current = null;
       try {
-        recRef.current.stop();
+        active2?.cancel?.();
       } catch {
       }
-      return;
-    }
-    let rec;
-    try {
-      rec = new SR();
-    } catch {
-      say("语音识别这次没能启动，船长用键盘告诉我吧～");
-      return;
-    }
-    voiceCancelledRef.current = false;
-    voiceBaseRef.current = draftRef.current;
-    voiceFinalRef.current = "";
-    rec.lang = hostRef.current?.settings?.voiceLang || "zh-CN";
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.maxAlternatives = 1;
-    rec.onstart = () => {
-      if (voiceCancelledRef.current) return;
-      setListening(true);
-      setVoiceInterim("");
-      say("鲸鱼娘在听，船长请说～");
-    };
-    rec.onresult = (event) => {
-      let interim = "";
-      let finalAdd = "";
-      for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        const text = event.results[i][0]?.transcript || "";
-        if (event.results[i].isFinal) finalAdd += text;
-        else interim += text;
-      }
-      if (finalAdd) voiceFinalRef.current += finalAdd;
-      setVoiceInterim(interim);
-      setDraft((voiceBaseRef.current + voiceFinalRef.current + interim).replace(/^\s+/, ""));
-    };
-    rec.onerror = (event) => {
-      setVoiceInterim("");
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-        say("麦克风权限还没允许，点系统弹窗里的“允许”再叫我～", "idle");
-      } else if (event.error === "no-speech") {
-        say("没听见声音，船长再叫我一次？", "idle");
-      } else if (event.error !== "aborted") {
-        say("语音识别卡了一下，可以用键盘告诉我～", "idle");
-      }
-    };
-    rec.onend = () => {
-      recRef.current = null;
       setListening(false);
-      setVoiceInterim("");
-      const finalText = (voiceBaseRef.current + voiceFinalRef.current).trim();
-      const autoSend = hostRef.current?.settings?.voiceAutoSend === true;
-      const cancelled = voiceCancelledRef.current;
-      voiceCancelledRef.current = false;
-      if (autoSend && finalText && !cancelled) {
-        setDraft("");
-        sendRef.current?.(finalText);
-      } else {
-        setDraft(finalText || draftRef.current);
-        if (phaseRef.current === "listening") setPhase("idle");
-      }
-    };
-    recRef.current = rec;
-    try {
-      rec.start();
-    } catch {
-      recRef.current = null;
-      setListening(false);
-      say("语音识别这次没能启动，再点一次麦克风试试～", "idle");
+      if (phaseRef.current === "listening") setPhase("idle");
+      say(mapMicrophoneError(error), "idle");
+    } finally {
+      voiceStartingRef.current = false;
     }
   }, [say]);
   const onComposerKeyDown = (0, import_react.useCallback)((event) => {
@@ -1526,16 +1886,15 @@ function WhaleSkydive(props) {
           { className: "sd-side" },
           h("div", { className: "sd-mascot-wrap" }, h(WhaleMascot, { mood })),
           h("div", { className: cx("sd-bubble", bubblePop > 0 && "is-pop"), key: bubblePop, role: "status", "aria-live": "polite" }, bubble),
-          listening ? h(
+          listening || voiceTranscribing ? h(
             "div",
             { className: "sd-listening-line", "aria-live": "polite" },
             h("i"),
             h("i"),
             h("i"),
             h("i"),
-            h("span", null, voiceInterim ? "听着呢…" : "请说，船长")
-          ) : null,
-          voiceInterim ? h("div", { className: "sd-interim", title: voiceInterim }, `“${voiceInterim}”`) : null
+            h("span", null, voiceTranscribing ? "鲸鱼娘正在识别…" : "请说，船长")
+          ) : null
         ),
         h(
           "div",
@@ -1652,7 +2011,7 @@ function WhaleSkydive(props) {
         h(
           "p",
           { className: "sd-settings-note" },
-          "语音使用桌面前端提供的 Web Speech API；该环境没有语音接口时，用键盘输入即可。鼠标速度会写进鲸鱼娘的操作提示；实时预览在当前窗口尺寸下约 1 fps，仅本机内存中转。"
+          "语音使用 DSH 官方「语音输入」服务（DeepSeek 云端或本地 SenseVoice）；先点主输入框旁的官方麦克风完成登录或模型准备即可。鼠标速度会写进鲸鱼娘的操作提示；实时预览在当前窗口尺寸下约 1 fps，仅本机内存中转。"
         )
       ) : null,
       h(
@@ -1660,12 +2019,12 @@ function WhaleSkydive(props) {
         { className: "sd-composer", "data-testid": "skydive-composer" },
         h("button", {
           type: "button",
-          className: cx("sd-mic-btn", listening && "is-listening"),
+          className: cx("sd-mic-btn", (listening || voiceTranscribing) && "is-listening"),
           "data-testid": "skydive-mic",
-          "aria-label": listening ? "停止聆听" : "语音告诉鲸鱼娘",
-          title: voiceSupported ? listening ? "点一下结束聆听" : "点一下说话（语音识别）" : "当前前端没有语音识别接口",
-          onClick: startVoice
-        }, h(Icon, { name: listening ? "wave" : "mic", size: 19 })),
+          "aria-label": listening ? "说完了，开始识别" : voiceTranscribing ? "鲸鱼娘正在识别语音" : "语音告诉鲸鱼娘",
+          title: voiceSupported ? listening ? "点一下结束录音并识别" : voiceTranscribing ? "鲸鱼娘正在识别…" : "点一下用麦克风说话（DSH 语音识别）" : "请先在插件页启用 DSH 官方「语音输入」",
+          onClick: () => void startVoice()
+        }, h(Icon, { name: listening || voiceTranscribing ? "wave" : "mic", size: 19 })),
         h("textarea", {
           ref: textareaRef,
           "data-testid": "skydive-input",

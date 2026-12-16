@@ -43,6 +43,33 @@ async function buildFixture() {
   fs.copyFileSync(path.join(here, 'index.html'), path.join(outdir, 'index.html'))
 }
 
+function writeFakeVoiceWav(file) {
+  // A deterministic 48 kHz mono tone for Chrome's fake microphone device.
+  const sampleRate = 48000
+  const seconds = 3
+  const samples = sampleRate * seconds
+  const bytes = Buffer.alloc(44 + samples * 2)
+  bytes.write('RIFF', 0, 'ascii')
+  bytes.writeUInt32LE(bytes.length - 8, 4)
+  bytes.write('WAVE', 8, 'ascii')
+  bytes.write('fmt ', 12, 'ascii')
+  bytes.writeUInt32LE(16, 16)
+  bytes.writeUInt16LE(1, 20)
+  bytes.writeUInt16LE(1, 22)
+  bytes.writeUInt32LE(sampleRate, 24)
+  bytes.writeUInt32LE(sampleRate * 2, 28)
+  bytes.writeUInt16LE(2, 32)
+  bytes.writeUInt16LE(16, 34)
+  bytes.write('data', 36, 'ascii')
+  bytes.writeUInt32LE(samples * 2, 40)
+  for (let i = 0; i < samples; i += 1) {
+    const envelope = 0.18 + 0.08 * Math.sin((2 * Math.PI * 3 * i) / sampleRate)
+    const sample = envelope * Math.sin((2 * Math.PI * 330 * i) / sampleRate)
+    bytes.writeInt16LE(Math.round(sample * 32767), 44 + i * 2)
+  }
+  fs.writeFileSync(file, bytes)
+}
+
 function serve(dir) {
   const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' }
   const server = http.createServer((req, res) => {
@@ -77,13 +104,19 @@ async function main() {
   }
   const { chromium } = await import('playwright-core')
   await buildFixture()
+  const fakeAudioPath = path.join(outdir, 'fake-voice.wav')
+  writeFakeVoiceWav(fakeAudioPath)
   const { server, url } = await serve(outdir)
   let browser
   try {
     browser = await chromium.launch({
       executablePath,
       headless: true,
-      args: ['--no-sandbox', '--disable-dev-shm-usage', '--force-color-profile=srgb'],
+      args: [
+        '--no-sandbox', '--disable-dev-shm-usage', '--force-color-profile=srgb',
+        '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
+        `--use-file-for-fake-audio-capture=${fakeAudioPath}`,
+      ],
     })
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
@@ -198,6 +231,46 @@ async function main() {
     assert.equal(await page.locator('.sd-mood-done .sd-sparkles').count(), 1)
     pass('done speech and settled session produce the happy whale pose')
 
+    // Voice: record from Chrome's fake microphone, then transcribe through the DSH speech Remote mock.
+    await page.getByTestId('skydive-mic').click()
+    await page.waitForFunction(() => document.querySelector('[data-testid="skydive-card"]')?.classList.contains('sd-phase-listening'), { timeout: 8000 })
+    await page.waitForTimeout(650)
+    await page.getByTestId('skydive-mic').click()
+    await page.waitForFunction(() => window.__fixture.events.some(e => e.type === 'transcribe'), { timeout: 10000 })
+    await page.waitForFunction(() => document.querySelector('[data-testid="skydive-input"]').value.includes('把设置打开'), { timeout: 5000 })
+    const voiceEvent = await page.evaluate(() => window.__fixture.events.find(e => e.type === 'transcribe'))
+    assert.equal(voiceEvent.providerId, 'deepseek-asr')
+    assert.equal(voiceEvent.language, 'auto')
+    const wav = Buffer.from(voiceEvent.audioBase64, 'base64')
+    assert.equal(wav.toString('ascii', 0, 4), 'RIFF')
+    assert.equal(wav.toString('ascii', 8, 12), 'WAVE')
+    assert.equal(wav.readUInt32LE(24), 16000)
+    assert.equal(wav.readUInt16LE(22), 1)
+    assert.equal(wav.readUInt16LE(34), 16)
+    assert.ok(wav.length > 6000, `voice recording unexpectedly short: ${wav.length}`)
+    let nonZero = 0
+    for (let i = 44; i + 1 < wav.length; i += 2) {
+      if (wav.readInt16LE(i) !== 0) nonZero += 1
+    }
+    assert.ok(nonZero > 100, `voice WAV contains no captured signal (${nonZero} non-zero samples)`)
+    assert.match(await page.locator('.sd-bubble').innerText(), /已经写进输入框/)
+    pass('voice button records via microphone, encodes 16 kHz WAV and inserts DSH speech text')
+
+    // Provider failure is shown without destroying the draft.
+    await input.fill('先留着')
+    await page.evaluate(() => window.__fixture.setVoiceFailure({
+      code: 'speech/transcription-failed', message: 'quota', details: { code: 'quota-exceeded', reason: 'quota exhausted' },
+    }))
+    await page.getByTestId('skydive-mic').click()
+    await page.waitForFunction(() => document.querySelector('[data-testid="skydive-card"]')?.classList.contains('sd-phase-listening'), { timeout: 8000 })
+    await page.waitForTimeout(400)
+    await page.getByTestId('skydive-mic').click()
+    await page.waitForFunction(() => document.querySelector('.sd-bubble')?.textContent.includes('额度或余额不足'), { timeout: 10000 })
+    assert.equal(await input.inputValue(), '先留着')
+    await page.evaluate(() => window.__fixture.setVoiceFailure(null))
+    await input.fill('')
+    pass('speech provider failures show an actionable bubble and preserve the draft')
+
     await page.getByTestId('skydive-settings-toggle').click()
     await page.getByTestId('skydive-settings').waitFor({ state: 'visible' })
     const selects = page.locator('.sd-settings select')
@@ -232,15 +305,6 @@ async function main() {
     }, { timeout: 10000 })
     assert.equal(await page.evaluate(() => window.__fixture.state.settings.captureEnabled), true)
     pass('capture toggle stops frame fetches and renders the closed-eye placeholder')
-
-    const speechAvailable = await page.evaluate(() => Boolean(window.SpeechRecognition || window.webkitSpeechRecognition))
-    if (!speechAvailable) {
-      await page.getByTestId('skydive-mic').click()
-      await page.waitForFunction(() => document.querySelector('.sd-bubble')?.textContent.includes('没有语音识别接口'), { timeout: 3000 })
-      pass('voice button gives a clear fallback when Web Speech is unavailable')
-    } else {
-      process.stdout.write('  · Web Speech API exists in this headless Chrome; microphone path left for real-window verification\n')
-    }
 
     await page.getByTestId('skydive-clear-annotations').click()
     await page.waitForFunction(() => document.querySelectorAll('.sd-annotation').length === 0, { timeout: 4000 })

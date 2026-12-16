@@ -15,7 +15,7 @@ This is a behavior-first reconstruction inside DSH, not a port of OpenAI's macOS
 - Commands become normal DSH session turns; instructions sent while a turn is running are admitted as `steer` so the agent can change course at the next step boundary.
 - Presentation-only tools: `skydive_annotate` (circle / rectangle / arrow / note / dot in normalized coordinates), `skydive_clear`, `skydive_say` (whale-girl progress lines and moods).
 - Takeover by clicking the preview, pressing the takeover chip, pressing Esc twice, or using the stop button. Cancellation goes through DSH's own session controller.
-- Optional browser Web Speech API input, custom instructions, cursor-speed preference, capture toggle, frame interval and voice language settings.
+- Voice input through DSH's official Voice Input service (DeepSeek cloud ASR or local SenseVoice): browser-side recording to 16 kHz mono WAV, then transcription through `remote.speech`. Also includes custom instructions, cursor-speed preference, capture toggle, frame interval and voice language settings.
 - Owner-only same-origin API routes: `/api/skydive/state`, `/config`, `/frame`, `/clear`.
 
 ## Requirements
@@ -54,7 +54,7 @@ Click the whale-girl pill at the top of the DSH window or press `Ctrl+Space` / `
 
 ## Important differences from OpenAI Skydive
 
-OpenAI's public launch material describes a native macOS app with continuous desktop video and audio-token streaming, model-side real-time audio/video, OS-level overlays and global hotkeys. This plugin is a DSH-window overlay; it captures periodic frames for the human preview while the model uses DSH's existing Computer Use tools; voice uses the browser's Web Speech API; annotations appear in the preview rather than over arbitrary native windows; shortcuts only work while DSH is focused. OpenAI's internal implementation is unknown here; vendor-reported benchmarks were not reproduced.
+OpenAI's public launch material describes a native macOS app with continuous desktop video and audio-token streaming, model-side real-time audio/video, OS-level overlays and global hotkeys. This plugin is a DSH-window overlay; it captures periodic frames for the human preview while the model uses DSH's existing Computer Use tools; voice records the microphone, encodes 16 kHz mono WAV and transcribes through DSH's official Voice Input service (DeepSeek cloud ASR or local SenseVoice); annotations appear in the preview rather than over arbitrary native windows; shortcuts only work while DSH is focused. OpenAI's internal implementation is unknown here; vendor-reported benchmarks were not reproduced.
 
 ## Develop & verify
 

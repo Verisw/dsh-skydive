@@ -86,7 +86,7 @@ OpenAI 于 2026-12-14 发布 **Meet Skydive**，定位为“用文字或语音�
 | 在屏幕上标注 | 模型工具注册 `ctx.tools.register` | `skydive_annotate`/`skydive_clear` 存内存；前端 SVG 叠在预览上 |
 | 模型用同一 Agent 干活 | DSH 当前会话及其 CUA | 提示词引导 Agent 使用已挂载的 `cua_run_code`/`cua`；不新造键鼠注入 |
 | 自定义指令、速度 | 本机设置 + 提示词 | `~/.dsh/skydive/settings.json`，发令时把速度和规则写入指令 |
-| 语音/打字混合 | 浏览器 Web Speech API | 麦克风按钮；支持自动发令或先填入输入框；无语音接口时退回打字 |
+| 语音/打字混合 | DSH 官方语音输入 Remote (`ctx.get('remote.speech')`) | 浏览器 MediaRecorder 录音 → AudioContext/OfflineAudioContext 转 16 kHz 单声道 WAV → `remote.speech.catalog()` 检查识别器就绪 → `remote.speech.transcribe()` 整段转写；支持自动发令或先填入输入框；官方语音输入未启用/未就绪时提示并退回打字 |
 | 暂停/接管 | 预览 `pointerdown`、接管 chip、Esc×2 | 取消当前 turn 并把鲸鱼娘姿态置为“已停舵” |
 
 ## 四、关键实现选择

@@ -10,7 +10,7 @@
 
 *上图由仓库内的无头 Chrome UI 夹具渲染，背景与屏幕画面均为合成演示数据，不含真实会话内容。*
 
-**实机状态（2026-12-16）**：已在 macOS 26.6.2 + DSH Desktop `0.3.0-rc.2` 中真实加载；真实 HUD 完成发令、转舵、`skydive_say/annotate/clear`、实时预览开关、完成与接管/双 Esc 停舵；20 项单元/契约 + 18 项无头 UI 检查 + 实机抓屏全部通过。未做真实麦克风说话与 CUA 启动新应用的完整验收，细节和限制见 [测试记录](docs/TESTING.md)。
+**实机状态（2026-12-16）**：已在 macOS 26.6.2 + DSH Desktop `0.3.0-rc.2` 中真实加载；真实 HUD 完成发令、转舵、`skydive_say/annotate/clear`、实时预览开关、完成与接管/双 Esc 停舵；语音输入已改接 DSH 官方「语音输入」的 DeepSeek 云端识别，真实麦克风录音/停止与云端转写往返已跑通（静音时返回空文本并提示「没听清」）。**25 项单元/契约 + 20 项无头 UI 检查（含 Chrome 假麦克风完整录音转写）+ 实机抓屏全部通过**。实际说话字准未人工核验，CUA 启动新应用的完整路径也未验收，细节和限制见 [测试记录](docs/TESTING.md)。
 
 ## 她能做什么
 
@@ -25,7 +25,7 @@
   - 输入框外的状态下 1 秒内按两次 `Esc`；
   - 或点红色停止键。
   接管会取消当前回合并让鲸鱼娘停手；你再说一句就可以重新出发。
-- **语音或打字**：麦克风走前端 Web Speech API，支持普通话 / English / 日本語；可设为识别完自动发令，或先把文字放进输入框给你改。没有语音接口的环境直接用键盘。
+- **语音或打字**：麦克风走 **DSH 官方「语音输入」**（DeepSeek 云端识别或本地 SenseVoice），先做浏览器端录音并转成 16 kHz 单声道 WAV，再交给官方语音服务转写；支持普通话 / English / 日本語的识别语言提示（云端会自动识别语种）；可设为识别完自动发令，或先把文字放进输入框给你改。需在插件页保持官方「语音输入」启用并按官方引导完成登录或本地模型准备；未启用或未就绪时会给出可操作提示并可用键盘。
 - **可调习惯**：鼠标速度（慢 / 标准 / 快）、看屏刷新、600 字自定义规则、语音语言、自动发令。
 - **可拖动小船**：按住面板顶栏拖动，位置和展开状态保存在本机浏览器存储里。
 - **开合快捷键**：`Ctrl+Space`（与 Skydive 一致）；如果 macOS 把 `Ctrl+Space` 用作输入法切换，可改用 `Cmd+Shift+Space`（Windows/Linux 为 `Ctrl+Shift+Space`）。
@@ -88,7 +88,7 @@ dsh plugin --profile web add github:Verisw/dsh-skydive
 |---|---|---|
 | 形态 | ChatGPT macOS 独立客户端界面；系统级叠加层 | DSH Web 插件，用 `shell.overlay` 浮在 DSH 窗口之上 |
 | 感知通道 | 官方称向模型连续流式发送桌面视频和语音 token | 浏览器抓屏约 1 fps 供你看；模型通过 DSH CUA 自己按需截图观察 |
-| 语音 | 流式语音直接进入模型 | 浏览器 Web Speech API；环境不提供时退回打字 |
+| 语音 | 流式语音直接进入模型 | 本机麦克风录音 → DSH 官方「语音输入」的 DeepSeek 云端 / 本地 SenseVoice 整段转写后插入或发令；官方语音输入未启用时提示并退回打字 |
 | 操作 | OpenAI 自研的实时 computer-use 栈与 GPT‑6 系列 | DSH 当前会话的模型 + `cua_run_code` / `cua` |
 | 屏幕绘制 | 官方称可直接叠加在 macOS 桌面上 | 标注画在 HUD 的实时预览上，不覆盖其他 App 原生窗口 |
 | 全局热键/取消 | 有全局快捷键；Esc 两次在系统内生效 | `Ctrl+Space` / `Cmd+Shift+Space` 与双击 Esc 只在 DSH 窗口聚焦时生效 |
@@ -101,8 +101,8 @@ dsh plugin --profile web add github:Verisw/dsh-skydive
 ```bash
 npm install
 npm run build       # esbuild 把 src/client.jsx 打成 DSH ModuleLoader bundle
-npm test            # 20 项单元/契约测试（无显示器依赖）
-SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui  # 无头 Chrome 里的 18 项 React UI 交互检查
+npm test            # 25 项单元/契约测试（无显示器依赖）
+SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui  # 无头 Chrome 里的 20 项 React UI 交互检查（含假麦克风录音）
 SKYDIVE_LIVE_CAPTURE=1 npm test   # 额外跑真实 ScreenCaptureKit 抓屏测试
 npm run verify      # build + tests + 包卫生检查 + UI 夹具检查
 ```
