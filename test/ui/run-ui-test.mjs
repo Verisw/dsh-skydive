@@ -637,6 +637,9 @@ async function main() {
     await page.evaluate(() => window.__fixture.emitHotkey('continuous'))
     await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'pilot' && e.mode === 'act').length > n, pilotActsBefore, { timeout: 14000 })
     await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'tts').length > n, ttsBefore, { timeout: 12000 })
+    const voiceTtsEvents = await page.evaluate(n => window.__fixture.events.filter(e => e.type === 'tts').slice(n), ttsBefore)
+    assert.equal(voiceTtsEvents[0].text, '已帮船长打开计算器！')
+    assert.ok(voiceTtsEvents.every(e => e.text !== '已帮船长打开计算器！窗口已经出现了。'), 'voice auto-speak should queue individual sentences instead of one full blob')
     await page.evaluate(() => window.__fixture.emitHotkey('stop'))
     await page.waitForFunction(() => {
       const button = document.querySelector('[data-testid="skydive-continuous-toggle"]')

@@ -1491,6 +1491,8 @@ function WhaleSkydive(props) {
   const pilotSpeakRef = useRef(null)
   const pilotHandoffQuestionRef = useRef('')
   const pilotStopSpeechRef = useRef(null)
+  const pilotSpeechSessionRef = useRef(null)
+  const pilotSpeechQueueRef = useRef([])
   const phaseRef = useRef(phase)
   const runningRef = useRef(running)
   const expandedRef = useRef(expanded)
@@ -1987,6 +1989,28 @@ function WhaleSkydive(props) {
     if (!question) return
     pilotStopSpeechRef.current?.()
     let finalForSpeech = ''
+    let speechPending = ''
+    let streamSpeechStarted = false
+    let spokenDeltaSource = ''
+    const queueSpeechPieces = raw => {
+      let rest = String(raw || '').replace(/\s+/g, ' ').trim()
+      if (!rest || typeof pilotSpeakRef.current !== 'function') return
+      while (rest.length > 0) {
+        const piece = rest.slice(0, 160)
+        rest = rest.slice(piece.length)
+        void pilotSpeakRef.current(piece, { append: streamSpeechStarted })
+        streamSpeechStarted = true
+      }
+    }
+    const drainSpeech = () => {
+      while (speechPending) {
+        const match = speechPending.match(/^[\s\S]*?(?:[。！？!?；;\n]|[.!?](?=\s|$))/)
+        if (!match) break
+        const sentence = match[0]
+        speechPending = speechPending.slice(sentence.length)
+        queueSpeechPieces(sentence)
+      }
+    }
     pilotHandoffQuestionRef.current = question
     setPilotHandoff(false)
     const controller = new AbortController()
@@ -2026,14 +2050,27 @@ function WhaleSkydive(props) {
           let event
           try { event = JSON.parse(line) } catch { continue }
           if (event.type === 'delta') {
-            acc += String(event.delta || '')
+            const deltaText = String(event.delta || '')
+            acc += deltaText
             setPilotText(acc)
+            if (options.autoSpeak && deltaText) {
+              spokenDeltaSource += deltaText
+              speechPending += deltaText
+              drainSpeech()
+            }
           } else if (event.type === 'action') {
             setPilotAction(`正在执行本机秒办${event.total > 1 ? ` (${event.index}/${event.total})` : ''}：${event.utterance}…`)
           } else if (event.type === 'desktop-action') {
             setPilotAction(`正在执行桌面动作${event.total > 1 ? ` (${event.index}/${event.total})` : ''}：${event.description || event.action?.kind || '操作'}…`)
           } else if (event.type === 'done') {
-            acc = String(event.text || acc)
+            const finalText = String(event.text || acc)
+            if (options.autoSpeak && finalText.length > spokenDeltaSource.length && finalText.startsWith(spokenDeltaSource)) {
+              const extra = finalText.slice(spokenDeltaSource.length)
+              spokenDeltaSource = finalText
+              speechPending += extra
+              drainSpeech()
+            }
+            acc = finalText
             finalForSpeech = acc
             setPilotText(acc)
             setPilotMeta(event)
@@ -2057,8 +2094,13 @@ function WhaleSkydive(props) {
       setPilotBusy(false)
       void refreshPilotStats()
     }
-    if (options.autoSpeak && finalForSpeech && typeof pilotSpeakRef.current === 'function') {
-      void pilotSpeakRef.current(finalForSpeech)
+    if (options.autoSpeak) {
+      const tail = speechPending.trim()
+      if (streamSpeechStarted) {
+        if (tail) queueSpeechPieces(tail)
+      } else if (finalForSpeech && typeof pilotSpeakRef.current === 'function') {
+        void pilotSpeakRef.current(finalForSpeech)
+      }
     }
     return finalForSpeech
   }, [pilotDraft, pilotWithScreen, say, refreshPilotStats])
@@ -2075,10 +2117,17 @@ function WhaleSkydive(props) {
   }, [])
 
   const stopPilotSpeech = useCallback(() => {
-    try { pilotSpeakAbortRef.current?.abort() } catch { /* ignore */ }
+    const session = pilotSpeechSessionRef.current
+    pilotSpeechSessionRef.current = null
+    if (session) {
+      session.cancelled = true
+      try { session.controller?.abort() } catch { /* ignore */ }
+    }
+    try { pilotSpeakAbortRef.current?.abort?.() } catch { /* ignore */ }
     try { void pilotAudioCtxRef.current?.close?.() } catch { /* ignore */ }
     pilotSpeakAbortRef.current = null
     pilotAudioCtxRef.current = null
+    pilotSpeechQueueRef.current = []
     setPilotSpeaking(false)
   }, [])
   pilotStopSpeechRef.current = stopPilotSpeech
@@ -2097,99 +2146,133 @@ function WhaleSkydive(props) {
     }
   }, [stopPilotSpeech])
 
-  const speakPilot = useCallback(async (textOverride = null) => {
+  const speakPilot = useCallback(async (textOverride = null, options = {}) => {
     const override = typeof textOverride === 'string' ? textOverride.trim() : ''
-    if (pilotSpeakAbortRef.current) {
+    if (!override && pilotSpeechSessionRef.current) {
       stopPilotSpeech()
-      if (!override) return
-      await new Promise(resolve => setTimeout(resolve, 30))
+      return
     }
     const text = override || pilotText.trim()
     if (!text) return
-    const controller = new AbortController()
-    pilotSpeakAbortRef.current = controller
+    const append = options.append === true
+    if (append && pilotSpeechSessionRef.current) {
+      pilotSpeechQueueRef.current.push(text.slice(0, 500))
+      return
+    }
+    if (!append && pilotSpeechSessionRef.current) {
+      stopPilotSpeech()
+      await new Promise(resolve => setTimeout(resolve, 20))
+    }
+    const AudioCtor = window.AudioContext || window.webkitAudioContext
+    if (!AudioCtor) {
+      setPilotSpeechNote('语音合成不可用：当前环境不支持音频播放')
+      return
+    }
+    const session = { cancelled: false, controller: null }
+    pilotSpeechSessionRef.current = session
+    pilotSpeechQueueRef.current = [text.slice(0, 500)]
     setPilotSpeaking(true)
-    setPilotSpeechNote('正在合成语音…')
+    let audioCtx = null
+    let nextTime = 0
+    let anyAudio = false
     try {
-      const response = await fetch('/api/skydive/pilot/speak', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text: text.slice(0, 500) }),
-        signal: controller.signal,
-      })
-      if (!response.ok || !response.body) {
-        let data = {}
-        try { data = await safeJson(response) } catch { /* ignore */ }
-        throw new Error(data.message || `语音合成不可用（HTTP ${response.status}）`)
-      }
-      const AudioCtor = window.AudioContext || window.webkitAudioContext
-      if (!AudioCtor) throw new Error('当前环境不支持音频播放')
-      const audioCtx = new AudioCtor()
+      audioCtx = new AudioCtor()
       pilotAudioCtxRef.current = audioCtx
       try { await audioCtx.resume?.() } catch { /* ignore */ }
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      let sampleRate = 24000
-      let nextTime = audioCtx.currentTime + 0.05
-      let pending = new Uint8Array(0)
-      let anyAudio = false
-      while (true) {
-        const { done: streamDone, value } = await reader.read()
-        if (streamDone) break
-        buffer += decoder.decode(value, { stream: true })
-        let index = buffer.indexOf('\n')
-        while (index >= 0) {
-          const line = buffer.slice(0, index).trim()
-          buffer = buffer.slice(index + 1)
-          index = buffer.indexOf('\n')
-          if (!line) continue
-          let event
-          try { event = JSON.parse(line) } catch { continue }
-          if (event.type === 'tts-start') {
-            sampleRate = Number(event.sampleRate) || 24000
-            setPilotSpeechNote(`正在朗读（${event.providerName || event.providerId || 'TTS'} · ${event.voice || '默认音色'}）…`)
-          } else if (event.type === 'audio' && event.data) {
-            const binary = atob(String(event.data))
-            const bytes = new Uint8Array(binary.length)
-            for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
-            const merged = new Uint8Array(pending.length + bytes.length)
-            merged.set(pending)
-            merged.set(bytes, pending.length)
-            const usable = merged.length - (merged.length % 2)
-            pending = merged.slice(usable)
-            if (usable === 0) continue
-            const samples = usable / 2
-            const view = new DataView(merged.buffer, merged.byteOffset, usable)
-            const floats = new Float32Array(samples)
-            for (let i = 0; i < samples; i += 1) floats[i] = view.getInt16(i * 2, true) / 32768
-            const audioBuffer = audioCtx.createBuffer(1, samples, sampleRate)
-            audioBuffer.copyToChannel(floats, 0)
-            const source = audioCtx.createBufferSource()
-            source.buffer = audioBuffer
-            source.connect(audioCtx.destination)
-            const now = audioCtx.currentTime
-            if (nextTime < now) nextTime = now + 0.02
-            source.start(nextTime)
-            nextTime += audioBuffer.duration
-            anyAudio = true
-          } else if (event.type === 'tts-done') {
-            setPilotSpeechNote('正在播放语音…')
-          } else if (event.type === 'tts-error') {
-            setPilotSpeechNote(`语音合成失败：${event.message || event.code || '未知错误'}`)
+      nextTime = audioCtx.currentTime + 0.05
+      while (!session.cancelled && pilotSpeechQueueRef.current.length > 0) {
+        const chunk = String(pilotSpeechQueueRef.current.shift() || '').trim()
+        if (!chunk) continue
+        const controller = new AbortController()
+        session.controller = controller
+        pilotSpeakAbortRef.current = controller
+        setPilotSpeechNote('正在合成语音…')
+        try {
+          const response = await fetch('/api/skydive/pilot/speak', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ text: chunk.slice(0, 500) }),
+            signal: controller.signal,
+          })
+          if (!response.ok || !response.body) {
+            let data = {}
+            try { data = await safeJson(response) } catch { /* ignore */ }
+            throw new Error(data.message || `语音合成不可用（HTTP ${response.status}）`)
           }
+          const reader = response.body.getReader()
+          const decoder = new TextDecoder()
+          let buffer = ''
+          let sampleRate = 24000
+          let pending = new Uint8Array(0)
+          while (true) {
+            const { done: streamDone, value } = await reader.read()
+            if (streamDone) break
+            buffer += decoder.decode(value, { stream: true })
+            let index = buffer.indexOf('\n')
+            while (index >= 0) {
+              const line = buffer.slice(0, index).trim()
+              buffer = buffer.slice(index + 1)
+              index = buffer.indexOf('\n')
+              if (!line) continue
+              let event
+              try { event = JSON.parse(line) } catch { continue }
+              if (event.type === 'tts-start') {
+                sampleRate = Number(event.sampleRate) || 24000
+                setPilotSpeechNote(`正在朗读（${event.providerName || event.providerId || 'TTS'} · ${event.voice || '默认音色'}）…`)
+              } else if (event.type === 'audio' && event.data) {
+                const binary = atob(String(event.data))
+                const bytes = new Uint8Array(binary.length)
+                for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
+                const merged = new Uint8Array(pending.length + bytes.length)
+                merged.set(pending)
+                merged.set(bytes, pending.length)
+                const usable = merged.length - (merged.length % 2)
+                pending = merged.slice(usable)
+                if (usable === 0) continue
+                const samples = usable / 2
+                const view = new DataView(merged.buffer, merged.byteOffset, usable)
+                const floats = new Float32Array(samples)
+                for (let i = 0; i < samples; i += 1) floats[i] = view.getInt16(i * 2, true) / 32768
+                const audioBuffer = audioCtx.createBuffer(1, samples, sampleRate)
+                audioBuffer.copyToChannel(floats, 0)
+                const source = audioCtx.createBufferSource()
+                source.buffer = audioBuffer
+                source.connect(audioCtx.destination)
+                const now = audioCtx.currentTime
+                if (nextTime < now) nextTime = now + 0.02
+                source.start(nextTime)
+                nextTime += audioBuffer.duration
+                anyAudio = true
+              } else if (event.type === 'tts-done') {
+                setPilotSpeechNote('正在播放语音…')
+              } else if (event.type === 'tts-error') {
+                setPilotSpeechNote(`语音合成失败：${event.message || event.code || '未知错误'}`)
+              }
+            }
+          }
+        } catch (error) {
+          if (error?.name !== 'AbortError' && !session.cancelled) setPilotSpeechNote(`语音合成不可用：${String(error?.message || error)}`)
+        } finally {
+          if (pilotSpeakAbortRef.current === controller) pilotSpeakAbortRef.current = null
         }
       }
-      const remainingMs = anyAudio ? Math.max(0, nextTime - audioCtx.currentTime) * 1000 : 0
-      if (remainingMs > 0) await new Promise(resolve => setTimeout(resolve, Math.min(remainingMs + 100, 30000)))
-      if (anyAudio && !controller.signal.aborted) setPilotSpeechNote('朗读完成～')
+      if (!session.cancelled && anyAudio) {
+        const remainingMs = Math.max(0, nextTime - audioCtx.currentTime) * 1000
+        if (remainingMs > 0) await new Promise(resolve => setTimeout(resolve, Math.min(remainingMs + 100, 30000)))
+        if (!session.cancelled) setPilotSpeechNote('朗读完成～')
+      }
     } catch (error) {
-      if (error?.name !== 'AbortError') setPilotSpeechNote(`语音合成不可用：${String(error?.message || error)}`)
+      if (!session.cancelled) setPilotSpeechNote(`语音合成不可用：${String(error?.message || error)}`)
     } finally {
-      try { await pilotAudioCtxRef.current?.close?.() } catch { /* ignore */ }
-      pilotAudioCtxRef.current = null
-      pilotSpeakAbortRef.current = null
-      setPilotSpeaking(false)
+      if (pilotAudioCtxRef.current === audioCtx) {
+        try { await audioCtx?.close?.() } catch { /* ignore */ }
+        pilotAudioCtxRef.current = null
+      }
+      if (pilotSpeechSessionRef.current === session) {
+        pilotSpeechSessionRef.current = null
+        pilotSpeechQueueRef.current = []
+        setPilotSpeaking(false)
+      }
     }
   }, [pilotText, stopPilotSpeech])
   pilotSpeakRef.current = speakPilot
