@@ -28,6 +28,7 @@ export function apply(ctx, _config = {}) {
           hotkeys: {
             continuous: runtime.store.settings.hotkeyContinuous,
             single: runtime.store.settings.hotkeySingle,
+            stop: runtime.store.settings.hotkeyStop,
           },
         })
         : null

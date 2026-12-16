@@ -323,6 +323,7 @@ async function main() {
     await page.getByTestId('skydive-hotkey-single').click()
     await page.keyboard.press('Control+Shift+F8')
     await page.waitForFunction(() => document.querySelector('[data-testid="skydive-hotkey-single"]')?.textContent.includes('⌃⇧F8'))
+    assert.match(await page.getByTestId('skydive-hotkey-stop').innerText(), /⇧⌘\./)
     await page.getByTestId('skydive-hotkey-single').click()
     await page.keyboard.press('Control+Alt+V')
     await page.locator('.sd-hotkey-notice').waitFor({ state: 'visible' })
@@ -334,7 +335,7 @@ async function main() {
     await page.getByTestId('skydive-settings').waitFor({ state: 'detached' })
     await page.waitForFunction(() => {
       const settings = window.__fixture.state.settings
-      return settings.hotkeyContinuous === 'Control+Option+V' && settings.hotkeySingle === 'Control+Shift+F8'
+      return settings.hotkeyContinuous === 'Control+Option+V' && settings.hotkeySingle === 'Control+Shift+F8' && settings.hotkeyStop === 'Shift+Command+Period'
     })
     const hotkeyBubbleText = await page.locator('.sd-kbd').innerText()
     assert.match(hotkeyBubbleText, /⌃⌥V 持续跟航/)
@@ -471,16 +472,20 @@ async function main() {
     const continuousWav = Buffer.from(continuousTranscribes[0].audioBase64, 'base64')
     assert.equal(continuousWav.toString('ascii', 0, 4), 'RIFF')
     assert.ok(continuousWav.length > 12000, `continuous utterance too short: ${continuousWav.length}`)
-    await page.evaluate(() => window.__fixture.emitHotkey('continuous'))
+    const cancelsBeforeStopHotkey = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'cancel').length)
+    await page.evaluate(() => window.__fixture.emitHotkey('stop'))
     await page.waitForFunction(() => {
       const button = document.querySelector('[data-testid="skydive-continuous-toggle"]')
       return button && !button.classList.contains('is-continuous') && button.textContent.includes('持续跟航')
     }, { timeout: 5000 })
+    await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'cancel').length > n, cancelsBeforeStopHotkey, { timeout: 5000 })
+    await page.waitForFunction(() => window.__fixture.running === false, null, { timeout: 5000 })
+    await page.waitForFunction(() => document.querySelector('.sd-bubble')?.textContent.includes('接管'), null, { timeout: 5000 })
     const transcribesAfterStop = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'transcribe').length)
     await page.waitForTimeout(1600)
     assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'transcribe').length), transcribesAfterStop)
     await page.evaluate(() => window.__fixture.setRunning(false))
-    pass('global hotkey toggles continuous follow: auto-segments speech, queues then steers, and stops cleanly')
+    pass('global hotkeys toggle continuous follow, auto-segment/queue/steer, and the stop hotkey cancels the active task and releases the mic')
 
     // Collapse, then toggle via Ctrl+Space.
     await page.getByTestId('skydive-collapse').click()

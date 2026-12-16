@@ -34,10 +34,9 @@ In short: **DSH already provides plugins for pets, bookkeeping, voice, and deskt
 | 👀 **Live preview** | Working-display preview at ~1 fps (configurable) through a lazily compiled ScreenCaptureKit helper; it prefers the screen with the frontmost non-DSH window, then the pointer's screen, then main display. Frames stay local and are deleted after reading |
 | 🎙️ **Voice + continuous follow** | One-shot voice or continuous mode: energy-based VAD splits utterances after ~0.9 s silence, transcribes through DSH official Voice Input, queues or steers, then keeps listening |
 | 🧭 **Steer mid-task** | Follow-up instructions are delivered as `steer` while running, `followup` when idle |
-| ✍️ **Annotations** | Circle / rectangle / arrow / dot / note overlays on the preview, up to 16 marks |
 | ✍️ **Annotations** | Circle / rectangle / arrow / dot / note overlays (up to 16); hover any mark and click × to dismiss just that one, or clear all |
 | 👋 **Takeover** | Preview click, takeover chip, stop button, or double Esc; cancellation uses DSH's own session controller |
-| ⌨️ **Custom global hotkeys** | Defaults `Control+Option+Space` (continuous) and `Control+Option+M` (one-shot); record any allowed combo in Settings; the host reloads the Carbon helper and persists it |
+| ⌨️ **Custom global hotkeys** | Defaults `Control+Option+Space` (continuous), `Control+Option+M` (one-shot) and `Shift+Command+Period` (`⇧⌘.`, stop current task); record any allowed combo in Settings; the host reloads the Carbon helper and persists it |
 | 🛡️ **Privacy Mode** | Stops capture, clears the preview, stops voice/continuous follow, aborts transcription, releases the microphone, and locks capture/mic/continuous controls; leaving Privacy Mode keeps them off until manually re-enabled |
 | 🐳 **Original character** | Original bundled Q-style portrait of Xiaolan, with mood-aware glow/aura/orbit/sparkle animations |
 | 🧩 **Integrates instead of replacing** | Reuses DSH Computer Use, official Voice Input, current session context, existing plugins and approvals |
@@ -69,7 +68,7 @@ In short: **DSH already provides plugins for pets, bookkeeping, voice, and deskt
 - **One-shot**: click microphone to start/stop; browser encodes 16 kHz mono 16-bit PCM WAV and calls DSH `remote.speech.transcribe`.
 - **Continuous follow**: keeps the microphone open, 320 ms pre-roll + energy VAD, trailing silence ~0.9 s; each utterance is transcribed sequentially, queued when idle, steered when running, then listening continues. The first utterance of each continuous-follow run carries the full pilot prompt; later utterances are sent as plain recognized transcripts (still delivered as `steer` while running), so the system prompt is not repeated for every sentence.
 - **Low-jitter audio capture**: continuous follow prefers an `AudioWorklet` on the audio rendering thread (batches 1024 samples before VAD) and automatically falls back to `ScriptProcessor` when unavailable or blocked.
-- **Global hotkeys**: macOS Carbon helper; defaults `Control+Option+Space` / `Control+Option+M`; record new combos in Settings using Control/Option/Shift/Command plus letter, digit, Space or F1–F12 (at least one of Control/Option/Command, two different combos).
+- **Global hotkeys**: macOS Carbon helper; defaults `Control+Option+Space` (continuous), `Control+Option+M` (one-shot) and `Shift+Command+Period` (stop current task). Record new combos in Settings using Control/Option/Shift/Command plus letter, digit, Space, Period or F1–F12 (at least one of Control/Option/Command, three distinct combos). The global stop hotkey also works while DSH is unfocused/minimized: it stops continuous follow, cancels one-shot recording/transcription, releases the microphone and cancels the active task (takeover); with nothing active it reports standby.
 - **Background operation**: host hotkey helper wakes the HUD via SSE; works while the DSH window is unfocused or minimized as long as the DSH app stays running.
 - **Session aware**: continuous follow follows the active session and stops/releases the microphone when switching sessions.
 
@@ -140,6 +139,7 @@ Add the directory via DSH's local plugin installer, or link it into `~/.dsh/prof
 | Toggle HUD | `Ctrl+Space`; `Cmd+Shift+Space` fallback when macOS reserves Ctrl+Space | DSH window focused |
 | Continuous follow on/off | `Control+Option+Space` (customizable) | System-wide (macOS, while DSH runs) |
 | One-shot voice on/off | `Control+Option+M` (customizable) | System-wide (macOS, while DSH runs) |
+| Stop current task (takeover) | `Shift+Command+Period` (`⇧⌘.`, customizable) | System-wide (macOS, while DSH runs) |
 | Stop / takeover | Esc twice within 1 s, “接管”, red stop, or preview click | HUD expanded |
 
 ### App authorization
@@ -171,7 +171,7 @@ Stored at `~/.dsh/skydive/settings.json` (or `$DSH_HOME/skydive/settings.json`);
 
 | Field | Default | Meaning |
 |---|---|---|
-| `captureEnabled` | `true` | Allow main-screen preview capture; forced `false` in Privacy Mode |
+| `captureEnabled` | `true` | Allow working-display preview capture; forced `false` in Privacy Mode |
 | `frameIntervalMs` | `900` | Capture interval, 500–5000 ms |
 | `mouseSpeed` | `normal` | Preference: `slow` / `normal` / `fast` |
 | `customInstructions` | `""` | Custom rules, ≤600 chars, included in each prompt |
@@ -179,7 +179,8 @@ Stored at `~/.dsh/skydive/settings.json` (or `$DSH_HOME/skydive/settings.json`);
 | `voiceLang` | `zh-CN` | BCP-47 recognition hint (`zh-CN` / `en-US` / `ja-JP`) |
 | `privacyMode` | `false` | Stops HUD capture/microphone and locks controls |
 | `hotkeyContinuous` | `Control+Option+Space` | Continuous-follow global hotkey |
-| `hotkeySingle` | `Control+Option+M` | One-shot voice global hotkey (must differ) |
+| `hotkeySingle` | `Control+Option+M` | One-shot voice global hotkey |
+| `hotkeyStop` | `Shift+Command+Period` | Global stop/takeover + voice release hotkey (all three must differ) |
 
 Expanded state and HUD position live in DSH window `localStorage`.
 

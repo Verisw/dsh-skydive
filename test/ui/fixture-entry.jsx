@@ -174,6 +174,7 @@ async function boot() {
       privacyMode: false,
       hotkeyContinuous: 'Control+Option+Space',
       hotkeySingle: 'Control+Option+M',
+      hotkeyStop: 'Shift+Command+Period',
     },
     annotations: [],
     whale: { text: '', mood: 'idle', updatedAt: 0 },
@@ -280,8 +281,8 @@ async function boot() {
             ok: true,
             ready: true,
             active: true,
-            message: '模拟全局快捷键：⌃⌥Space 持续跟航 · ⌃⌥M 单次说话',
-            shortcuts: { continuous: 'Control+Option+Space', single: 'Control+Option+M' },
+            message: '模拟全局快捷键：⌃⌥Space 持续跟航 · ⌃⌥M 单次说话 · ⇧⌘. 停止任务',
+            shortcuts: { continuous: 'Control+Option+Space', single: 'Control+Option+M', stop: 'Shift+Command+Period' },
             revision: hotkeyRevision,
             events: hotkeyEvents.slice(-12),
           })
@@ -390,7 +391,7 @@ async function boot() {
       voiceFailure = value || null
     },
     emitHotkey(type) {
-      if (type !== 'continuous' && type !== 'single') return
+      if (type !== 'continuous' && type !== 'single' && type !== 'stop') return
       hotkeyRevision += 1
       hotkeyEvents.push(type)
       if (hotkeyEvents.length > 50) hotkeyEvents.shift()

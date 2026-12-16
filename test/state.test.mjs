@@ -37,8 +37,11 @@ test('settings defaults, bounds and persistence', () => {
   assert.equal(secured.captureEnabled, false, 'privacy mode forces screen capture off')
   assert.equal(secured.hotkeyContinuous, 'Control+Option+V')
   assert.equal(secured.hotkeySingle, 'Control+Shift+F8')
+  assert.equal(secured.hotkeyStop, 'Shift+Command+Period')
   assert.equal(createSkydiveStore({ dataDir: dir, platform: 'darwin' }).settings.hotkeyContinuous, 'Control+Option+V')
-  assert.throws(() => store.updateSettings({ hotkeySingle: 'Control+Option+V' }), /需要与持续跟航快捷键不同/)
+  assert.throws(() => store.updateSettings({ hotkeySingle: 'Control+Option+V' }), /互不相同/)
+  assert.throws(() => store.updateSettings({ hotkeyStop: 'Control+Option+V' }), /互不相同/)
+  assert.equal(store.updateSettings({ hotkeyStop: 'cmd+alt+.' }).hotkeyStop, 'Option+Command+Period')
   assert.throws(() => store.updateSettings({ hotkeyContinuous: 'Control+Option+Enter' }), /按键/)
   assert.throws(() => store.updateSettings({ hotkeyContinuous: 'Shift+A' }), /至少包含/)
   assert.throws(() => store.updateSettings({ privacyMode: 'yes' }), /privacyMode/)
@@ -62,7 +65,9 @@ test('custom hotkey values survive reload and duplicate persisted hotkeys are re
   const reloaded = createSkydiveStore({ dataDir: dir, platform: 'darwin' })
   assert.equal(reloaded.settings.hotkeyContinuous, 'Option+Command+K')
   assert.equal(reloaded.settings.hotkeySingle, 'Control+Option+F6')
-  assert.throws(() => normalizeSettings({ hotkeyContinuous: 'Control+Option+M', hotkeySingle: 'Control+Option+M' }, {}), /需要与持续跟航快捷键不同/)
+  assert.throws(() => normalizeSettings({ hotkeyContinuous: 'Control+Option+M', hotkeySingle: 'Control+Option+M' }, {}), /互不相同/)
+  const repaired = normalizeSettings({}, { hotkeyContinuous: 'Control+Option+M', hotkeySingle: 'Control+Option+M', hotkeyStop: 'Control+Option+M' })
+  assert.equal(new Set([repaired.hotkeyContinuous, repaired.hotkeySingle, repaired.hotkeyStop]).size, 3)
 })
 
 test('annotation normalization accepts normalized units and percentages', () => {

@@ -55,6 +55,7 @@ const DEFAULT_SETTINGS = {
   privacyMode: false,
   hotkeyContinuous: DEFAULT_HOTKEYS.continuous,
   hotkeySingle: DEFAULT_HOTKEYS.single,
+  hotkeyStop: DEFAULT_HOTKEYS.stop,
 }
 
 const SPEED_LABEL = { slow: '慢', normal: '标准', fast: '快' }
@@ -1267,6 +1268,7 @@ const STYLES = `
 .sd-settings-actions button.sd-primary { border-color: transparent; background: linear-gradient(135deg, #91ecff, #7aa8ff); color: #04142d; font-weight: 700; }
 .sd-settings-note { margin: 7px 0 0; font-size: 10px; color: #748db3; line-height: 1.5; }
 .sd-hotkey-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.sd-hotkey-grid .sd-hotkey-stop { grid-column: 1 / -1; }
 .sd-hotkey-btn { width: 100%; text-align: center; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(127, 201, 255, .24); background: rgba(4, 14, 34, .74); color: #dff5ff; font-size: 12px; font-weight: 650; letter-spacing: .04em; cursor: pointer; }
 .sd-hotkey-btn:hover { border-color: rgba(103, 220, 255, .6); background: rgba(22, 53, 98, .7); }
 .sd-hotkey-btn.is-recording { border-color: rgba(255, 162, 217, .85); color: #ffe0f3; background: rgba(255, 122, 198, .16); box-shadow: 0 0 0 3px rgba(255, 122, 198, .09); animation: sd-mic-pulse 1.2s ease-in-out infinite; }
@@ -1394,6 +1396,7 @@ function WhaleSkydive(props) {
   const continuousPumpRef = useRef(null)
   const continuousToggleRef = useRef(null)
   const continuousStopRef = useRef(null)
+  const stopHotkeyRef = useRef(null)
   const continuousAbortRef = useRef(null)
   const continuousFirstPromptRef = useRef(true)
   const startVoiceRef = useRef(null)
@@ -2187,6 +2190,30 @@ function WhaleSkydive(props) {
   }, [say])
   continuousStopRef.current = stopContinuous
 
+  const stopAllFromHotkey = useCallback(async () => {
+    let acted = false
+    if (continuousRef.current) {
+      await continuousStopRef.current?.('user')
+      acted = true
+    }
+    const capture = recRef.current
+    if (capture) {
+      recRef.current = null
+      voiceCancelledRef.current = true
+      try { capture.cancel?.() } catch { /* ignore */ }
+      setListening(false)
+      acted = true
+    }
+    try { voiceAbortRef.current?.abort?.() } catch { /* ignore */ }
+    if (phaseRef.current === 'listening') setPhase('idle')
+    if (skydiveActiveRef.current || ['working', 'starting'].includes(phaseRef.current)) {
+      await stopRef.current?.(true)
+      acted = true
+    }
+    if (!acted) say('当前没有正在进行的任务，鲸鱼娘在待命～', 'idle')
+  }, [say])
+  stopHotkeyRef.current = stopAllFromHotkey
+
   const toggleContinuous = useCallback(async () => {
     if (continuousRef.current) await stopContinuous('user')
     else await startContinuous()
@@ -2237,6 +2264,7 @@ function WhaleSkydive(props) {
       for (const type of fresh) {
         if (type === 'continuous') void continuousToggleRef.current?.()
         else if (type === 'single') void singleToggleRef.current?.()
+        else if (type === 'stop') void stopHotkeyRef.current?.()
       }
     }
     const onEvent = (event) => {
@@ -2250,6 +2278,7 @@ function WhaleSkydive(props) {
       lastRevision = revision
       if (data.type === 'continuous') void continuousToggleRef.current?.()
       else if (data.type === 'single') void singleToggleRef.current?.()
+      else if (data.type === 'stop') void stopHotkeyRef.current?.()
     }
     async function pollHotkey() {
       try {
@@ -2310,6 +2339,7 @@ function WhaleSkydive(props) {
       privacyMode: Boolean(settingsDraft.privacyMode),
       hotkeyContinuous: settingsDraft.hotkeyContinuous,
       hotkeySingle: settingsDraft.hotkeySingle,
+      hotkeyStop: settingsDraft.hotkeyStop,
       ...(settingsDraft.privacyMode ? { captureEnabled: false } : {}),
     }, '记住啦，船长！以后就按这个习惯来～')
     if (ok) {
@@ -2524,12 +2554,13 @@ function WhaleSkydive(props) {
           ),
         ),
         h('div', { className: 'sd-hotkey-grid' },
-          ['continuous', 'single'].map(kind => {
-            const settingKey = kind === 'continuous' ? 'hotkeyContinuous' : 'hotkeySingle'
-            const otherKey = kind === 'continuous' ? 'hotkeySingle' : 'hotkeyContinuous'
+          ['continuous', 'single', 'stop'].map(kind => {
+            const settingKey = kind === 'continuous' ? 'hotkeyContinuous' : kind === 'single' ? 'hotkeySingle' : 'hotkeyStop'
+            const otherKeys = kind === 'continuous' ? ['hotkeySingle', 'hotkeyStop'] : kind === 'single' ? ['hotkeyContinuous', 'hotkeyStop'] : ['hotkeyContinuous', 'hotkeySingle']
+            const label = kind === 'continuous' ? '持续跟航全局快捷键（录制）' : kind === 'single' ? '单次说话全局快捷键（录制）' : '停止当前任务全局快捷键（录制）'
             const combo = settingsDraft[settingKey] || DEFAULT_HOTKEYS[kind]
-            return h('label', { key: kind, className: 'sd-field-label' },
-              kind === 'continuous' ? '持续跟航全局快捷键（录制）' : '单次说话全局快捷键（录制）',
+            return h('label', { key: kind, className: cx('sd-field-label', kind === 'stop' && 'sd-hotkey-stop') },
+              label,
               h('button', {
                 type: 'button',
                 className: cx('sd-hotkey-btn', recordingHotkey === kind && 'is-recording'),
@@ -2553,11 +2584,11 @@ function WhaleSkydive(props) {
                   }
                   const nextCombo = hotkeyFromKeyboardEvent(event)
                   if (!nextCombo) {
-                    setHotkeyNotice('请按 Control/Option/Command 搭配字母、数字、Space 或 F1–F12')
+                    setHotkeyNotice('请按 Control/Option/Command 搭配字母、数字、Space、Period 或 F1–F12')
                     return
                   }
-                  if (nextCombo === settingsDraft[otherKey]) {
-                    setHotkeyNotice('两个快捷键需要不同的组合')
+                  if (otherKeys.some(key => settingsDraft[key] === nextCombo)) {
+                    setHotkeyNotice('全局快捷键需要不同的组合')
                     return
                   }
                   setSettingsDraft(value => ({ ...value, [settingKey]: nextCombo }))
@@ -2597,7 +2628,7 @@ function WhaleSkydive(props) {
         h('p', { className: 'sd-settings-note', 'data-testid': 'skydive-hotkey-status' },
           hotkeyInfo?.message
             ? `全局快捷键：${hotkeyInfo.message}`
-            : `全局快捷键：正在连接 ${formatHotkeyCombo(settingsDraft.hotkeyContinuous)}（持续跟航）/ ${formatHotkeyCombo(settingsDraft.hotkeySingle)}（单次说话）…`,
+            : `全局快捷键：正在连接 ${formatHotkeyCombo(settingsDraft.hotkeyContinuous)}（持续跟航）/ ${formatHotkeyCombo(settingsDraft.hotkeySingle)}（单次说话）/ ${formatHotkeyCombo(settingsDraft.hotkeyStop)}（停止任务）…`,
         ),
         h('div', { className: 'sd-settings-auth' },
           h('button', {
@@ -2698,7 +2729,7 @@ function WhaleSkydive(props) {
       h('button', {
         type: 'button', className: 'sd-chip is-danger', disabled: !active,
         'data-testid': 'skydive-takeover',
-        title: '接管并暂停（也可以点预览，或连按两次 Esc）',
+        title: `接管并暂停（也可点预览、连按两次 Esc，或按全局 ${formatHotkeyCombo(host?.settings?.hotkeyStop || DEFAULT_HOTKEYS.stop)}）`,
         onClick: () => void stopRef.current?.(true),
       }, '接管'),
       h('button', {
@@ -2707,7 +2738,7 @@ function WhaleSkydive(props) {
         title: '移除鲸鱼娘在预览上的标注',
         onClick: () => void clearAnnotations(),
       }, '清标注'),
-      h('span', { className: 'sd-kbd' }, `⌃Space 开合 · ${formatHotkeyCombo(host?.settings?.hotkeyContinuous || DEFAULT_HOTKEYS.continuous)} 持续跟航`),
+      h('span', { className: 'sd-kbd' }, `⌃Space 开合 · ${formatHotkeyCombo(host?.settings?.hotkeyContinuous || DEFAULT_HOTKEYS.continuous)} 持续跟航 · ${formatHotkeyCombo(host?.settings?.hotkeyStop || DEFAULT_HOTKEYS.stop)} 停止`),
     ),
     hostError ? h('div', { className: 'sd-errorbar' }, `鲸鱼娘领航后端未连接：${hostError}`) : null,
     )
