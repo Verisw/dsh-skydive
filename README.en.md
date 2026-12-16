@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#compatibility--limits)
-[![Tests](https://img.shields.io/badge/tests-65%20unit%20%2B%2030%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/tests-65%20unit%20%2B%2031%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
 **[简体中文](README.md) · [Latest release](https://github.com/Verisw/dsh-skydive/releases/latest) · [Testing](docs/TESTING.md) · [Assets](docs/ASSETS.md)**
 
@@ -72,7 +72,7 @@ In short: **DSH already provides plugins for pets, bookkeeping, voice, and deskt
 - **DeepSeek streaming TTS playback**: The panel's `朗读` button posts the current answer (≤500 chars) to owner-only `POST /api/skydive/pilot/speak`; the host uses DSH's official `ctx.textToSpeech` (`resolve` + `synthesize`, requires DeepSeek TTS / read-aloud bundle) and streams headerless 16-bit mono PCM as NDJSON `tts-start/audio/tts-done`. The HUD queues and plays chunks via Web Audio, with stop/close cancellation and explicit unavailable errors.
 - **Local Vision OCR card (L1)**: A lazily compiled `native/skydive-ocr.swift` helper + `lib/ocr.js` runs on-device macOS Vision OCR (`zh-Hans`, `en-US`) on each captured screenshot and returns up to 80 text lines with normalized/pixel boxes. The host prepends a bounded OCR card (≤24 lines/1400 chars, `(x,y,w×h) text`) to DeepSeek action prompts to reduce visual tokens and improve text-aware targeting; OCR failures are non-fatal and temp images are deleted.
 - **AX Accessibility tree card (L1)**: With Accessibility trusted, `skydive-input ax` reads the frontmost app's AX tree (≤120 nodes/depth 5; never reads text values, only role/title/description/identifier/pixel frame/enabled/focused). The DeepSeek action loop prioritizes Button/TextField/TextArea/Link/CheckBox/Tab elements into up to 14 compact `Button「title」@(x,y,w×h)` entries alongside OCR and screenshots; untrusted mode degrades to NSWorkspace frontmost info.
-- **Continuous voice straight to the fast engine + auto-speak (on by default)**: Realtime interaction is the default. Each VAD-segmented utterance from continuous follow is transcribed and sent directly to DeepSeek `mode:'act'` (no DSH session prompt / Agent turn), and the result is automatically spoken via DeepSeek streaming TTS. The pilot panel's `语音直连快引擎` switch is checked by default; turning it off restores the original DSH queue/steer voice dispatch.
+- **Voice straight to the fast engine + auto-speak (on by default)**: Realtime interaction is the default. Both single push-to-talk and each VAD-segmented utterance from continuous follow are transcribed and sent directly to DeepSeek `mode:'act'` (no DSH session prompt / Agent turn), and the result is automatically spoken via DeepSeek streaming TTS. The pilot panel's `语音直连快引擎` switch is checked by default; turning it off restores the original DSH draft/queue/steer behavior.
 - **L3 budget, telemetry and handoff**: The fast engine aggregates calls/ok/errors, input/output/cache tokens, reasoning characters and average first-token latency (`last.stats` on GET `/api/skydive/pilot/stream`, `pilot.telemetry()`). Action loops enforce a default 12,000-token per-task budget, stop before the next model call when exhausted and summarize executed steps (`budgetExceeded:true`). Replies that require full DSH desktop piloting/confirmation are flagged `handoff:true`; the HUD shows a one-click `交给 DSH 执行` button that queues the original request to the DSH Agent.
 - **Frame cache and speech barge-in**: Consecutive identical screenshot bytes (SHA-256) reuse the previous attachment reference, shot metadata and OCR card without repeating `saveImage`/OCR (`telemetry().capture = {captures, cacheHits, ocrRuns}`). Starting the mic, toggling continuous follow or issuing a new request immediately stops active TTS playback and closes its AudioContext.
 - **Takeover and stop**: preview click, “接管”, stop button, or Esc twice within one second.
@@ -242,7 +242,7 @@ SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui   # update docs/screenshot.png
 npm run verify      # build + unit + package hygiene + UI fixture
 ```
 
-Baseline (v0.5.20): **65 unit/contract tests + 30 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
+Baseline (v0.5.21): **65 unit/contract tests + 31 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
 
 ## Project layout
 

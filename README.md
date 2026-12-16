@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#兼容性与限制)
-[![Tests](https://img.shields.io/badge/tests-65%20unit%20%2B%2030%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/tests-65%20unit%20%2B%2031%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
 **[English](README.en.md) · [最新版本](https://github.com/Verisw/dsh-skydive/releases/latest) · [测试记录](docs/TESTING.md) · [素材说明](docs/ASSETS.md)**
 
@@ -82,7 +82,7 @@ DSH 已经有不少优秀能力，本插件**不重复造轮子，也不替换�
 - **DeepSeek TTS 流式朗读**：快答面板「朗读」按钮把当前回答（最多 500 字符）发送到 Owner-only `POST /api/skydive/pilot/speak`；Host 使用 DSH 官方 `ctx.textToSpeech`（需启用 DeepSeek TTS / 朗读 Bundle）`resolve` + `synthesize` 流式获取 16-bit 单声道 PCM，以 NDJSON `tts-start/audio/tts-done`（偶数对齐 PCM 分块）返回；HUD 用 Web Audio 边收边排队播放并支持停止/关闭中止，TTS 不可用或失败时显示明确提示，不会假装朗读。
 - **本地 Vision OCR 状态卡（L1）**：新增 `native/skydive-ocr.swift` + `lib/ocr.js`（懒编译到 `~/.dsh/skydive/bin/skydive-ocr`）：对当前屏幕截图在本机用 macOS Vision（`zh-Hans` + `en-US`）识别文字，返回最多 80 行文字及归一化/像素边界框；Host 在动作循环每次抓屏时生成最多 24 行/1400 字符的紧凑 OCR 卡（`(x,y,w×h) 文本`）随请求附给 DeepSeek，帮助模型理解屏幕文本并以更少视觉 token 定位控件；OCR 失败不影响截图与动作，临时图片用后即删。
 - **AX 辅助功能控件树状态卡（L1）**：辅助功能已授权时，`skydive-input ax` 读取前台应用 AX 树（最多 120 节点/深度 5，跳过文本值以防读取敏感输入，仅保留 role/title/description/identifier/像素框/enabled/focused）；DeepSeek 动作循环开始前把优先的 Button/TextField/TextArea/Link/CheckBox/Tab 等控件压缩为最多 14 条 `Button「标题」@(x,y,w×h)` 状态卡随请求发送，和 OCR/截图互补；未授权时自动降级为 NSWorkspace 前台信息。
-- **连续语音直连快引擎 + 自动朗读（默认开启）**：实时交互是默认行为：全局持续跟航（VAD 自动分段 + DSH 语音转写）识别出的每句话直接调用 DeepSeek `mode:'act'` 动作循环（不再发成 DSH 会话 prompt，不产生 Agent 回合）；动作/回答完成后自动通过 DeepSeek TTS 流式朗读结果。快答面板的「语音直连快引擎」开关默认勾选，手动关闭时回退原 DSH Agent 的 queue/steer 语音发令行为。
+- **语音直连快引擎 + 自动朗读（默认开启）**：实时交互是默认行为：单次按麦克风说话与全局持续跟航（VAD 自动分段 + DSH 语音转写）识别出的每句话都直接调用 DeepSeek `mode:'act'` 动作循环（不再发成 DSH 会话 prompt，不产生 Agent 回合）；动作/回答完成后自动通过 DeepSeek TTS 流式朗读结果。快答面板的「语音直连快引擎」开关默认勾选，手动关闭时回退原 DSH 草稿/queue/steer 行为。
 - **L3 预算保护、遥测与一键交接**：快引擎累计调用次数/成功/错误/输入输出与缓存 token/推理字符/平均首字延迟（GET `/api/skydive/pilot/stream` 的 `last.stats` 与 `pilot.telemetry()`）；动作循环默认单任务 token 预算 12000，达到预算立即停止下一次模型调用并汇总已执行步骤（`budgetExceeded:true`）；当模型回复需要完整 DSH 桌面领航/用户确认时标记 `handoff:true`，HUD 显示「交给 DSH 执行」按钮，一键把原始请求交给原 DSH Agent queue。
 - **屏幕帧缓存与语音打断**：同一截图像节（SHA-256）连续出现时复用上一次附件引用、截图元数据与 OCR 状态卡，不重复 `saveImage`/OCR，本地统计 `capture: {captures, cacheHits, ocrRuns}`；开始录音、切换持续跟航、发起新请求前立即停掉正在播放的 TTS 并释放 AudioContext，避免边听边说时旧朗读串音。
 - **接管与停止**：点预览、点「接管」、红色停止键或 1 秒内连按两次 `Esc`；停止由 DSH 会话取消接口处理。
@@ -292,7 +292,7 @@ npm run verify      # build + unit + package hygiene + UI fixture
 当前验证基线（v0.4.0）：
 
 - **65 项单元 / 契约测试**：状态/配置/标注/发令历史持久化、抓帧助手、工具与路由（含 screen-state、TTS 流式）、本机秒办指令解析/执行与回退（含 System Events 白名单按键）、macOS 原生输入助手与 Vision OCR 助手（参数校验/结果解析/临时文件清理/真实编译与截图 OCR；授权后读取窗口状态）、DeepSeek 流式服务（增量/错误/中止/懒查服务/推理强度/看屏附件/OCR 状态卡/截图内容去重复用/tool-call 组装/单动作与批量本机动作/原生桌面动作多轮闭环/禁用桌面动作整轮预拒绝/超量与非法参数拒绝/遥测聚合/token 预算/交接判定）、提示词、快捷键规范化与热键服务、语音 WAV/字典/错误映射、VAD 分段、包卫生；
-- **30 项无头 UI 检查**：真实 React + `src/client.jsx` 挂载、预览/标注/发令/转舵/接管、假麦克风单次与持续跟航、自定义热键录制/冲突拒绝、隐私模式锁定与恢复、最近发令回填与清除、本机秒办即时气泡、DeepSeek 快答 NDJSON 流式面板与耗时指标、快答面板「执行」动作模式结果流、流式 TTS 朗读与完成提示、语音直连快引擎自动执行并朗读（不产生 DSH prompt）、复杂请求「交给 DSH 执行」交接、快速上手指引、头像加载与回退、无第三方图片请求；
+- **31 项无头 UI 检查**：真实 React + `src/client.jsx` 挂载、预览/标注/发令/转舵/接管、假麦克风单次与持续跟航、单次语音默认直连快引擎并自动朗读、自定义热键录制/冲突拒绝、隐私模式锁定与恢复、最近发令回填与清除、本机秒办即时气泡、DeepSeek 快答 NDJSON 流式面板与耗时指标、快答面板「执行」动作模式结果流、流式 TTS 朗读与完成提示、语音直连快引擎自动执行并朗读（不产生 DSH prompt）、复杂请求「交给 DSH 执行」交接、快速上手指引、头像加载与回退、无第三方图片请求；
 - **实机验证**：在 macOS 26.6.2 + DSH Desktop `0.3.0-rc.2` 中完成发令、转舵、`skydive_say/annotate/clear`、预览开关、接管/双 Esc/停止、语音往返、持续跟航后台热键唤醒、原创头像显示。详细记录见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 项目结构

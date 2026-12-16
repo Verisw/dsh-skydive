@@ -2429,6 +2429,17 @@ function WhaleSkydive(props) {
       }
       const base = draftRef.current.replace(/\s+$/, '')
       const composed = base ? `${base} ${text}` : text
+      if (pilotVoiceModeRef.current && typeof pilotAskRef.current === 'function') {
+        setDraft('')
+        const preview = composed.length > 26 ? `${composed.slice(0, 26)}…` : composed
+        say(`听到“${preview}”，快引擎执行中～`, 'working')
+        void pilotAskRef.current('act', {
+          text: composed,
+          withScreen: hostRef.current?.settings?.captureEnabled !== false,
+          autoSpeak: true,
+        })
+        return
+      }
       if (hostRef.current?.settings?.voiceAutoSend === true) {
         setDraft('')
         sendRef.current?.(composed)
@@ -3316,7 +3327,7 @@ function WhaleSkydive(props) {
             checked: pilotVoiceMode,
             onChange: e => setPilotVoiceMode(e.target.checked),
           }),
-          '语音直连快引擎（默认实时）：连续跟航识别的每句话直接交给「执行」动作循环并自动朗读；关闭则走原 DSH 发令',
+          '语音直连快引擎（默认实时）：单次语音与连续跟航识别的每句话直接交给「执行」动作循环并自动朗读；关闭则走原 DSH 草稿/发令',
         ),
         pilotAction ? h('div', { className: 'sd-pilot-action', 'data-testid': 'skydive-pilot-action' }, pilotAction) : null,
         pilotSpeechNote ? h('div', { className: 'sd-pilot-speech', 'data-testid': 'skydive-pilot-speech' }, pilotSpeechNote) : null,

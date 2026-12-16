@@ -253,6 +253,11 @@ async function main() {
     pass('done speech and settled session produce the happy whale pose')
 
     // Voice: record from Chrome's fake microphone, then transcribe through the DSH speech Remote mock.
+    await page.getByTestId('skydive-pilot-toggle').click()
+    await page.getByTestId('skydive-pilot-panel').waitFor({ state: 'visible' })
+    await page.getByTestId('skydive-pilot-voice-mode').uncheck()
+    await page.getByTestId('skydive-pilot-toggle').click()
+    await page.getByTestId('skydive-pilot-panel').waitFor({ state: 'detached' })
     await page.getByTestId('skydive-mic').click()
     await page.waitForFunction(() => document.querySelector('[data-testid="skydive-card"]')?.classList.contains('sd-phase-listening'), { timeout: 8000 })
     await page.waitForTimeout(2400)
@@ -291,6 +296,11 @@ async function main() {
     await page.evaluate(() => window.__fixture.setVoiceFailure(null))
     await input.fill('')
     pass('speech provider failures show an actionable bubble and preserve the draft')
+    await page.getByTestId('skydive-pilot-toggle').click()
+    await page.getByTestId('skydive-pilot-panel').waitFor({ state: 'visible' })
+    await page.getByTestId('skydive-pilot-voice-mode').check()
+    await page.getByTestId('skydive-pilot-toggle').click()
+    await page.getByTestId('skydive-pilot-panel').waitFor({ state: 'detached' })
 
     await page.getByTestId('skydive-settings-toggle').click()
     await page.getByTestId('skydive-settings').waitFor({ state: 'visible' })
@@ -644,6 +654,18 @@ async function main() {
     assert.match(handoffEvent.text, /帮我拖拽窗口/)
     assert.equal(handoffEvent.mode, 'queue')
     pass('DeepSeek pilot handoff button escalates complex requests to DSH agent')
+
+    const promptsBeforeSingleRealtime = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length)
+    const pilotActsBeforeSingle = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'pilot' && e.mode === 'act').length)
+    const ttsBeforeSingle = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'tts').length)
+    await page.getByTestId('skydive-mic').click()
+    await page.waitForFunction(() => document.querySelector('[data-testid="skydive-card"]')?.classList.contains('sd-phase-listening'), { timeout: 8000 })
+    await page.waitForTimeout(2400)
+    await page.getByTestId('skydive-mic').click()
+    await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'pilot' && e.mode === 'act').length > n, pilotActsBeforeSingle, { timeout: 12000 })
+    await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'tts').length > n, ttsBeforeSingle, { timeout: 10000 })
+    assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length), promptsBeforeSingleRealtime)
+    pass('single push-to-talk voice routes to pilot act with auto-speech by default')
 
     // Model output is always plain text; no innerHTML is used for model copy.
     const htmlSource = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
