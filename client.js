@@ -3504,7 +3504,7 @@ function WhaleSkydive(props) {
                 setTimeout(() => textareaRef.current?.focus(), 0);
               }
             },
-            h("span", { className: "sd-history-mode" }, entry.mode === "steer" ? "转舵" : "发令"),
+            h("span", { className: "sd-history-mode" }, entry.quick ? "秒办" : entry.mode === "steer" ? "转舵" : "发令"),
             h("span", { className: "sd-history-text" }, entry.text),
             h(
               "span",

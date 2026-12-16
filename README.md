@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#兼容性与限制)
-[![Tests](https://img.shields.io/badge/tests-41%20unit%20%2B%2025%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/tests-42%20unit%20%2B%2025%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
 **[English](README.en.md) · [最新版本](https://github.com/Verisw/dsh-skydive/releases/latest) · [测试记录](docs/TESTING.md) · [素材说明](docs/ASSETS.md)**
 
@@ -73,7 +73,7 @@ DSH 已经有不少优秀能力，本插件**不重复造轮子，也不替换�
 - **标注工具**：`skydive_annotate`（circle / rectangle / arrow / note / dot）、`skydive_clear`，坐标采用 0..1 归一化（兼容 0..100 百分比）；在预览上悬停任一标注会出现 ×，可只移除那一条，其余标注和播报保持不动。
 - **最近发令**：HUD 顶栏历史按钮打开「最近发令」，按时间列出最近 40 条本机指令（用户原文、发令/转舵、时间与取消状态）；点一条把它放回输入框再编辑或重发，支持一键清除。只记录用户文本，不保存完整系统提示词、截图或音频；记录保存在本机 `~/.dsh/skydive/history.json`（权限 0600）。
 - **电脑操作提速（默认开启）**：默认鼠标速度为「快」；HUD 首次挂载时也会自动通过 DSH 官方 `configForms` 把 `ui-cua.blockAnimations` 设为 `true`（关闭操作动画，保留静态窗口边框与虚拟指针，减少动画等待与冷却），并用本机标记记住已应用。设置抽屉里的开关仍可手动关闭，关闭后会记住选择，不会在下次挂载时被重新打开。「快」提示词要求模型在一次观察后对已确认且连续可预测的简单动作批量执行、优先键盘快捷键等低往返方式、避免为确认同一状态重复截图；关键危险动作仍须确认并核对结果。该模式是模型行为优化，不改变 DSH CUA 引擎的底层时序。
-- **本机秒办通道（不经过模型/CUA）**：`打开计算器`、`打开 Safari 浏览器` 等常见 App、`打开 https://…`、`静音` / `取消静音`、`音量 30%` 等严格匹配的小指令，由 Host 直接调用系统 `open` / `osascript` 完成（参数数组、不用 shell），不唤醒模型、不经过 DSH Computer Use，适合真正的即时响应；本地秒办失败或任何复杂/模糊任务都会自动回退到普通 Agent + CUA 流程。「快」模式还要求模型在同一轮 `cua_run_code` 里批量执行连续可预测动作，并减少播报/标注回合。
+- **本机秒办通道（macOS，不经过模型/CUA）**：`打开计算器`、`打开 Safari 浏览器`、`打开 orca` 等常见 App、`打开 GitHub` 等网站直达、`搜索 xxx`（Bing）/`百度一下 xxx`/`谷歌一下 xxx`、`打开下载文件夹`/`打开桌面`、`打开 https://…`、`静音`/`取消静音`、`音量 30%`/`音量调高`/`小点声`、`现在几点`/`今天几号`/`今天星期几` 等严格匹配的小指令，由 Host 直接调用 macOS 系统 `open` / `osascript` 完成（参数数组、不用 shell），不唤醒模型、不经过 DSH Computer Use，适合真正的即时响应；最近发令里会标记为「秒办」。本地秒办失败或任何复杂/模糊任务都会自动回退到普通 Agent + CUA 流程。「快」模式还要求模型在同一轮 `cua_run_code` 里批量执行连续可预测动作，并减少播报/标注回合。
 - **接管与停止**：点预览、点「接管」、红色停止键或 1 秒内连按两次 `Esc`；停止由 DSH 会话取消接口处理。
 
 ### 语音与持续跟航
@@ -279,7 +279,7 @@ npm run verify      # build + unit + package hygiene + UI fixture
 
 当前验证基线（v0.4.0）：
 
-- **41 项单元 / 契约测试**：状态/配置/标注/发令历史持久化、抓帧助手、工具与路由、本机秒办指令解析/执行与回退、提示词、快捷键规范化与热键服务、语音 WAV/字典/错误映射、VAD 分段、包卫生；
+- **42 项单元 / 契约测试**：状态/配置/标注/发令历史持久化、抓帧助手、工具与路由、本机秒办指令解析/执行与回退（App/网站/搜索/文件夹/音量步进/日期时间）、提示词、快捷键规范化与热键服务、语音 WAV/字典/错误映射、VAD 分段、包卫生；
 - **25 项无头 UI 检查**：真实 React + `src/client.jsx` 挂载、预览/标注/发令/转舵/接管、假麦克风单次与持续跟航、自定义热键录制/冲突拒绝、隐私模式锁定与恢复、最近发令回填与清除、本机秒办即时气泡、快速上手指引、头像加载与回退、无第三方图片请求；
 - **实机验证**：在 macOS 26.6.2 + DSH Desktop `0.3.0-rc.2` 中完成发令、转舵、`skydive_say/annotate/clear`、预览开关、接管/双 Esc/停止、语音往返、持续跟航后台热键唤醒、原创头像显示。详细记录见 [docs/TESTING.md](docs/TESTING.md)。
 

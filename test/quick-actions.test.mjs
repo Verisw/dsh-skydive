@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import os from 'node:os'
+import path from 'node:path'
 import { parseQuickAction, runQuickAction } from '../lib/quick-actions.js'
 
 test('quick-action parser strictly recognizes local instant desktop commands', () => {
@@ -12,6 +14,21 @@ test('quick-action parser strictly recognizes local instant desktop commands', (
   assert.deepEqual(parseQuickAction('取消静音'), { kind: 'set-muted', muted: false, message: '已取消静音～' })
   assert.deepEqual(parseQuickAction('把音量调到 30%'), { kind: 'set-volume', volume: 30, message: '音量已调到 30%～' })
   assert.equal(parseQuickAction('音量调到 150'), null)
+  assert.deepEqual(parseQuickAction('音量调高 15'), { kind: 'volume-step', delta: 15, message: '正在调高音量…' })
+  assert.deepEqual(parseQuickAction('小点声'), { kind: 'volume-step', delta: -10, message: '正在调低音量…' })
+  assert.equal(parseQuickAction('音量调高 80'), null)
+  assert.deepEqual(parseQuickAction('打开 GitHub'), { kind: 'open-url', url: 'https://github.com/', message: '秒开 GitHub 啦～' })
+  assert.deepEqual(parseQuickAction('打开下载文件夹'), {
+    kind: 'open-path', target: path.join(os.homedir(), 'Downloads'), pathLabel: '下载文件夹', message: '秒开 下载文件夹 啦～',
+  })
+  assert.deepEqual(parseQuickAction('搜索 今天天气'), {
+    kind: 'open-url', url: 'https://www.bing.com/search?q=' + encodeURIComponent('今天天气'), message: '已帮船长搜索「今天天气」～',
+  })
+  assert.deepEqual(parseQuickAction('百度一下 天气'), {
+    kind: 'open-url', url: 'https://www.baidu.com/s?wd=' + encodeURIComponent('天气'), message: '已帮船长搜索「天气」～',
+  })
+  assert.deepEqual(parseQuickAction('现在几点'), { kind: 'local-time', field: 'time' })
+  assert.deepEqual(parseQuickAction('今天星期几'), { kind: 'local-time', field: 'weekday' })
 })
 
 test('quick-action parser rejects ambiguous, unsafe or long utterances so they stay in the agent path', () => {
@@ -52,4 +69,36 @@ test('quick-action runner uses safe argument arrays and reports failures for fal
   assert.equal(failed.kind, 'open-app')
   assert.equal(failed.message, 'Unable to find application')
   assert.equal(await runQuickAction({ kind: 'unknown' }, { execImpl }), null)
+})
+
+test('macOS folder, search and relative volume quick actions use safe local execution', async () => {
+  const calls = []
+  const execImpl = async (file, args) => {
+    calls.push({ file, args })
+    if (args.includes('get volume settings')) return { stdout: 'output volume:35, input volume:100, alert volume:100, output muted:false\n', stderr: '' }
+    return { stdout: '', stderr: '' }
+  }
+  const folder = await runQuickAction(parseQuickAction('打开桌面'), { execImpl })
+  assert.deepEqual(folder, { ok: true, kind: 'open-path', message: '秒开 桌面 啦～' })
+  assert.deepEqual(calls[0].args, [path.join(os.homedir(), 'Desktop')])
+
+  const search = await runQuickAction(parseQuickAction('谷歌一下 DeepSeek API'), { execImpl })
+  assert.equal(search.ok, true)
+  assert.equal(calls[1].file, '/usr/bin/open')
+  assert.equal(calls[1].args[0], 'https://www.google.com/search?q=' + encodeURIComponent('DeepSeek API'))
+
+  const louder = await runQuickAction(parseQuickAction('音量调高 20'), { execImpl })
+  assert.deepEqual(louder, { ok: true, kind: 'volume-step', message: '音量已调到 55%～' })
+  assert.deepEqual(calls[2].args, ['-e', 'get volume settings'])
+  assert.deepEqual(calls[3].args, ['-e', 'set volume output volume 55'])
+
+  const clamped = await runQuickAction(parseQuickAction('音量调低 50'), { execImpl })
+  assert.equal(clamped.message, '音量已调到 0%～')
+  assert.deepEqual(calls.at(-1).args, ['-e', 'set volume output volume 0'])
+
+  const time = await runQuickAction(parseQuickAction('现在几点'), {
+    execImpl,
+    now: () => new Date(2026, 11, 16, 9, 5).getTime(),
+  })
+  assert.deepEqual(time, { ok: true, kind: 'local-time', message: '现在是 09:05～' })
 })

@@ -212,6 +212,7 @@ async function boot() {
           text: '打开计算器',
           mode,
           status: 'sent',
+          quick: true,
           createdAt: stamp,
           updatedAt: stamp,
         })

@@ -10,22 +10,22 @@ SKYDIVE_LIVE_CAPTURE=1 npm test
 npm run verify
 ```
 
-当前 `node:test` 覆盖 41 项：
+当前 `node:test` 覆盖 42 项：
 
 - `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；自定义热键规范化/去重/持久化；隐私模式强制关闭看屏并持久化；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）；最近发令历史（空白归一化、仅记录用户原文、取消最近一条、40 条上限、0600 持久化与重启恢复）。
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
 - `host.test.mjs`：状态/配置/抓帧/清理/最近发令 5 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；`/api/skydive/clear` 支持 `annotationId` 只删除指定标注且保留其它标注与播报；`/api/skydive/history` 读取/清除本地历史并拒绝非 Owner；命令成功后记录用户展示原文（不记录完整系统提示词）、取消时把该会话最近一条已发令标为已取消；本机秒办路由（命中「打开计算器」时不调用 agent/CUA、返回 quick 气泡消息并记入历史；本地秒办失败时自动回退到 followup 完整提示词）；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；`updateHotkeys` 规范化更新三个组合并拒绝任意重复；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
 - `hotkey-keys.test.mjs`：快捷键别名规范化（ctrl/alt/cmd、字母/数字/Space/Period/F1–F12、修饰键顺序）、非法/不安全组合拒绝（仅 Shift+字母、Enter、未知修饰键）、键盘事件到规范组合的映射与显示格式（⌃⌥Space、⇧⌘.）。
-- `quick-actions.test.mjs`：严格整句解析本机秒办指令（中文/英文 App 别名、URL、静音/取消静音、音量 0–100）；模糊/含注入/超长/非 http(s) 输入返回 null 交给 Agent；执行器只用参数数组调用 `/usr/bin/open` 与 `/usr/bin/osascript`，失败返回 `ok:false` 供宿主回退，未知动作返回 null。
+- `quick-actions.test.mjs`：严格整句解析本机秒办指令（中文/英文 App 别名、网站直达、Bing/百度/Google 搜索、下载/桌面/文稿文件夹、URL、静音/取消静音、音量 0–100 与相对音量步进、时间/日期/星期）；模糊/含注入/超长/非 http(s) 输入返回 null 交给 Agent；执行器只用参数数组调用 macOS `/usr/bin/open` 与 `/usr/bin/osascript`，相对音量先读取当前值并夹取到 0–100，失败返回 `ok:false` 供宿主回退，未知动作返回 null。
 - `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入（「快」模式包含同一轮 `cua_run_code` 批量执行/优先键盘快捷键/避免同状态重复截图/减少播报与标注回合，同时保留敏感动作确认）、隐私模式说明注入（完整/转舵）、敏感操作确认、只依据最新截图/不猜坐标/不重复过期点击、船长接管与键鼠释放规则、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v0.5.6 执行后回填）：
+已记录结果（v0.5.7）：
 
-- 标准验证：单元/契约 40 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **25 项全过**，包卫生检查通过。
-- 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 全量通过（实时项通过时更新为 41）；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
+- 标准验证：单元/契约 41 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **25 项全过**，包卫生检查通过。
+- 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 42 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
 - Carbon 热键助手修复版持续编译/ready 冒烟；真实物理按键由用户在 DSH 中确认。
 - 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
 
@@ -61,7 +61,7 @@ npm run verify
 20. 假 SSE 发出全局 `continuous` 热键事件：HUD 进入持续跟航，无需点击麦克风；验证创建了 `skydive-pcm-capture` AudioWorkletNode（不支持时自动回退 ScriptProcessor）；假音频自动切成至少两句并生成合法 WAV；首句带完整 `[Skydive 实时桌面协作 · 鲸鱼娘领航]` 提示词并以 `queue` 自动发令；第二句在任务运行中仅发送识别原文「把设置打开」，以 `steer` 投递且不含 `Skydive`/`实时转舵`/`船长` 等系统提示内容；再发一次 `stop` 全局热键：持续跟航停止、活动任务被取消（cancel 调用与 running=false）、气泡变「船长接管」、麦克风释放后不再产生新转写。
 21. 收起按钮与 `Ctrl+Space` 可折叠/展开（真实窗口另有 `Cmd+Shift+Space` 兜底）。
 22. 点击顶栏历史按钮加载最近发令：最新一条是已取消的转舵「把设置打开」，列表只含用户原文、不含完整系统提示词；点击条目把它回填到输入框且不自动发送；清除记录后列表为空并显示空状态提示。
-23. 发出「打开计算器」时夹具返回本机秒办 quick 响应：气泡立即显示「秒开」，输入框清空、不触发 `prompt` 事件、不唤醒 Agent（running 保持 false）。
+23. 发出「打开计算器」时夹具返回本机秒办 quick 响应：气泡立即显示「秒开」，输入框清空、不触发 `prompt` 事件、不唤醒 Agent（running 保持 false）；打开最近发令可见该条标记为「秒办」。
 24. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
 25. 整个流程无未捕获页面异常或控制台错误。
 
@@ -112,11 +112,12 @@ npm run verify
 17. **电脑操作速度缺少可控加速**：v0.5.4 在 HUD 设置中增加「电脑操作提速」开关，经 DSH 官方 `configForms` 读写 `ui-cua.blockAnimations`（与 DSH 偏好设置里的「显示操作动画」同源），开启后保留静态边框和虚拟指针、移除动画等待/冷却；同时将鼠标速度「快」的提示词升级为可执行的批量策略（一次观察后对已确认连续简单动作批量执行、优先键盘快捷键等低往返方式、避免同状态重复截图、危险动作仍需确认并核对结果）。
 18. **提速原来需要手动勾选**：v0.5.5 默认开启提速：默认鼠标速度改为「快」；HUD 首次挂载自动将 DSH `ui-cua.blockAnimations` 置为 `true`（静态边框与虚拟指针保留、动画等待/冷却移除），应用后用本机 `dsh.skydive.cuaStaticDefaultApplied` 标记记住；用户手动关闭后该标记阻止再次自动开启。
 19. **每个小动作都等待模型思考与工具往返**：v0.5.6 增加本机秒办快速通道（`lib/quick-actions.js`）：打开常见 App（中文别名/英文应用名）、打开 http(s) URL、静音/取消静音、音量 0–100 等严格匹配的小指令由 Host 直接调用 `open` / `osascript`（参数数组、无 shell）完成，不唤醒模型、不经过 DSH Computer Use；本地执行失败或任何模糊/复杂输入自动回退到 Agent+CUA。`快` 模式提示词进一步要求模型在同一轮 `cua_run_code` 内串行批量执行已确认的连续可预测动作，并把 `skydive_say` / `skydive_annotate` 压缩到必要节点，减少模型回合。
+20. **macOS 本地秒办覆盖面不够**：v0.5.7 扩展本机零 token 路径：更多原生 App 中文别名、Bilibili/GitHub/YouTube/知乎/微博/百度/Google/淘宝/京东等网站直达、Bing/百度/Google 搜索、下载/桌面/文稿/应用程序/主目录文件夹打开、音量相对调高/调低（先读取当前值并夹取 0–100）、当前时间/日期/星期；发令历史将快速通道记录标记为「秒办」。全部仅通过 macOS `open` / `osascript` 参数数组执行，失败仍回退 DSH Agent+CUA。
 
 ## 四、发布前检查
 
 - [x] 解锁桌面后回填实机结果
-- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（38 项单元/契约全过 + 24 无头 UI 检查 + 包卫生）
+- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（42 项单元/契约全过 + 25 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
 - [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致

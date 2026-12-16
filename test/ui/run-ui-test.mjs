@@ -551,6 +551,13 @@ async function main() {
     assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length), promptsBeforeQuick)
     assert.equal(await input.inputValue(), '')
     assert.equal(await page.evaluate(() => window.__fixture.running), false)
+    await page.getByTestId('skydive-history-toggle').click()
+    await historyPanel.waitFor({ state: 'visible' })
+    const quickHistoryItem = await page.locator('.sd-history-item').first().innerText()
+    assert.match(quickHistoryItem, /秒办/)
+    assert.match(quickHistoryItem, /打开计算器/)
+    await page.getByTestId('skydive-history-toggle').click()
+    await historyPanel.waitFor({ state: 'detached' })
     pass('local quick command shows an instant done bubble without waking the agent')
 
     // Model output is always plain text; no innerHTML is used for model copy.
