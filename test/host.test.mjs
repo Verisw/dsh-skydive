@@ -93,14 +93,26 @@ function makeRuntime(overrides = {}) {
 test('routes are owner-only and cover state, config, frame and clear', async () => {
   const web = fakeWebServer()
   const runtime = makeRuntime()
-  const dispose = registerRoutes(web, runtime, { info() {}, warn() {} })
-  assert.equal(web.routes.size, 7)
+  const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, null, null, async () => ({
+    ok: true,
+    state: { appName: 'Demo', bundleId: 'com.demo', trusted: false, apps: [] },
+  }))
+  assert.equal(web.routes.size, 8)
 
   const state = await web.call('/api/skydive/state')
   assert.equal(state.statusCode, 200)
   assert.equal(state.json().ok, true)
   assert.equal(state.headers['cache-control'], 'no-store')
   assert.equal(state.json().settings.captureEnabled, true)
+
+  const screenState = await web.call('/api/skydive/screen-state')
+  assert.equal(screenState.statusCode, 200)
+  assert.deepEqual(screenState.json(), { ok: true, state: { appName: 'Demo', bundleId: 'com.demo', trusted: false, apps: [] } })
+  const guestState = await web.call('/api/skydive/screen-state', { peer: { principal: { kind: 'guest' } } })
+  assert.equal(guestState.statusCode, 403)
+  const statePost = await web.call('/api/skydive/screen-state', { method: 'POST' })
+  assert.equal(statePost.statusCode, 405)
+  assert.equal(statePost.headers.allow, 'GET')
 
   const denied = await web.call('/api/skydive/state', { peer: { principal: { kind: 'guest' } } })
   assert.equal(denied.statusCode, 403)
@@ -338,7 +350,7 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
     },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, null, fakePilot)
-  assert.equal(web.routes.size, 7)
+  assert.equal(web.routes.size, 8)
 
   const status = await web.call('/api/skydive/pilot/stream')
   assert.equal(status.statusCode, 200)
@@ -452,7 +464,7 @@ test('hotkey routes expose status and an owner-only SSE event stream', async () 
     subscribe(fn) { listener = fn; return () => { if (listener === fn) listener = null } },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, fakeHotkey)
-  assert.equal(web.routes.size, 9)
+  assert.equal(web.routes.size, 10)
 
   const status = await web.call('/api/skydive/hotkey')
   assert.equal(status.statusCode, 200)
