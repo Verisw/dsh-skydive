@@ -8,7 +8,7 @@
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#兼容性与限制)
 [![Tests](https://img.shields.io/badge/tests-37%20unit%20%2B%2023%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
-**[English](README.en.md) · [最新版本](https://github.com/Verisw/dsh-skydive/releases/latest) · [测试记录](docs/TESTING.md) · [逆向分析](docs/REVERSE-ENGINEERING.md) · [素材说明](docs/ASSETS.md)**
+**[English](README.en.md) · [最新版本](https://github.com/Verisw/dsh-skydive/releases/latest) · [测试记录](docs/TESTING.md) · [素材说明](docs/ASSETS.md)**
 
 ![dsh-skydive 鲸鱼娘领航 HUD](docs/screenshot.png)
 
@@ -33,10 +33,10 @@
 
 | | 你能得到什么 |
 |---|---|
-| 👀 **实时看屏** | 约 1 fps（可调）主屏预览，ScreenCaptureKit 抓帧只在本机内存中转，不落盘、不上传第三方 |
+| 👀 **实时看屏** | 约 1 fps（可调）预览，自动跟随当前工作屏幕（前台非 DSH 窗口 → 光标所在屏 → 主屏）；ScreenCaptureKit 抓帧只在本机内存中转，不落盘、不上传第三方 |
 | 🎙️ **能听会说** | 单次语音或**持续跟航**：自动分段收音 → 调用 DSH 官方语音输入转写 → 自动发令/转舵 → 继续听下一句 |
 | 🧭 **边做边改** | 运行中补充会走 `steer`，鲸鱼娘立刻改方向；空闲时作为新任务 `followup` |
-| ✍️ **在预览上指指点点** | 圈、框、箭头、点、带字气泡标注，最多 16 条，模型可直接调用 |
+| ✍️ **在预览上指指点点** | 圈、框、箭头、点、带字气泡标注，最多 16 条；悬停可单独移除某条，也可一键清空 |
 | 👋 **随时接管** | 点预览 / 点「接管」/ 红色停止键 / 连按两次 Esc，立刻取消当前回合 |
 | ⌨️ **快捷键自己定** | 默认 `⌃⌥Space` 持续跟航、`⌃⌥M` 单次说话；设置里点录制，按你喜欢的组合键，保存即生效 |
 | 🛡️ **隐私模式** | 一键停看屏、清预览、停收音并释放麦克风，锁定相关按钮；退出后保持关闭，需手动恢复 |
@@ -67,16 +67,17 @@ DSH 已经有不少优秀能力，本插件**不重复造轮子，也不替换�
 
 ### 实时桌面协作
 
-- **看屏预览**：ScreenCaptureKit 单帧助手，约 1 fps 可调；预览仅在 owner 同源浏览器中显示。
+- **看屏预览**：ScreenCaptureKit 单帧助手，约 1 fps 可调；自动选择当前工作屏幕（优先前台非 DSH 窗口所在屏，其次光标所在屏，最后主屏），预览仅在 owner 同源浏览器中显示。
 - **文字 / 语音发令**：输入框直接打字；麦克风走 DSH 官方语音输入，可设为转写完自动发令，或先放入输入框修改。
 - **自动转舵**：当前会话运行中再补充，自动以 `steer` 插入；HUD 底部按钮从「发令」变「转舵」。
-- **标注工具**：`skydive_annotate`（circle / rectangle / arrow / note / dot）、`skydive_clear`，坐标采用 0..1 归一化（兼容 0..100 百分比）。
+- **标注工具**：`skydive_annotate`（circle / rectangle / arrow / note / dot）、`skydive_clear`，坐标采用 0..1 归一化（兼容 0..100 百分比）；在预览上悬停任一标注会出现 ×，可只移除那一条，其余标注和播报保持不动。
 - **接管与停止**：点预览、点「接管」、红色停止键或 1 秒内连按两次 `Esc`；停止由 DSH 会话取消接口处理。
 
 ### 语音与持续跟航
 
 - **单次说话**：点麦克风开始/结束，16 kHz 单声道 WAV → DSH 官方 `remote.speech.transcribe`。
 - **持续跟航**：一次开启后保持麦克风，320 ms 预录 + 能量 VAD，停顿约 0.9 秒自动切句；每句依次转写，空闲时 `queue` 发令，运行中 `steer` 转舵，然后继续听。**每次开启持续跟航后，仅第一句附带完整领航提示词，之后只发送识别出的原文**（运行中仍以 `steer` 投递），避免每句重复消耗系统提示词；重新开启或切换会话后再开启，首句会再次带上完整提示词。手动打字发令保持原样。
+- **低抖动音频采集**：持续跟航优先使用独立音频渲染线程的 `AudioWorklet`（每 1024 采样批量送入 VAD），不支持或加载失败时自动回退 `ScriptProcessor`，主线程渲染不拖慢语音分段。
 - **全局快捷键**：macOS 系统级 Carbon 热键；默认 `⌃⌥Space`（持续跟航开/停）、`⌃⌥M`（单次说话开/停）。设置里可录制新组合键（支持 Control/Option/Shift/Command + 字母/数字/Space/F1–F12，至少含 Control/Option/Command 之一，两键不同）。
 - **后台运行**：宿主热键助手通过 SSE 唤醒 HUD；DSH 窗口失焦或被其他 App 盖住时仍可开关持续跟航（**DSH 应用需保持运行**，退出应用后 Agent 与语音都会停止）。
 - **会话感知**：持续跟航会跟随当前选中会话；切换会话自动停止并释放麦克风，避免误发到别的会话。
@@ -189,15 +190,13 @@ flowchart LR
 - **Host（`index.js` / `lib/*`）**：注册 3 个展示型工具、owner-only 状态/配置/抓帧/命令/取消/热键路由、全局 Carbon 助手生命周期、ScreenCaptureKit 抓屏助手。
 - **不新开 Agent**：HUD 只把完整 `[Skydive 实时桌面协作 · 鲸鱼娘领航]` 提示词写进当前会话的 `followup` / `steer`；模型、工具、审批与工作区都是 DSH 自己的。
 
-更细的公开行为取证与设计边界见 [docs/REVERSE-ENGINEERING.md](docs/REVERSE-ENGINEERING.md)。
-
 ## 配置项
 
 配置文件位于 `~/.dsh/skydive/settings.json`（或 `$DSH_HOME/skydive/settings.json`），也可在 HUD 设置面板修改。
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `captureEnabled` | `true` | 是否允许主屏预览抓帧；隐私模式下自动置为 `false` |
+| `captureEnabled` | `true` | 是否允许预览抓帧（自动跟踪当前工作屏幕）；隐私模式下自动置为 `false` |
 | `frameIntervalMs` | `900` | 抓帧间隔，500–5000 ms |
 | `mouseSpeed` | `normal` | 鼠标速度偏好：`slow` / `normal` / `fast` |
 | `customInstructions` | `""` | 自定义规则，最多 600 字符，每轮发令都会附带 |
@@ -217,7 +216,7 @@ HUD 展开状态与拖动位置存储在 DSH 窗口的 `localStorage`（`dsh.sky
 |---|---|
 | `skydive_say` | 更新鲸鱼娘气泡与状态（`idle`/`listening`/`working`/`thinking`/`done`/`paused`/`error`），播报截断保护 |
 | `skydive_annotate` | 在预览上标注：`circle` / `rectangle` / `arrow` / `note` / `dot`，坐标 0..1（兼容 0..100），颜色 `cyan`/`amber`/`pink`/`green`/`violet` |
-| `skydive_clear` | 清除标注或所有临时状态 |
+| `skydive_clear` | 清除标注或所有临时状态；传 `id` 只移除指定标注 |
 
 ### 同源接口
 
@@ -225,17 +224,17 @@ HUD 展开状态与拖动位置存储在 DSH 窗口的 `localStorage`（`dsh.sky
 |---|---|---|
 | `GET /api/skydive/state` | owner | 读取设置、标注、鲸鱼娘播报与抓屏状态 |
 | `POST /api/skydive/config` | owner | 更新偏好；修改热键时热重载 Carbon 助手 |
-| `GET /api/skydive/frame` | owner | 获取主屏 JPEG 预览帧 |
-| `POST /api/skydive/clear` | owner | 清空标注或临时状态 |
+| `GET /api/skydive/frame` | owner | 获取当前工作屏幕 JPEG 预览帧 |
+| `POST /api/skydive/clear` | owner | 清空全部/临时状态；传 `annotationId` 只移除一条标注 |
 | `GET|HEAD /api/skydive/avatar` | 同源公开 | 返回内置原创立绘 JPEG（静态资源镜像） |
 | `GET /api/skydive/hotkey` | owner | 热键助手状态、当前组合与事件版本 |
 | `GET /api/skydive/hotkey/events` | owner | SSE：hello 快照与实时热键事件 |
 | `POST /api/skydive/command` | owner | 把指令投递到当前会话（`queue` 或 `steer`） |
 | `POST /api/skydive/cancel` | owner | 取消当前会话回合（接管/停舵） |
 
-## 与 ChatGPT Skydive 的关系
+## 与 ChatGPT Skydive 的设计定位对照
 
-本项目先从 ChatGPT Skydive 的公开介绍、演示与帮助文档拆解交互形态，再用 DSH 扩展点重建同类体验；**不是 OpenAI 客户端的二进制移植**，没有通过未授权二进制分析获取其内部实现。
+dsh-skydive 在交互设计上参考 ChatGPT Skydive 公开介绍中的产品思路，再基于 DSH 的插件能力独立实现；代码、界面和角色均为本项目原创。
 
 | 维度 | ChatGPT Skydive（公开描述） | dsh-skydive |
 |---|---|---|
@@ -303,7 +302,6 @@ dsh-skydive/
 ├── docs/
 │   ├── screenshot.png           合成 HUD 截图（README 头图）
 │   ├── TESTING.md               测试与实机验收记录
-│   ├── REVERSE-ENGINEERING.md   公开行为逆向与设计边界
 │   └── ASSETS.md                原创立绘生成记录与提示词
 ├── scripts/                     构建与包卫生检查脚本
 ├── cordis.patch.yml             DSH bundle patch
@@ -339,7 +337,7 @@ dsh-skydive/
 - 问题与功能建议：[GitHub Issues](https://github.com/Verisw/dsh-skydive/issues)
 - 发布记录：[GitHub Releases](https://github.com/Verisw/dsh-skydive/releases)
 - 欢迎提交 PR：先跑 `npm run verify`，保持 `client.js` 可构建、测试通过、无机器相关路径/凭据。
-- 项目边界与公开行为取证见 [docs/REVERSE-ENGINEERING.md](docs/REVERSE-ENGINEERING.md)；测试环境与实机记录见 [docs/TESTING.md](docs/TESTING.md)。
+- 测试环境与实机记录见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## License
 

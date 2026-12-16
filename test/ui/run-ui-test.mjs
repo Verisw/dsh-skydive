@@ -373,10 +373,16 @@ async function main() {
     assert.equal(await page.evaluate(() => window.__fixture.state.settings.captureEnabled), true)
     pass('capture toggle stops frame fetches and renders the closed-eye placeholder')
 
+    assert.equal(await page.locator('.sd-annotation').count(), 3)
+    await page.getByTestId('skydive-remove-annotation-sd-1').click({ force: true })
+    await page.waitForFunction(() => window.__fixture.state.annotations.length === 2, { timeout: 4000 })
+    assert.deepEqual(await page.evaluate(() => window.__fixture.state.annotations.map(a => a.id)), ['sd-2', 'sd-3'])
+    await page.waitForFunction(() => document.querySelector('.sd-bubble')?.textContent.includes('已移除这条标注'), null, { timeout: 4000 })
+    assert.match(await page.locator('.sd-bubble').innerText(), /已移除这条标注/)
     await page.getByTestId('skydive-clear-annotations').click()
     await page.waitForFunction(() => document.querySelectorAll('.sd-annotation').length === 0, { timeout: 4000 })
     assert.match(await page.locator('.sd-bubble').innerText(), /擦干净/)
-    pass('clear-annotations removes overlay marks')
+    pass('single-mark dismiss keeps other marks; clear-annotations removes remaining overlay marks')
 
     // Takeover by clicking the preview.
     await input.fill('打开访达的演示文件夹')
@@ -453,6 +459,7 @@ async function main() {
     }, null, { timeout: 6000 })
     await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'transcribe').length >= n + 2, transcribeBeforeContinuous, { timeout: 22000 })
     await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'prompt').length >= n + 2, promptsBeforeContinuous, { timeout: 6000 })
+    assert.ok(await page.evaluate(() => window.__fixture.workletNodes) >= 1, 'continuous capture should use AudioWorklet when available')
     const continuousEvents = await page.evaluate(() => window.__fixture.events)
     const continuousPrompts = continuousEvents.filter(e => e.type === 'prompt').slice(promptsBeforeContinuous)
     assert.match(continuousPrompts[0].text, /Skydive 实时桌面协作 · 鲸鱼娘领航/)

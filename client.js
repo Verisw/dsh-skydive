@@ -395,6 +395,34 @@ var whale_navigator_default = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIAA
 
 // src/client.jsx
 var h = import_react.default.createElement;
+var PCM_CAPTURE_WORKLET = `
+class SkydivePcmCapture extends AudioWorkletProcessor {
+  constructor() {
+    super()
+    this.chunk = new Float32Array(1024)
+    this.offset = 0
+  }
+  process(inputs) {
+    const channel = inputs[0] && inputs[0][0]
+    if (!channel || channel.length === 0) return true
+    let index = 0
+    while (index < channel.length) {
+      const count = Math.min(channel.length - index, this.chunk.length - this.offset)
+      this.chunk.set(channel.subarray(index, index + count), this.offset)
+      this.offset += count
+      index += count
+      if (this.offset === this.chunk.length) {
+        const ready = this.chunk
+        this.port.postMessage(ready, [ready.buffer])
+        this.chunk = new Float32Array(1024)
+        this.offset = 0
+      }
+    }
+    return true
+  }
+}
+registerProcessor('skydive-pcm-capture', SkydivePcmCapture)
+`;
 var inject = ["slots", "uiSession", "sessions"];
 var DEFAULT_SETTINGS = {
   captureEnabled: true,
@@ -577,6 +605,7 @@ var ContinuousVoiceSession = class {
     this.source = null;
     this.node = null;
     this.gain = null;
+    this.audioPipeline = "none";
     this.cancelled = false;
     this.started = false;
     this.segmenter = null;
@@ -621,7 +650,33 @@ var ContinuousVoiceSession = class {
     this.context = context;
     try {
       const source = context.createMediaStreamSource(stream);
-      const node = context.createScriptProcessor(1024, 1, 1);
+      let node = null;
+      let pipeline = "script-processor";
+      const canUseWorklet = typeof AudioWorkletNode !== "undefined" && context.audioWorklet && typeof context.audioWorklet.addModule === "function" && typeof Blob !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function";
+      if (canUseWorklet) {
+        let moduleUrl = null;
+        try {
+          moduleUrl = URL.createObjectURL(new Blob([PCM_CAPTURE_WORKLET], { type: "application/javascript" }));
+          await context.audioWorklet.addModule(moduleUrl);
+          node = new AudioWorkletNode(context, "skydive-pcm-capture", {
+            numberOfInputs: 1,
+            numberOfOutputs: 1,
+            outputChannelCount: [1]
+          });
+          pipeline = "audio-worklet";
+        } catch {
+          node = null;
+          pipeline = "script-processor";
+        } finally {
+          if (moduleUrl) {
+            try {
+              URL.revokeObjectURL(moduleUrl);
+            } catch {
+            }
+          }
+        }
+      }
+      if (!node) node = context.createScriptProcessor(1024, 1, 1);
       const gain = context.createGain();
       gain.gain.value = 0;
       source.connect(node);
@@ -634,13 +689,22 @@ var ContinuousVoiceSession = class {
         sampleRate: 16e3,
         maxUtteranceSeconds: Math.max(2, Math.min(20, this.maxDurationSeconds || 20))
       });
-      node.onaudioprocess = (event) => {
+      const handleFrame = (input) => {
         if (this.cancelled) return;
-        const input = event.inputBuffer.getChannelData(0);
         const frame16 = this.resample(input, context.sampleRate, 16e3);
         const utterance = this.segmenter.push(frame16);
         if (utterance) this.onUtterance?.(utterance);
       };
+      if (pipeline === "audio-worklet") {
+        node.port.onmessage = (event) => handleFrame(event.data);
+        try {
+          node.port.start?.();
+        } catch {
+        }
+      } else {
+        node.onaudioprocess = (event) => handleFrame(event.inputBuffer.getChannelData(0));
+      }
+      this.audioPipeline = pipeline;
       for (const track of stream.getTracks()) {
         track.addEventListener("ended", () => {
           if (!this.cancelled) this.onInterrupt?.();
@@ -663,6 +727,14 @@ var ContinuousVoiceSession = class {
     this.started = false;
     try {
       if (this.node) this.node.onaudioprocess = null;
+    } catch {
+    }
+    try {
+      if (this.node?.port) this.node.port.onmessage = null;
+    } catch {
+    }
+    try {
+      this.node?.port?.close?.();
     } catch {
     }
     try {
@@ -1258,7 +1330,7 @@ function WhaleAvatar({ mood = "idle", variant = "hero" }) {
     )
   );
 }
-function AnnotationLayer({ annotations, width, height }) {
+function AnnotationLayer({ annotations, width, height, onRemove }) {
   if (!Array.isArray(annotations) || annotations.length === 0) return null;
   const ratio = width > 0 && height > 0 ? width / height : 16 / 9;
   const vbW = 1e3;
@@ -1277,13 +1349,42 @@ function AnnotationLayer({ annotations, width, height }) {
     const r = Math.max(10, (a.radius || 0.05) * vbW);
     const alpha = Math.max(0, 0.84 - index * 0.06);
     const style = { opacity: alpha };
+    const dismiss = (bx, by) => h(
+      "g",
+      {
+        className: "sd-ann-remove",
+        transform: `translate(${clamp(bx, 24, vbW - 24)} ${clamp(by, 24, vbH - 24)})`,
+        "data-annotation-remove": a.id,
+        "data-testid": `skydive-remove-annotation-${a.id}`,
+        role: "button",
+        tabIndex: 0,
+        "aria-label": "移除这条标注",
+        onPointerDown: (event) => {
+          event.stopPropagation();
+        },
+        onClick: (event) => {
+          event.stopPropagation();
+          onRemove?.(a.id);
+        },
+        onKeyDown: (event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          event.stopPropagation();
+          onRemove?.(a.id);
+        }
+      },
+      h("circle", { r: 21, fill: "rgba(4,14,34,.92)", stroke: color, strokeWidth: 2.4 }),
+      h("path", { d: "M -6.5 -6.5 L 6.5 6.5 M 6.5 -6.5 L -6.5 6.5", stroke: "#f2fbff", strokeWidth: 3, strokeLinecap: "round" }),
+      h("title", null, "移除这条标注")
+    );
     if (a.kind === "circle") {
       return h(
         "g",
         { key: a.id, style, className: "sd-annotation sd-ann-circle" },
         h("circle", { cx: x, cy: y, r, fill: color, opacity: 0.08 }),
         h("circle", { cx: x, cy: y, r, fill: "none", stroke: color, strokeWidth: 4.5, strokeDasharray: "14 9", strokeLinecap: "round" }),
-        h("circle", { cx: x, cy: y, r: r + 11, fill: "none", stroke: color, strokeWidth: 1.6, opacity: 0.45 })
+        h("circle", { cx: x, cy: y, r: r + 11, fill: "none", stroke: color, strokeWidth: 1.6, opacity: 0.45 }),
+        dismiss(x + r * 0.78, y - r * 0.78)
       );
     }
     if (a.kind === "dot") {
@@ -1291,7 +1392,8 @@ function AnnotationLayer({ annotations, width, height }) {
         "g",
         { key: a.id, style, className: "sd-annotation sd-ann-dot" },
         h("circle", { cx: x, cy: y, r: r * 2.4, fill: color, opacity: 0.16 }),
-        h("circle", { cx: x, cy: y, r, fill: color, stroke: "#06142f", strokeWidth: 2.5 })
+        h("circle", { cx: x, cy: y, r, fill: color, stroke: "#06142f", strokeWidth: 2.5 }),
+        dismiss(x + r * 1.5, y - r * 1.5)
       );
     }
     if (a.kind === "rectangle") {
@@ -1300,7 +1402,8 @@ function AnnotationLayer({ annotations, width, height }) {
       return h(
         "g",
         { key: a.id, style, className: "sd-annotation sd-ann-rect" },
-        h("rect", { x: Math.min(x, x2), y: Math.min(y, y2), width: Math.abs(x2 - x), height: Math.abs(y2 - y), rx: 12, fill: color, fillOpacity: 0.08, stroke: color, strokeWidth: 4.5, strokeDasharray: "16 8", strokeLinejoin: "round" })
+        h("rect", { x: Math.min(x, x2), y: Math.min(y, y2), width: Math.abs(x2 - x), height: Math.abs(y2 - y), rx: 12, fill: color, fillOpacity: 0.08, stroke: color, strokeWidth: 4.5, strokeDasharray: "16 8", strokeLinejoin: "round" }),
+        dismiss(Math.max(x, x2), Math.min(y, y2))
       );
     }
     if (a.kind === "arrow") {
@@ -1318,7 +1421,8 @@ function AnnotationLayer({ annotations, width, height }) {
         { key: a.id, style, className: "sd-annotation sd-ann-arrow" },
         h("line", { x1: x, y1: y, x2, y2, stroke: "#06142f", strokeWidth: 9, strokeLinecap: "round", opacity: 0.45 }),
         h("line", { x1: x, y1: y, x2, y2, stroke: color, strokeWidth: 5, strokeLinecap: "round" }),
-        h("polygon", { points: `${x2},${y2} ${p1} ${p2}`, fill: color, stroke: "#06142f", strokeWidth: 1.2 })
+        h("polygon", { points: `${x2},${y2} ${p1} ${p2}`, fill: color, stroke: "#06142f", strokeWidth: 1.2 }),
+        dismiss(x2, y2)
       );
     }
     if (a.kind === "note") {
@@ -1339,7 +1443,8 @@ function AnnotationLayer({ annotations, width, height }) {
         h("circle", { cx: x, cy: y, r: r * 0.72, fill: "none", stroke: color, strokeWidth: 4 }),
         h("circle", { cx: x, cy: y, r: 6, fill: color }),
         h("rect", { x: lx, y: ly, width: boxW, height: boxH, rx: 16, fill: "rgba(4,14,34,0.92)", stroke: color, strokeWidth: 3 }),
-        h("text", { x: lx + 20, y: ly + 35, fill: "#f2fbff", fontSize: 24, fontWeight: 650, fontFamily: '-apple-system,"PingFang SC","Hiragino Sans GB",sans-serif' }, shown)
+        h("text", { x: lx + 20, y: ly + 35, fill: "#f2fbff", fontSize: 24, fontWeight: 650, fontFamily: '-apple-system,"PingFang SC","Hiragino Sans GB",sans-serif' }, shown),
+        dismiss(lx + boxW, ly)
       );
     }
     return null;
@@ -1528,6 +1633,9 @@ var STYLES = `
 .sd-preview img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
 .sd-annotations { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 2; }
 .sd-annotation { filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .45)); }
+.sd-ann-remove { pointer-events: all; cursor: pointer; opacity: 0; transition: opacity .15s ease; outline: none; }
+.sd-annotation:hover .sd-ann-remove, .sd-annotation:focus-within .sd-ann-remove, .sd-ann-remove:focus { opacity: 1; }
+.sd-ann-remove:hover circle, .sd-ann-remove:focus circle { fill: rgba(30, 54, 96, .98); stroke: #ffffff; }
 .sd-ann-circle circle:nth-child(2), .sd-ann-rect rect, .sd-ann-arrow line:nth-child(2), .sd-ann-note line { stroke-dashoffset: 0; animation: sd-draw 0.55s ease-out both; }
 .sd-preview-label { position: absolute; z-index: 3; top: 9px; left: 9px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; background: rgba(3, 11, 27, .74); border: 1px solid rgba(130, 207, 255, .2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #dff6ff; font-size: 10.5px; font-weight: 600; pointer-events: none; }
 .sd-preview-label em { font-style: normal; color: #88a8d2; font-weight: 500; margin-left: 2px; }
@@ -2205,18 +2313,19 @@ function WhaleSkydive(props) {
       return false;
     }
   }, [say]);
-  const clearAnnotations = (0, import_react.useCallback)(async () => {
+  const clearAnnotations = (0, import_react.useCallback)(async (annotationId) => {
+    const targeted = typeof annotationId === "string" && annotationId.length > 0;
     try {
       const response = await fetch("/api/skydive/clear", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ annotationsOnly: true })
+        body: JSON.stringify(targeted ? { annotationId } : { annotationsOnly: true })
       });
       const data = await safeJson(response);
       if (response.ok && data.ok) {
         setHost(data);
         const keep = ["working", "starting", "listening"].includes(phaseRef.current);
-        say("擦干净啦，船长～", keep ? void 0 : phaseRef.current === "done" ? "done" : "idle");
+        say(targeted ? "已移除这条标注～" : "擦干净啦，船长～", keep ? void 0 : phaseRef.current === "done" ? "done" : "idle");
       }
     } catch {
     }
@@ -2632,7 +2741,7 @@ function WhaleSkydive(props) {
     el.style.height = `${Math.min(104, Math.max(37, el.scrollHeight))}px`;
   }, []);
   const onPreviewPointerDown = (0, import_react.useCallback)((event) => {
-    if (event.target.closest?.("button")) return;
+    if (event.target.closest?.("button, [data-annotation-remove]")) return;
     if (skydiveActiveRef.current || ["working", "starting"].includes(phaseRef.current)) {
       event.preventDefault();
       void stopRef.current?.(true);
@@ -2718,7 +2827,7 @@ function WhaleSkydive(props) {
     import_react.default.Fragment,
     null,
     h("img", { src: frameUrl, alt: "鲸鱼娘看到的实时屏幕预览", draggable: false }),
-    h(AnnotationLayer, { annotations, width: frameMeta.width, height: frameMeta.height })
+    h(AnnotationLayer, { annotations, width: frameMeta.width, height: frameMeta.height, onRemove: (id) => void clearAnnotations(id) })
   ) : h(
     "div",
     { className: "sd-placeholder" },

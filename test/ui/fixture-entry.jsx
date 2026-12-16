@@ -157,6 +157,7 @@ async function boot() {
   let clock = 0
   let voiceFailure = null
   let hotkeyRevision = 0
+  let workletNodes = 0
   const hotkeyEvents = []
   const hotkeySources = []
   const events = []
@@ -230,7 +231,9 @@ async function boot() {
     if (path === '/api/skydive/clear') {
       let body = {}
       try { body = JSON.parse(init.body || '{}') } catch { /* empty */ }
-      if (body.annotationsOnly === true) {
+      if (typeof body.annotationId === 'string' && body.annotationId.length > 0) {
+        state.annotations = state.annotations.filter(a => a.id !== body.annotationId)
+      } else if (body.annotationsOnly === true) {
         state.annotations = []
       } else {
         state.annotations = []
@@ -342,6 +345,15 @@ async function boot() {
     },
   }
 
+  if (typeof AudioWorkletNode !== 'undefined') {
+    const NativeAudioWorkletNode = AudioWorkletNode
+    window.AudioWorkletNode = class extends NativeAudioWorkletNode {
+      constructor(context, name, options) {
+        super(context, name, options)
+        if (name === 'skydive-pcm-capture') workletNodes += 1
+      }
+    }
+  }
   apply(ctx)
   const face = capturedDef.inject()
 
@@ -364,6 +376,7 @@ async function boot() {
   window.__fixture = {
     state,
     events,
+    get workletNodes() { return workletNodes },
     get running() { return running },
     setAutoRunMs(value) {
       autoRunMs = Number(value) || 0

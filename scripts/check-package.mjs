@@ -27,7 +27,7 @@ check(pkg.license === 'MIT', 'license must be MIT')
 for (const rel of [
   'index.js', 'client.js', 'cordis.patch.yml', 'README.md', 'README.en.md', 'LICENSE',
   'lib/state.js', 'lib/capture.js', 'lib/host.js', 'lib/prompt.js', 'assets/icon.svg',
-  'docs/REVERSE-ENGINEERING.md', 'docs/TESTING.md',
+  'docs/TESTING.md',
 ]) {
   check(fs.existsSync(path.join(root, rel)), `missing deliverable: ${rel}`)
 }

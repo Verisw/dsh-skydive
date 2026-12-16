@@ -14,7 +14,7 @@ npm run verify
 
 - `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；自定义热键规范化/去重/持久化；隐私模式强制关闭看屏并持久化；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）。
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
-- `host.test.mjs`：状态/配置/抓帧/清理 4 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；`updateHotkeys` 规范化更新与冲突拒绝；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
+- `host.test.mjs`：状态/配置/抓帧/清理 4 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；`/api/skydive/clear` 支持 `annotationId` 只删除指定标注且保留其它标注与播报；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；`updateHotkeys` 规范化更新与冲突拒绝；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
 - `hotkey-keys.test.mjs`：快捷键别名规范化（ctrl/alt/cmd、字母/数字/Space/F1–F12、修饰键顺序）、非法/不安全组合拒绝（仅 Shift+字母、Enter、未知修饰键）、键盘事件到规范组合的映射与显示格式（⌃⌥Space）。
 - `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入、隐私模式说明注入（完整/转舵）、敏感操作确认、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
@@ -50,13 +50,13 @@ npm run verify
 11. 设置抽屉保存鼠标速度、刷新间隔、语音语言、自定义规则、语音自动发令；顶部速度 chip 同步。
 12. 录制/保存自定义热键并验证隐私模式：两个热键录制按钮分别按 `Control+Alt+V` 与 `Control+Shift+F8`，按钮显示 `⌃⌥V` / `⌃⇧F8`；重复组合被拒绝并提示「两个快捷键需要不同的组合」；点击「打开 DSH App 授权页」触发 `pluginNavigation.openItem('ui-cua')`；保存后配置写入示例后端（`Control+Option+V` / `Control+Shift+F8`）并更新底部快捷键提示。点击「隐私模式」后 `privacyMode=true` 且 `captureEnabled=false`，预览出现隐私盾、麦克风/看屏/持续跟航锁定；此时全局 `continuous` 热键事件不产生新转写；关闭隐私后看屏保持关闭，手动点「看屏」恢复为 `captureEnabled=true`。
 13. 关闭「看屏」后图片卸载并显示闭眼占位，再开恢复预览。
-14. 「清标注」清空 SVG 标注并更新气泡。
+14. 悬停点击某条标注的 × 只移除该条（`sd-1`），其余 `sd-2`/`sd-3` 保留并提示「已移除这条标注」；再点「清标注」清空剩余 SVG 标注并更新气泡。
 15. 点预览画面触发 `cancel`，卡片进入 `paused`，气泡显示「船长接管」。
 16. 输入框内连按两次 Esc：第一次失焦，第二次取消任务。
 17. 红色停止键取消当前任务但不关闭面板。
 18. 按住顶栏拖动卡片，位置变化并写入 `localStorage`。
 19. 资源列表不含第三方角色图片请求（`dsh-whale`/`DSniang`）；模拟内置头像加载失败后，出现原创矢量 SVG 回退（`.sd-pilot-art .sd-tail`）并移除失败的 `<img>`；构建后的 bundle 不含第三方素材 URL 且包含内嵌的 `data:image/jpeg;base64,`。
-20. 假 SSE 发出全局 `continuous` 热键事件：HUD 进入持续跟航，无需点击麦克风；假音频自动切成至少两句并生成合法 WAV；首句带完整 `[Skydive 实时桌面协作 · 鲸鱼娘领航]` 提示词并以 `queue` 自动发令；第二句在任务运行中仅发送识别原文「把设置打开」，以 `steer` 投递且不含 `Skydive`/`实时转舵`/`船长` 等系统提示内容；再发一次热键停止后不再产生新转写。
+20. 假 SSE 发出全局 `continuous` 热键事件：HUD 进入持续跟航，无需点击麦克风；验证创建了 `skydive-pcm-capture` AudioWorkletNode（不支持时自动回退 ScriptProcessor）；假音频自动切成至少两句并生成合法 WAV；首句带完整 `[Skydive 实时桌面协作 · 鲸鱼娘领航]` 提示词并以 `queue` 自动发令；第二句在任务运行中仅发送识别原文「把设置打开」，以 `steer` 投递且不含 `Skydive`/`实时转舵`/`船长` 等系统提示内容；再发一次热键停止后不再产生新转写。
 21. 收起按钮与 `Ctrl+Space` 可折叠/展开（真实窗口另有 `Cmd+Shift+Space` 兜底）。
 22. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
 23. 整个流程无未捕获页面异常或控制台错误。
@@ -76,6 +76,7 @@ npm run verify
 | 角色外观 | 顶栏胶囊与展开 HUD 显示构建时内嵌的仓库原创 Q 版立绘「小澜 · 鲸鱼领航员」（蓝发白贝雷帽、大眼、白披肩）；展开面板为圆形水手徽章头像、环形光晕与白色对话气泡；真实 DSH 中已确认替换显示，无头夹具与构建产物确认无 `/dsh-whale/image.png`、`DSniang` 等第三方角色图片请求/地址；来源见 [ASSETS.md](ASSETS.md) | 通过（真实 DSH 截图 + 无头截图 + 构建检查） |
 | 持续跟航 / 全局热键 | 宿主热键服务已编译并启动 `skydive-hotkey`（两枚 Carbon 全局热键均注册成功，宿主进程运行）；向本地热键事件日志写入事件后，经宿主 SSE 实时唤醒 HUD：出现「持续跟航中」、粉色麦克风/停止跟航按钮与开启提示；再次事件后恢复待命并释放麦克风。先把 Finder 切到前台（DSH 失焦）再触发 `continuous` 事件，再切回 DSH 确认 HUD 已进入持续跟航 —— 验证后台唤醒。自动化工具不能向系统全局热键注入物理按键（shell 无辅助功能授权，`osascript`/CGEvent 被系统拒绝），因此真实手指按 `⌃⌥Space` 仍建议人工确认；连续语音在后台的自动转写/发令链路由无头夹具完整验证。**后台指 DSH 仍运行但窗口失焦或最小化；退出 DSH 应用后不会继续。** | 通过（热键助手注册 + SSE 后台事件管线 / 无头自动收音发令；物理按键未自动注入） |
 | 自定义快捷键 / 隐私模式 / App 授权入口 | 新参数版 `skydive-hotkey` 在真实宿主中重新编译并以 `log Control+Option+Space Control+Option+M` 启动；另用独立冒烟进程验证自定义 `Control+Option+V` / `Control+Shift+F8` 可注册并输出 ready。无头 UI 夹具完整验证录制、别名规范化、重复冲突拒绝、保存、隐私模式锁定看屏/麦克风/持续跟航与热键拦截、退出隐私后手动恢复看屏，以及 `pluginNavigation.openItem('ui-cua')` 入口。DSH 官方 `dsh-cua` 源码确认 App 授权按 App 持久化为 `always`（UI 文案「始终允许」），没有全局通配授权接口；HUD 设置增加按钮直达该页并给出说明。**真实 DSH 中点击录制/隐私按钮未自动化执行**，由夹具覆盖；实际物理按键仍建议人工确认。 | 通过（真实宿主 helper 编译/启动 + 自定义参数冒烟 + 无头 UI 全流程；真实界面点击未自动化） |
+| 多屏抓取 / AudioWorklet / 单条标注移除 | v0.4.2 重新编译的 `skydive-capture` 在本机双屏环境（内建 2560×1664 + 外接 1920×1080）成功按当前工作屏选取并输出 1920×1080 JPEG；宿主路由单测验证 `annotationId` 只移除一条并保留其它标注与播报；无头 UI 夹具验证单条移除控件、剩余标注、清空以及持续跟航实际创建 `AudioWorkletNode`。 | 通过（Swift 编译抓帧实测 + 单元/契约 + 无头 UI） |
 | 指令发送 | 在真实 HUD 输入任务并回车；主会话出现完整 `[Skydive 实时桌面协作 · 鲸鱼娘领航]` 消息；HUD 切到「领航中」，按钮变「转舵」，出现停止键与扫描线 | 通过 |
 | 工具链 | 当前会话 Agent 收到 steer 后实际调用 `skydive_say`（开始计时）与 `skydive_annotate`（中央青色圆圈）；HUD 气泡实时显示播报，预览出现圆圈，页脚显示「鲸鱼娘标了 1 处」；「清标注」后圆圈消失 | 通过 |
 | 真正桌面操作 | 测试任务要求打开计算器；用 `/usr/bin/open -a Calculator` 成功拉起（进程存在）并随后退出，`skydive_say(done)` 让 HUD 显示完成。**注意**：`cua.getApp('com.apple.calculator').launch()` 在 CUA/DSH 授权等待中超时 120 秒（未出现用户确认），所以「CUA 启动新应用」本身未完成验证；CUA 的窗口截图、窗口定向点击/输入在同日流程中均实际可用 | 部分通过 |
@@ -98,6 +99,7 @@ npm run verify
 9. **手绘内联 SVG 风格偏简陋，而且在线素材授权需要逐一核实**：v0.2.1 的矢量立绘被反馈不够好看；调研中发现的「Grokbot 风鲸鱼娘」虽被第三方图库标为 MIT，但原始 GitHub issue 与资源库 README 表明社区投稿不包含在代码 MIT 许可内，不能直接拿来用。v0.3.0 改为用本项目自己的文本提示通过 Pollinations flux 生成原创 Q 版立绘，裁切后作为仓库内置素材 `assets/whale-navigator.jpg`，构建时内嵌进客户端包（宿主另提供 `/api/skydive/avatar` 静态镜像）；来源和提示词记录在 [ASSETS.md](ASSETS.md)。矢量 SVG 只作为图片加载失败时的回退，不再请求任何第三方角色图片。
 10. **快捷键写死、每次点麦克风/看屏隐私与 DSH App 反复授权**：v0.4.0 给设置抽屉增加两个「录制快捷键」按钮（Control/Option/Shift/Command + 字母/数字/Space/F1–F12，至少含 Control/Option/Command 之一，两键不同），保存时写进插件设置并调用宿主 `hotkey.updateHotkeys()` 重编译/重载 Carbon 助手；新增 HUD「隐私模式」一键停看屏、清预览、停持续跟航/单次录音、中止转写并锁定麦克风/看屏/持续跟航，发令提示同时声明 HUD 隐私边界。DSH 官方 Computer Use 的 App 授权按 App 保存，用户在授权卡点一次「始终允许」后跨会话免问；官方没有全 App 通配放行，HUD 设置里提供「打开 DSH App 授权页」直达入口，不绕过 DSH 授权层。
 11. **持续跟航每句话重复附带系统提示词太费 token**：v0.4.1 改为每个持续跟航会话只在首句附带完整领航提示词（`running` 时沿用现有 steer 提示规则），该句成功送达后后续语音句子只把识别原文发给当前会话；运行中仍按 `steer` 投递，空闲时按 `queue`；持续跟航重新开启（或切换会话后再开启）会重置首句标记。手动打字/点击发令仍保持每轮完整提示词不变。无头 UI 夹具验证了首句含完整提示词、第二句为纯原文且 mode 为 steer。
+12. **多屏预览固定主屏、主线程音频回调和单条标注难移除**：v0.4.2 的抓屏助手改为自动选择当前工作屏幕（前台非 DSH 窗口所在屏 → 光标所在屏 → 主屏），双屏环境下验证选出 1920×1080 外接工作屏；持续跟航音频采集迁到独立音频渲染线程的 `AudioWorklet`（保留 ScriptProcessor 回退），`skydive_clear` 路由支持 `annotationId`，HUD 标注悬停出现 × 可单条移除并保留其它标注与播报。
 
 ## 四、发布前检查
 
