@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#兼容性与限制)
-[![Tests](https://img.shields.io/badge/tests-60%20unit%20%2B%2028%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/tests-63%20unit%20%2B%2028%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
 **[English](README.en.md) · [最新版本](https://github.com/Verisw/dsh-skydive/releases/latest) · [测试记录](docs/TESTING.md) · [素材说明](docs/ASSETS.md)**
 
@@ -80,6 +80,7 @@ DSH 已经有不少优秀能力，本插件**不重复造轮子，也不替换�
 - **macOS 原生输入/状态助手（L0/L1 基础）**：新增 `native/skydive-input.swift`（lazily 编译到 `~/.dsh/skydive/bin/skydive-input`）与 `lib/native-input.js`：支持前台状态（NSWorkspace + AX 有权限时读取窗口/AX 焦点）、运行中应用列表、移动鼠标、左/右/多击点击、拖拽（40–5000ms）、滚动、Unicode 文本输入（≤1000 字符）、修饰键快捷键；所有参数在 JS 与 Swift 双侧校验、参数数组调用、无 shell。无辅助功能权限时 helper 返回结构化 `accessibility-required`，不会崩溃或假装成功。新增 Owner-only `GET /api/skydive/screen-state` 返回前台/窗口/已运行应用紧凑状态卡，供本地感知与降级使用。
 - **权限引导与本地状态卡**：快答面板打开时读取 `/api/skydive/screen-state`，显示当前前台应用与辅助功能授权状态（`原生键鼠已授权` / `原生键鼠未授权（辅助功能）`）；未授权时提供「打开辅助功能设置」按钮，通过本机秒办 `打开辅助功能设置`（`x-apple.systempreferences:...Privacy_Accessibility`）直达 macOS 授权面板。DeepSeek 动作循环开始时会把前台应用/bundleId/窗口/焦点状态卡作为紧凑文本附到请求，减少对纯截图的依赖。
 - **DeepSeek TTS 流式朗读**：快答面板「朗读」按钮把当前回答（最多 500 字符）发送到 Owner-only `POST /api/skydive/pilot/speak`；Host 使用 DSH 官方 `ctx.textToSpeech`（需启用 DeepSeek TTS / 朗读 Bundle）`resolve` + `synthesize` 流式获取 16-bit 单声道 PCM，以 NDJSON `tts-start/audio/tts-done`（偶数对齐 PCM 分块）返回；HUD 用 Web Audio 边收边排队播放并支持停止/关闭中止，TTS 不可用或失败时显示明确提示，不会假装朗读。
+- **本地 Vision OCR 状态卡（L1）**：新增 `native/skydive-ocr.swift` + `lib/ocr.js`（懒编译到 `~/.dsh/skydive/bin/skydive-ocr`）：对当前屏幕截图在本机用 macOS Vision（`zh-Hans` + `en-US`）识别文字，返回最多 80 行文字及归一化/像素边界框；Host 在动作循环每次抓屏时生成最多 24 行/1400 字符的紧凑 OCR 卡（`(x,y,w×h) 文本`）随请求附给 DeepSeek，帮助模型理解屏幕文本并以更少视觉 token 定位控件；OCR 失败不影响截图与动作，临时图片用后即删。
 - **接管与停止**：点预览、点「接管」、红色停止键或 1 秒内连按两次 `Esc`；停止由 DSH 会话取消接口处理。
 
 ### 语音与持续跟航
@@ -286,7 +287,7 @@ npm run verify      # build + unit + package hygiene + UI fixture
 
 当前验证基线（v0.4.0）：
 
-- **60 项单元 / 契约测试**：状态/配置/标注/发令历史持久化、抓帧助手、工具与路由（含 screen-state、TTS 流式）、本机秒办指令解析/执行与回退（含 System Events 白名单按键）、macOS 原生输入助手（参数校验/argv/权限错误/真实编译与状态冒烟）、DeepSeek 流式服务（增量/错误/中止/懒查服务/推理强度/看屏附件/tool-call 组装/单动作与批量本机动作/原生桌面动作多轮闭环/禁用桌面动作整轮预拒绝/超量与非法参数拒绝）、提示词、快捷键规范化与热键服务、语音 WAV/字典/错误映射、VAD 分段、包卫生；
+- **63 项单元 / 契约测试**：状态/配置/标注/发令历史持久化、抓帧助手、工具与路由（含 screen-state、TTS 流式）、本机秒办指令解析/执行与回退（含 System Events 白名单按键）、macOS 原生输入助手与 Vision OCR 助手（参数校验/结果解析/临时文件清理/真实编译与截图 OCR）、DeepSeek 流式服务（增量/错误/中止/懒查服务/推理强度/看屏附件/OCR 状态卡/tool-call 组装/单动作与批量本机动作/原生桌面动作多轮闭环/禁用桌面动作整轮预拒绝/超量与非法参数拒绝）、提示词、快捷键规范化与热键服务、语音 WAV/字典/错误映射、VAD 分段、包卫生；
 - **28 项无头 UI 检查**：真实 React + `src/client.jsx` 挂载、预览/标注/发令/转舵/接管、假麦克风单次与持续跟航、自定义热键录制/冲突拒绝、隐私模式锁定与恢复、最近发令回填与清除、本机秒办即时气泡、DeepSeek 快答 NDJSON 流式面板与耗时指标、快答面板「执行」动作模式结果流、流式 TTS 朗读与完成提示、快速上手指引、头像加载与回退、无第三方图片请求；
 - **实机验证**：在 macOS 26.6.2 + DSH Desktop `0.3.0-rc.2` 中完成发令、转舵、`skydive_say/annotate/clear`、预览开关、接管/双 Esc/停止、语音往返、持续跟航后台热键唤醒、原创头像显示。详细记录见 [docs/TESTING.md](docs/TESTING.md)。
 

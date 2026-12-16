@@ -221,6 +221,12 @@ test('DeepSeek act loop executes an allowlisted local action then streams a scre
       }),
     },
     getAttachments: () => ({ saveImage: async () => ref }),
+    getOcr: () => ({
+      recognizeBuffer: async () => ({
+        ok: true, width: 1440, height: 900, count: 1,
+        lines: [{ text: '计算器', pixelX: 20, pixelY: 30, pixelWidth: 40, pixelHeight: 16 }],
+      }),
+    }),
   })
   const events = []
   const deltas = []
@@ -247,6 +253,8 @@ test('DeepSeek act loop executes an allowlisted local action then streams a scre
   assert.equal(requests[0].tools[0].name, LOCAL_ACTION_TOOL.name)
   assert.equal(requests[0].tools[1].name, DESKTOP_ACTION_TOOL.name)
   assert.match(requests[0].messages[0].content[0].text, /本地状态卡：当前前台：Finder \(com\.apple\.finder\)；窗口：Downloads/)
+  assert.match(requests[0].messages[0].content[0].text, /本地 OCR 状态卡（坐标 \[x,y,w×h\] 为截图像素）：\n\(20,30,40×16\) 计算器/)
+  assert.deepEqual(result.ocr, { width: 1440, height: 900, count: 1 })
   assert.deepEqual(requests[1].tools, [LOCAL_ACTION_TOOL, DESKTOP_ACTION_TOOL])
   assert.match(requests[1].system, /skydive_desktop_action/)
   assert.match(requests[1].messages[0].content[0].text, /已执行步骤：\n1\. 打开计算器 → 秒开 计算器 啦～/)

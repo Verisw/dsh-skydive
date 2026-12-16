@@ -2,6 +2,7 @@ import path from 'node:path'
 import { createSkydiveRuntime, registerCommandRoutes, registerRoutes, registerTools } from './lib/host.js'
 import { createHotkeyService } from './lib/hotkey.js'
 import { createDeepSeekStreamService } from './lib/deepseek-stream.js'
+import { recognizeImageBuffer } from './lib/ocr.js'
 import { resolveDshHome } from './lib/state.js'
 
 export const name = 'dsh-skydive'
@@ -41,6 +42,7 @@ export function apply(ctx, _config = {}) {
           getAttachments: () => {
             try { return typeof ctx.get === 'function' ? ctx.get('attachments') : ctx.attachments } catch { return null }
           },
+          getOcr: () => ({ recognizeBuffer: recognizeImageBuffer }),
           logger: ctx.logger,
         })
         const disposeRoutes = registerRoutes(
