@@ -90,4 +90,4 @@ npm run verify
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
 - [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致
-- [ ] GitHub 仓库创建并推送，远端仓库公开可读（执行发布后回填）
+- [x] GitHub 仓库创建并推送：<https://github.com/Verisw/dsh-skydive>（公开，`main` 分支）
