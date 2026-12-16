@@ -5,6 +5,7 @@ import {
   bytesToBase64, describeVoiceError, encodeWave, inspectVoiceCatalog,
   VOICE_MAX_SECONDS_DEFAULT, VOICE_SAMPLE_RATE, voiceLanguageHint,
 } from '../lib/voice-audio.js'
+import { VoiceSegmenter } from '../lib/voice-vad.js'
 
 const h = React.createElement
 
@@ -176,6 +177,126 @@ class MicrophoneCapture {
     const blob = new Blob(this.chunks, { type: recorder.mimeType || 'audio/webm' })
     if (blob.size === 0) throw new Error('没有录到声音，船长再试一次～')
     return await blobToWave(blob, this.maxDurationSeconds)
+  }
+}
+
+/**
+ * Long-lived microphone capture for continuous follow mode. A muted Web Audio
+ * graph feeds mono PCM frames to the pure VoiceSegmenter; each complete
+ * utterance is emitted as samples and encoded to canonical 16 kHz WAV by the
+ * caller. Audio callbacks and the VAD are sample-driven, not timer-driven, so
+ * the microphone keeps segmenting while the DSH window is in the background.
+ */
+class ContinuousVoiceSession {
+  constructor({ maxDurationSeconds, onUtterance, onInterrupt }) {
+    this.maxDurationSeconds = maxDurationSeconds
+    this.onUtterance = onUtterance
+    this.onInterrupt = onInterrupt
+    this.stream = null
+    this.context = null
+    this.source = null
+    this.node = null
+    this.gain = null
+    this.cancelled = false
+    this.started = false
+    this.segmenter = null
+  }
+
+  resample(input, fromRate, toRate) {
+    if (fromRate === toRate) return Float32Array.from(input)
+    const ratio = fromRate / toRate
+    const outLength = Math.max(1, Math.floor(input.length / ratio))
+    const out = new Float32Array(outLength)
+    for (let i = 0; i < outLength; i += 1) {
+      const pos = i * ratio
+      const index = Math.floor(pos)
+      const fraction = pos - index
+      const a = input[Math.min(index, input.length - 1)]
+      const b = input[Math.min(index + 1, input.length - 1)]
+      out[i] = a + (b - a) * fraction
+    }
+    return out
+  }
+
+  async start() {
+    const devices = navigator.mediaDevices
+    if (!devices || typeof devices.getUserMedia !== 'function') {
+      throw new Error('当前 DSH 前端不支持麦克风采集。')
+    }
+    const AC = window.AudioContext || window.webkitAudioContext
+    if (!AC) throw new Error('当前 DSH 前端不支持实时音频分析。')
+    const stream = await devices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: false,
+    })
+    if (this.cancelled) {
+      stream.getTracks().forEach(track => track.stop())
+      return
+    }
+    this.stream = stream
+    let context
+    try {
+      context = new AC({ sampleRate: 16000 })
+    } catch {
+      context = new AC()
+    }
+    this.context = context
+    try {
+      const source = context.createMediaStreamSource(stream)
+      const node = context.createScriptProcessor(1024, 1, 1)
+      const gain = context.createGain()
+      gain.gain.value = 0
+      source.connect(node)
+      node.connect(gain)
+      gain.connect(context.destination)
+      this.source = source
+      this.node = node
+      this.gain = gain
+      this.segmenter = new VoiceSegmenter({
+        sampleRate: 16000,
+        maxUtteranceSeconds: Math.max(2, Math.min(20, this.maxDurationSeconds || 20)),
+      })
+      node.onaudioprocess = (event) => {
+        if (this.cancelled) return
+        const input = event.inputBuffer.getChannelData(0)
+        const frame16 = this.resample(input, context.sampleRate, 16000)
+        const utterance = this.segmenter.push(frame16)
+        if (utterance) this.onUtterance?.(utterance)
+      }
+      for (const track of stream.getTracks()) {
+        track.addEventListener('ended', () => {
+          if (!this.cancelled) this.onInterrupt?.()
+        }, { once: true })
+      }
+      if (context.state === 'suspended') {
+        try { await context.resume() } catch { /* audio callback may still start */ }
+      }
+      this.started = true
+    } catch (error) {
+      await this.stop()
+      throw error
+    }
+  }
+
+  async stop() {
+    this.cancelled = true
+    this.started = false
+    try { if (this.node) this.node.onaudioprocess = null } catch { /* ignore */ }
+    try { this.source?.disconnect() } catch { /* ignore */ }
+    try { this.node?.disconnect() } catch { /* ignore */ }
+    try { this.gain?.disconnect() } catch { /* ignore */ }
+    if (this.stream) {
+      for (const track of this.stream.getTracks()) {
+        try { track.stop() } catch { /* ignore */ }
+      }
+      this.stream = null
+    }
+    try { this.segmenter?.reset() } catch { /* ignore */ }
+    const context = this.context
+    this.context = null
+    if (context) {
+      try { await context.close() } catch { /* ignore */ }
+    }
   }
 }
 
@@ -911,6 +1032,8 @@ const STYLES = `
 .sd-chip:hover:not(:disabled) { background: rgba(113, 190, 255, .14); border-color: rgba(137, 211, 255, .32); color: #effaff; }
 .sd-chip:disabled { opacity: .35; cursor: default; }
 .sd-chip.is-on { color: #8ceeff; border-color: rgba(95, 232, 255, .38); background: rgba(80, 206, 255, .11); }
+.sd-chip.is-continuous { color: #ffd5ee; border-color: rgba(255, 157, 215, .58); background: rgba(255, 122, 198, .16); box-shadow: 0 0 0 3px rgba(255, 122, 198, .07); }
+.sd-chip.is-continuous:hover:not(:disabled) { background: rgba(255, 122, 198, .24); border-color: rgba(255, 186, 226, .72); color: #fff3fb; }
 .sd-chip.is-danger { color: #ffb6c8; border-color: rgba(255, 142, 168, .24); }
 .sd-chip.is-danger:hover:not(:disabled) { background: rgba(255, 104, 145, .17); border-color: rgba(255, 159, 183, .42); color: #fff; }
 .sd-speed { display: inline-flex; align-items: center; gap: 3px; margin-left: 1px; }
@@ -1007,6 +1130,8 @@ function WhaleSkydive(props) {
   const [listening, setListening] = useState(false)
   const [voiceSupported, setVoiceSupported] = useState(true)
   const [voiceTranscribing, setVoiceTranscribing] = useState(false)
+  const [continuous, setContinuous] = useState(false)
+  const [hotkeyInfo, setHotkeyInfo] = useState(null)
   const [showSettings, setShowSettings] = useState(false)
   const [settingsDraft, setSettingsDraft] = useState({ ...DEFAULT_SETTINGS })
   const [frameUrl, setFrameUrl] = useState('')
@@ -1043,6 +1168,16 @@ function WhaleSkydive(props) {
   const voiceAbortRef = useRef(null)
   const voiceFinishRef = useRef(null)
   const voiceStartingRef = useRef(false)
+  const continuousRef = useRef(false)
+  const continuousSessionRef = useRef(null)
+  const continuousQueueRef = useRef([])
+  const continuousBusyRef = useRef(false)
+  const continuousPumpRef = useRef(null)
+  const continuousToggleRef = useRef(null)
+  const continuousStopRef = useRef(null)
+  const continuousAbortRef = useRef(null)
+  const startVoiceRef = useRef(null)
+  const singleToggleRef = useRef(null)
   const lastPreviewErrorRef = useRef('')
   const workCycleRef = useRef(0)
   const whaleHydratedRef = useRef(false)
@@ -1055,6 +1190,7 @@ function WhaleSkydive(props) {
   hostRef.current = host
   draftRef.current = draft
   listeningRef.current = listening
+  continuousRef.current = continuous
   propsRef.current = props
 
   const setTaskActiveState = useCallback((value) => {
@@ -1062,7 +1198,9 @@ function WhaleSkydive(props) {
     setTaskActive(Boolean(value))
   }, [])
   const active = Boolean(sending || taskActive)
-  const mood = listening ? 'listening' : (phase === 'starting' ? 'working' : phase)
+  const mood = (listening || (continuous && ['idle', 'done', 'paused'].includes(phase)))
+    ? 'listening'
+    : (phase === 'starting' ? 'working' : phase)
   const captureEnabled = host?.settings?.captureEnabled !== false
 
   // Switching the selected DSH Session should not carry a prior Session's
@@ -1070,6 +1208,7 @@ function WhaleSkydive(props) {
   useEffect(() => {
     if (lastSessionIdRef.current === currentId) return
     lastSessionIdRef.current = currentId
+    if (continuousRef.current) void continuousStopRef.current?.('session-switched')
     setTaskActiveState(false)
     doneByWhaleRef.current = true
     setPhase('idle')
@@ -1297,6 +1436,11 @@ function WhaleSkydive(props) {
       clearFrame()
       voiceCancelledRef.current = true
       try { voiceAbortRef.current?.abort?.() } catch { /* ignore */ }
+      try { continuousAbortRef.current?.abort?.() } catch { /* ignore */ }
+      const continuousSession = continuousSessionRef.current
+      continuousSessionRef.current = null
+      continuousRef.current = false
+      try { void continuousSession?.stop?.() } catch { /* ignore */ }
       const active = recRef.current
       recRef.current = null
       try { active?.cancel?.() } catch { /* ignore */ }
@@ -1351,12 +1495,20 @@ function WhaleSkydive(props) {
   }, [say, setTaskActiveState])
   stopRef.current = stopTask
 
-  const sendCommand = useCallback(async (raw) => {
+  const sendCommand = useCallback(async (raw, options = {}) => {
     const text = String(raw ?? draftRef.current).trim()
-    if (!text || sendingRef.current) return
+    if (!text) return false
+    if (sendingRef.current) {
+      if (!options.fromContinuous) return false
+      const started = Date.now()
+      while (sendingRef.current && Date.now() - started < 8000) {
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+      if (sendingRef.current) return false
+    }
     if (!hostRef.current) {
       say(hostError || '鲸鱼娘还在系安全带，等插件后端就绪再告诉我一次～')
-      return
+      return false
     }
     sendingRef.current = true
     setSending(true)
@@ -1368,15 +1520,21 @@ function WhaleSkydive(props) {
     if (!result?.ok) {
       doneByWhaleRef.current = true
       say(`指令没送到：${result?.message || '会话没有接受'}`, 'error')
-      return
+      return false
     }
     sentAtRef.current = Date.now()
     lastWhaleSeenRef.current = hostRef.current?.whale?.updatedAt || 0
     doneByWhaleRef.current = false
     setTaskActiveState(true)
-    setDraft('')
-    if (textareaRef.current) textareaRef.current.style.height = '37px'
-    say(steering ? '收到转舵！鲸鱼娘马上调整航向～' : '好嘞船长！鲸鱼娘这就去办～', 'working')
+    if (options.keepDraft !== true) {
+      setDraft('')
+      if (textareaRef.current) textareaRef.current.style.height = '37px'
+    }
+    const reply = options.fromContinuous && continuousRef.current
+      ? (steering ? '收到转舵！鲸鱼娘继续听着下一句～' : '收到啦！鲸鱼娘继续听着下一句～')
+      : (steering ? '收到转舵！鲸鱼娘马上调整航向～' : '好嘞船长！鲸鱼娘这就去办～')
+    say(reply, 'working')
+    return true
   }, [hostError, say, setTaskActiveState])
   sendRef.current = sendCommand
 
@@ -1553,6 +1711,10 @@ function WhaleSkydive(props) {
   voiceFinishRef.current = finishVoice
 
   const startVoice = useCallback(async () => {
+    if (continuousRef.current) {
+      await continuousStopRef.current?.('user')
+      return
+    }
     if (recRef.current) {
       await voiceFinishRef.current?.()
       return
@@ -1624,6 +1786,231 @@ function WhaleSkydive(props) {
       voiceStartingRef.current = false
     }
   }, [say])
+  startVoiceRef.current = startVoice
+
+  const pumpContinuous = useCallback(async () => {
+    if (continuousBusyRef.current) return
+    continuousBusyRef.current = true
+    try {
+      while (continuousQueueRef.current.length > 0) {
+        if (!continuousRef.current) break
+        const job = continuousQueueRef.current.shift()
+        const abort = new AbortController()
+        continuousAbortRef.current = abort
+        let result
+        try {
+          result = await propsRef.current.voice.transcribe({
+            audioBase64: bytesToBase64(job.wav),
+            providerId: job.providerId,
+            language: job.languageHint,
+          }, abort.signal)
+        } catch (error) {
+          if (!continuousRef.current || abort.signal.aborted) break
+          say(`语音识别没成功：${describeVoiceError(error)}`, 'working')
+          continue
+        } finally {
+          if (continuousAbortRef.current === abort) continuousAbortRef.current = null
+        }
+        if (!continuousRef.current || abort.signal.aborted) break
+        if (!result?.ok) {
+          say(`语音识别没成功：${describeVoiceError(result?.error)}`, 'working')
+          continue
+        }
+        const text = String(result.value?.text || '').trim()
+        if (!text) continue
+        const preview = text.length > 26 ? `${text.slice(0, 26)}…` : text
+        say(`听到“${preview}”，鲸鱼娘马上跟上～`, 'working')
+        await sendRef.current?.(text, { keepDraft: true, fromContinuous: true })
+      }
+    } finally {
+      continuousBusyRef.current = false
+      continuousAbortRef.current = null
+    }
+  }, [say])
+  continuousPumpRef.current = pumpContinuous
+
+  const startContinuous = useCallback(async () => {
+    if (continuousRef.current) return
+    if (voiceStartingRef.current) {
+      say('鲸鱼娘还在准备麦克风，船长稍等一下～', 'idle')
+      return
+    }
+    if (recRef.current || voiceTranscribingRef.current) {
+      say('先把这一次说话结束，再开持续跟航～', 'idle')
+      return
+    }
+    const voice = propsRef.current.voice
+    if (!voice?.available) {
+      setVoiceSupported(false)
+      say('DSH 的官方语音输入还没启用。请到「插件」里打开「语音输入」，再开持续跟航～', 'idle')
+      return
+    }
+    voiceStartingRef.current = true
+    let session = null
+    try {
+      const catalogResult = await voice.catalog()
+      if (!catalogResult?.ok) {
+        say(`语音输入还没就绪：${describeVoiceError(catalogResult?.error)}`, 'idle')
+        return
+      }
+      const info = inspectVoiceCatalog(catalogResult.value)
+      if (!info.ok) {
+        say(info.message, 'idle')
+        return
+      }
+      const languageHint = voiceLanguageHint(hostRef.current?.settings?.voiceLang || 'zh-CN', info.provider.languages)
+      continuousQueueRef.current = []
+      session = new ContinuousVoiceSession({
+        maxDurationSeconds: info.maxDurationSeconds,
+        onUtterance(utterance) {
+          if (!continuousRef.current || continuousSessionRef.current !== session) return
+          const wav = encodeWave(utterance.samples)
+          if (wav.byteLength > info.maxAudioBytes) {
+            say('刚那句太长了，船长说短一点～', 'working')
+            return
+          }
+          const queue = continuousQueueRef.current
+          if (queue.length >= 3) queue.shift()
+          queue.push({ wav, providerId: info.selection.providerId, languageHint })
+          void continuousPumpRef.current?.()
+        },
+        onInterrupt() {
+          if (continuousSessionRef.current === session) void continuousStopRef.current?.('interrupted')
+        },
+      })
+      continuousRef.current = true
+      continuousSessionRef.current = session
+      setContinuous(true)
+      setPhase('listening')
+      say('持续跟航已开启！船长随时说，说完一句鲸鱼娘自动跟上；再按 ⌃⌥Space 或点“停止跟航”结束～', 'listening')
+      await session.start()
+      if (continuousSessionRef.current !== session) {
+        await session.stop()
+        return
+      }
+    } catch (error) {
+      if (continuousSessionRef.current === session) continuousSessionRef.current = null
+      continuousRef.current = false
+      setContinuous(false)
+      if (session) { try { await session.stop() } catch { /* ignore */ } }
+      if (phaseRef.current === 'listening') setPhase('idle')
+      say(mapMicrophoneError(error), 'idle')
+    } finally {
+      voiceStartingRef.current = false
+    }
+  }, [say])
+
+  const stopContinuous = useCallback(async (reason = 'user') => {
+    const wasActive = Boolean(continuousRef.current || continuousSessionRef.current)
+    if (!wasActive) return
+    continuousRef.current = false
+    const session = continuousSessionRef.current
+    continuousSessionRef.current = null
+    setContinuous(false)
+    continuousQueueRef.current = []
+    try { continuousAbortRef.current?.abort?.() } catch { /* ignore */ }
+    continuousAbortRef.current = null
+    try { await session?.stop?.() } catch { /* ignore */ }
+    if (reason === 'session-switched') return
+    if (reason === 'interrupted') {
+      say('麦克风中断了，持续跟航已停止；再按 ⌃⌥Space 可重新开启～', 'idle')
+    } else {
+      say('持续跟航已停止，鲸鱼娘恢复待命～想继续就再按 ⌃⌥Space。', skydiveActiveRef.current ? undefined : 'idle')
+    }
+    if (!skydiveActiveRef.current && ['listening', 'paused'].includes(phaseRef.current)) setPhase('idle')
+  }, [say])
+  continuousStopRef.current = stopContinuous
+
+  const toggleContinuous = useCallback(async () => {
+    if (continuousRef.current) await stopContinuous('user')
+    else await startContinuous()
+  }, [startContinuous, stopContinuous])
+  continuousToggleRef.current = toggleContinuous
+
+  const toggleSingle = useCallback(async () => {
+    if (continuousRef.current) {
+      say('正在持续跟航，直接说一句就会自动跟上；要结束请按 ⌃⌥Space～', 'listening')
+      return
+    }
+    if (recRef.current) {
+      await voiceFinishRef.current?.()
+      return
+    }
+    if (voiceTranscribingRef.current) {
+      say('上一句还在识别，船长稍等一下～', 'idle')
+      return
+    }
+    await startVoiceRef.current?.()
+  }, [say])
+  singleToggleRef.current = toggleSingle
+
+  // System-wide hotkeys are delivered by the native helper over SSE, with a
+  // slow polling fallback. EventSource stays responsive when DSH is unfocused
+  // or minimized, where renderer timers may be throttled.
+  useEffect(() => {
+    let source = null
+    let lastRevision = null
+    const applySnapshot = (data, processEvents) => {
+      if (!data || typeof data !== 'object') return
+      setHotkeyInfo({
+        ready: Boolean(data.ready),
+        message: String(data.message || ''),
+        shortcuts: data.shortcuts || {},
+      })
+      const revision = Number(data.revision)
+      if (!Number.isFinite(revision) || revision < 0) return
+      if (!processEvents || lastRevision === null || revision < lastRevision) {
+        lastRevision = revision
+        return
+      }
+      if (revision === lastRevision) return
+      const events = Array.isArray(data.events) ? data.events : []
+      const delta = Math.min(revision - lastRevision, events.length)
+      const fresh = delta > 0 ? events.slice(-delta) : []
+      lastRevision = revision
+      for (const type of fresh) {
+        if (type === 'continuous') void continuousToggleRef.current?.()
+        else if (type === 'single') void singleToggleRef.current?.()
+      }
+    }
+    const onEvent = (event) => {
+      let data
+      try { data = JSON.parse(event.data) } catch { return }
+      if (!data || !data.type) return
+      const revision = Number(data.revision)
+      if (!Number.isFinite(revision)) return
+      if (lastRevision === null) { lastRevision = revision; return }
+      if (revision <= lastRevision) return
+      lastRevision = revision
+      if (data.type === 'continuous') void continuousToggleRef.current?.()
+      else if (data.type === 'single') void singleToggleRef.current?.()
+    }
+    async function pollHotkey() {
+      try {
+        const response = await fetch('/api/skydive/hotkey', { cache: 'no-store' })
+        const data = await safeJson(response)
+        if (response.ok && data.ok) applySnapshot(data, true)
+      } catch { /* host route unavailable before plugin reload */ }
+    }
+    try {
+      if (typeof EventSource !== 'undefined') {
+        source = new EventSource('/api/skydive/hotkey/events')
+        source.addEventListener('hello', (event) => {
+          let data
+          try { data = JSON.parse(event.data) } catch { return }
+          if (data && data.ok === false) return
+          if (data && Object.prototype.hasOwnProperty.call(data, 'events')) applySnapshot(data, false)
+        })
+        source.addEventListener('hotkey', onEvent)
+      }
+    } catch { source = null }
+    const pollTimer = setInterval(pollHotkey, 1500)
+    void pollHotkey()
+    return () => {
+      clearInterval(pollTimer)
+      try { source?.close() } catch { /* ignore */ }
+    }
+  }, [])
 
   const onComposerKeyDown = useCallback((event) => {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing) {
@@ -1662,19 +2049,21 @@ function WhaleSkydive(props) {
     ? { left: `${position.x}px`, top: `${position.y}px` }
     : { left: '50%', top: '12px', transform: 'translateX(-50%)' }
 
-  const statusText = listening ? MOOD_STATUS.listening : (MOOD_STATUS[mood] || MOOD_STATUS.idle)
-  const activeStatus = active || listening
+  const statusText = continuous && !listening ? '持续跟航中' : listening ? MOOD_STATUS.listening : (MOOD_STATUS[mood] || MOOD_STATUS.idle)
+  const activeStatus = active || listening || continuous
   const annotations = host?.annotations || []
   const previewAspect = `${frameMeta.width} / ${frameMeta.height}`
   const title = host ? `船长指令请说给我听 · 当前会话${currentId ? '' : '未选择'}` : '正在连接鲸鱼娘领航后端…'
 
-  const pillLine = active
-    ? bubble
-    : mood === 'done'
-      ? '办妥啦，点我看看成果～'
-      : mood === 'error'
-        ? '刚刚卡住了，点我看看怎么回事'
-        : '鲸鱼娘随叫随到，点我开合～'
+  const pillLine = continuous
+    ? (active ? bubble : '持续跟航中 · 说一句就自动跟上')
+    : active
+      ? bubble
+      : mood === 'done'
+        ? '办妥啦，点我看看成果～'
+        : mood === 'error'
+          ? '刚刚卡住了，点我看看怎么回事'
+          : '鲸鱼娘随叫随到，点我开合～'
 
   const previewBody = !host
     ? h('div', { className: 'sd-placeholder' },
@@ -1757,10 +2146,10 @@ function WhaleSkydive(props) {
       h('aside', { className: 'sd-side' },
         h(WhaleAvatar, { mood, variant: 'hero' }),
         h('div', { className: cx('sd-bubble', bubblePop > 0 && 'is-pop'), key: bubblePop, role: 'status', 'aria-live': 'polite' }, bubble),
-        (listening || voiceTranscribing)
+        (listening || voiceTranscribing || continuous)
           ? h('div', { className: 'sd-listening-line', 'aria-live': 'polite' },
             h('i'), h('i'), h('i'), h('i'),
-            h('span', null, voiceTranscribing ? '鲸鱼娘正在识别…' : '请说，船长'),
+            h('span', null, voiceTranscribing ? '鲸鱼娘正在识别…' : continuous ? '持续跟航中 · 请说，船长' : '请说，船长'),
           )
           : null,
       ),
@@ -1851,19 +2240,26 @@ function WhaleSkydive(props) {
         h('p', { className: 'sd-settings-note' },
           '语音使用 DSH 官方「语音输入」服务（DeepSeek 云端或本地 SenseVoice）；先点主输入框旁的官方麦克风完成登录或模型准备即可。鼠标速度会写进鲸鱼娘的操作提示；实时预览在当前窗口尺寸下约 1 fps，仅本机内存中转。',
         ),
+        h('p', { className: 'sd-settings-note', 'data-testid': 'skydive-hotkey-status' },
+          hotkeyInfo?.message
+            ? `全局快捷键：${hotkeyInfo.message}`
+            : '全局快捷键：正在连接 ⌃⌥Space（持续跟航）/ ⌃⌥M（单次说话）…',
+        ),
       )
       : null,
     h('div', { className: 'sd-composer', 'data-testid': 'skydive-composer' },
       h('button', {
         type: 'button',
-        className: cx('sd-mic-btn', (listening || voiceTranscribing) && 'is-listening'),
+        className: cx('sd-mic-btn', (listening || voiceTranscribing || continuous) && 'is-listening'),
         'data-testid': 'skydive-mic',
-        'aria-label': listening ? '说完了，开始识别' : voiceTranscribing ? '鲸鱼娘正在识别语音' : '语音告诉鲸鱼娘',
-        title: voiceSupported
-          ? (listening ? '点一下结束录音并识别' : voiceTranscribing ? '鲸鱼娘正在识别…' : '点一下用麦克风说话（DSH 语音识别）')
-          : '请先在插件页启用 DSH 官方「语音输入」',
+        'aria-label': continuous ? '停止持续跟航' : listening ? '说完了，开始识别' : voiceTranscribing ? '鲸鱼娘正在识别语音' : '语音告诉鲸鱼娘',
+        title: continuous
+          ? '持续跟航中：点一下结束（或按全局 ⌃⌥Space）'
+          : voiceSupported
+            ? (listening ? '点一下结束录音并识别' : voiceTranscribing ? '鲸鱼娘正在识别…' : '点一下用麦克风说话（DSH 语音识别）')
+            : '请先在插件页启用 DSH 官方「语音输入」',
         onClick: () => void startVoice(),
-      }, h(Icon, { name: (listening || voiceTranscribing) ? 'wave' : 'mic', size: 19 })),
+      }, h(Icon, { name: (listening || voiceTranscribing || continuous) ? 'wave' : 'mic', size: 19 })),
       h('textarea', {
         ref: textareaRef,
         'data-testid': 'skydive-input',
@@ -1912,6 +2308,16 @@ function WhaleSkydive(props) {
         }, SPEED_LABEL[value])),
       ),
       h('button', {
+        type: 'button',
+        className: cx('sd-chip', 'sd-continuous-chip', continuous && 'is-on is-continuous'),
+        'data-testid': 'skydive-continuous-toggle',
+        disabled: !host,
+        title: continuous
+          ? '停止持续跟航（全局快捷键 ⌃⌥Space）'
+          : '开启持续跟航：自动分段收音，每句自动发令/转舵（全局快捷键 ⌃⌥Space）',
+        onClick: () => void toggleContinuous(),
+      }, continuous ? '停止跟航' : '持续跟航'),
+      h('button', {
         type: 'button', className: 'sd-chip is-danger', disabled: !active,
         'data-testid': 'skydive-takeover',
         title: '接管并暂停（也可以点预览，或连按两次 Esc）',
@@ -1923,13 +2329,13 @@ function WhaleSkydive(props) {
         title: '移除鲸鱼娘在预览上的标注',
         onClick: () => void clearAnnotations(),
       }, '清标注'),
-      h('span', { className: 'sd-kbd' }, '⌃Space / ⌘⇧Space 开合 · Esc×2 接管'),
+      h('span', { className: 'sd-kbd' }, '⌃Space 开合 · ⌃⌥Space 持续跟航'),
     ),
     hostError ? h('div', { className: 'sd-errorbar' }, `鲸鱼娘领航后端未连接：${hostError}`) : null,
     )
     : h('button', {
       type: 'button',
-      className: cx('sd-pill', `sd-phase-${mood}`, active && 'is-working', listening && 'is-listening', `is-${mood}`),
+      className: cx('sd-pill', `sd-phase-${mood}`, active && 'is-working', (listening || continuous) && 'is-listening', `is-${mood}`),
       onClick: toggleExpanded,
       'aria-label': '打开 Skydive 鲸鱼娘领航',
       title: '打开 Skydive · Ctrl+Space（或 Cmd+Shift+Space）',

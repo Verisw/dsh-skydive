@@ -156,6 +156,9 @@ async function boot() {
   let runTimer = null
   let clock = 0
   let voiceFailure = null
+  let hotkeyRevision = 0
+  const hotkeyEvents = []
+  const hotkeySources = []
   const events = []
   const listeners = new Set()
   const state = {
@@ -181,6 +184,16 @@ async function boot() {
 
   window.fetch = async (input, init = {}) => {
     const path = String(input).split('?')[0]
+    if (path === '/api/skydive/hotkey') {
+      return json({
+        ready: true,
+        active: true,
+        message: '模拟全局快捷键：⌃⌥Space 持续跟航 · ⌃⌥M 单次说话',
+        shortcuts: { continuous: 'Control+Option+Space', single: 'Control+Option+M' },
+        revision: hotkeyRevision,
+        events: hotkeyEvents.slice(-12),
+      })
+    }
     if (path === '/api/skydive/command') {
       const body = JSON.parse(init.body || '{}')
       events.push({ type: 'prompt', sessionId: body.sessionId, mode: body.mode === 'steer' ? 'steer' : 'queue', text: body.text })
@@ -246,6 +259,39 @@ async function boot() {
     getSnapshot: () => ({ key: 'demo-session', props: { sessionId: 'demo-session' }, hooks: {} }),
     subscribe() { return () => {} },
   }
+
+  class FixtureEventSource {
+    constructor(url) {
+      this.url = String(url)
+      this.closed = false
+      this.listeners = new Map()
+      hotkeySources.push(this)
+      if (this.url.includes('/api/skydive/hotkey/events')) {
+        setTimeout(() => {
+          if (this.closed) return
+          this.dispatch('hello', {
+            ok: true,
+            ready: true,
+            active: true,
+            message: '模拟全局快捷键：⌃⌥Space 持续跟航 · ⌃⌥M 单次说话',
+            shortcuts: { continuous: 'Control+Option+Space', single: 'Control+Option+M' },
+            revision: hotkeyRevision,
+            events: hotkeyEvents.slice(-12),
+          })
+        }, 10)
+      }
+    }
+    addEventListener(type, listener) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+      this.listeners.get(type).add(listener)
+    }
+    dispatch(type, data) {
+      const event = { data: JSON.stringify(data) }
+      for (const listener of this.listeners.get(type) || []) listener(event)
+    }
+    close() { this.closed = true }
+  }
+  window.EventSource = FixtureEventSource
 
   let capturedDef = null
   let CapturedComponent = null
@@ -319,6 +365,15 @@ async function boot() {
     },
     setVoiceFailure(value) {
       voiceFailure = value || null
+    },
+    emitHotkey(type) {
+      if (type !== 'continuous' && type !== 'single') return
+      hotkeyRevision += 1
+      hotkeyEvents.push(type)
+      if (hotkeyEvents.length > 50) hotkeyEvents.shift()
+      for (const source of hotkeySources) {
+        if (!source.closed) source.dispatch('hotkey', { type, revision: hotkeyRevision })
+      }
     },
     addWhale(text, mood = 'working') {
       state.whale = { text, mood, updatedAt: ++clock }

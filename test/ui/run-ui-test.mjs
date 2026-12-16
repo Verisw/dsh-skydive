@@ -44,10 +44,15 @@ async function buildFixture() {
 }
 
 function writeFakeVoiceWav(file) {
-  // A deterministic 48 kHz mono tone for Chrome's fake microphone device.
+  // A deterministic 48 kHz mono loop for Chrome's fake microphone: audible
+  // tone bursts separated by >900 ms silence so the continuous VAD produces
+  // multiple utterances, and any 1.85 s single-shot window still contains tone.
   const sampleRate = 48000
-  const seconds = 3
-  const samples = sampleRate * seconds
+  const segments = [
+    [0.25, 0], [1.0, 0.22], [1.05, 0], [0.8, 0.2],
+    [1.12, 0], [0.9, 0.22], [1.2, 0],
+  ]
+  const samples = Math.round(segments.reduce((sum, [seconds]) => sum + seconds, 0) * sampleRate)
   const bytes = Buffer.alloc(44 + samples * 2)
   bytes.write('RIFF', 0, 'ascii')
   bytes.writeUInt32LE(bytes.length - 8, 4)
@@ -62,10 +67,13 @@ function writeFakeVoiceWav(file) {
   bytes.writeUInt16LE(16, 34)
   bytes.write('data', 36, 'ascii')
   bytes.writeUInt32LE(samples * 2, 40)
-  for (let i = 0; i < samples; i += 1) {
-    const envelope = 0.18 + 0.08 * Math.sin((2 * Math.PI * 3 * i) / sampleRate)
-    const sample = envelope * Math.sin((2 * Math.PI * 330 * i) / sampleRate)
-    bytes.writeInt16LE(Math.round(sample * 32767), 44 + i * 2)
+  let offset = 0
+  for (const [seconds, amplitude] of segments) {
+    const count = Math.round(seconds * sampleRate)
+    for (let i = 0; i < count && offset < samples; i += 1, offset += 1) {
+      const sample = amplitude === 0 ? 0 : amplitude * Math.sin((2 * Math.PI * 330 * offset) / sampleRate)
+      bytes.writeInt16LE(Math.round(sample * 32767), 44 + offset * 2)
+    }
   }
   fs.writeFileSync(file, bytes)
 }
@@ -252,7 +260,7 @@ async function main() {
     // Voice: record from Chrome's fake microphone, then transcribe through the DSH speech Remote mock.
     await page.getByTestId('skydive-mic').click()
     await page.waitForFunction(() => document.querySelector('[data-testid="skydive-card"]')?.classList.contains('sd-phase-listening'), { timeout: 8000 })
-    await page.waitForTimeout(650)
+    await page.waitForTimeout(1900)
     await page.getByTestId('skydive-mic').click()
     await page.waitForFunction(() => window.__fixture.events.some(e => e.type === 'transcribe'), { timeout: 10000 })
     await page.waitForFunction(() => document.querySelector('[data-testid="skydive-input"]').value.includes('把设置打开'), { timeout: 5000 })
@@ -281,7 +289,7 @@ async function main() {
     }))
     await page.getByTestId('skydive-mic').click()
     await page.waitForFunction(() => document.querySelector('[data-testid="skydive-card"]')?.classList.contains('sd-phase-listening'), { timeout: 8000 })
-    await page.waitForTimeout(400)
+    await page.waitForTimeout(1900)
     await page.getByTestId('skydive-mic').click()
     await page.waitForFunction(() => document.querySelector('.sd-bubble')?.textContent.includes('额度或余额不足'), { timeout: 10000 })
     assert.equal(await input.inputValue(), '先留着')
@@ -390,6 +398,36 @@ async function main() {
     await page.waitForFunction(() => Boolean(document.querySelector('[data-testid="skydive-avatar-hero"] .sd-avatar-fallback .sd-whale .sd-tail')), { timeout: 3000 })
     assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-avatar-img').count(), 0)
     pass('original SVG avatar returns as fallback when widget artwork is unavailable')
+
+    // Global hotkey toggles continuous follow: VAD segments fake speech with no
+    // clicks, auto-sends the first utterance and steers with the next, then stops.
+    const transcribeBeforeContinuous = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'transcribe').length)
+    const promptsBeforeContinuous = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length)
+    await page.evaluate(() => window.__fixture.emitHotkey('continuous'))
+    await page.waitForFunction(() => {
+      const button = document.querySelector('[data-testid="skydive-continuous-toggle"]')
+      return button?.classList.contains('is-continuous') && button.textContent.includes('停止跟航')
+    }, null, { timeout: 6000 })
+    await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'transcribe').length >= n + 2, transcribeBeforeContinuous, { timeout: 22000 })
+    await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'prompt').length >= n + 2, promptsBeforeContinuous, { timeout: 6000 })
+    const continuousEvents = await page.evaluate(() => window.__fixture.events)
+    const continuousPrompts = continuousEvents.filter(e => e.type === 'prompt').slice(promptsBeforeContinuous)
+    assert.match(continuousPrompts[0].text, /Skydive 实时桌面协作 · 鲸鱼娘领航/)
+    assert.match(continuousPrompts[1].text, /实时转舵/)
+    const continuousTranscribes = continuousEvents.filter(e => e.type === 'transcribe').slice(transcribeBeforeContinuous)
+    const continuousWav = Buffer.from(continuousTranscribes[0].audioBase64, 'base64')
+    assert.equal(continuousWav.toString('ascii', 0, 4), 'RIFF')
+    assert.ok(continuousWav.length > 12000, `continuous utterance too short: ${continuousWav.length}`)
+    await page.evaluate(() => window.__fixture.emitHotkey('continuous'))
+    await page.waitForFunction(() => {
+      const button = document.querySelector('[data-testid="skydive-continuous-toggle"]')
+      return button && !button.classList.contains('is-continuous') && button.textContent.includes('持续跟航')
+    }, { timeout: 5000 })
+    const transcribesAfterStop = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'transcribe').length)
+    await page.waitForTimeout(1600)
+    assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'transcribe').length), transcribesAfterStop)
+    await page.evaluate(() => window.__fixture.setRunning(false))
+    pass('global hotkey toggles continuous follow: auto-segments speech, queues then steers, and stops cleanly')
 
     // Collapse, then toggle via Ctrl+Space.
     await page.getByTestId('skydive-collapse').click()

@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { createSkydiveRuntime, registerCommandRoutes, registerRoutes, registerTools } from './lib/host.js'
+import { createHotkeyService } from './lib/hotkey.js'
 import { resolveDshHome } from './lib/state.js'
 
 export const name = 'dsh-skydive'
@@ -19,7 +20,16 @@ export function apply(ctx, _config = {}) {
   })
 
   ctx.inject(['webServer'], (scope) => {
-    scope.effect(() => registerRoutes(scope.webServer, runtime, ctx.logger), 'dsh-skydive: routes')
+    scope.effect(() => {
+      const hotkey = process.platform === 'darwin'
+        ? createHotkeyService({ dataDir, logger: ctx.logger })
+        : null
+      const disposeRoutes = registerRoutes(scope.webServer, runtime, ctx.logger, hotkey)
+      return () => {
+        disposeRoutes()
+        hotkey?.dispose?.()
+      }
+    }, 'dsh-skydive: routes and global hotkeys')
   })
 
   ctx.inject(['webServer', 'agents'], (scope) => {

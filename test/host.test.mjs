@@ -7,6 +7,7 @@ import {
   createSkydiveRuntime, registerCommandRoutes, registerRoutes, registerTools,
 } from '../lib/host.js'
 import { CaptureError } from '../lib/capture.js'
+import { createHotkeyService } from '../lib/hotkey.js'
 
 function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-skydive-host-test-'))
@@ -261,4 +262,69 @@ test('tools register, expose JSON schemas and execute against the shared store',
   await assert.rejects(() => annotate.execute({ kind: 'spiral', x: 0, y: 0 }, {}), /kind/)
   dispose()
   assert.equal(tools.map.size, 0)
+})
+
+test('hotkey routes expose status and an owner-only SSE event stream', async () => {
+  const web = fakeWebServer()
+  const runtime = makeRuntime()
+  let listener = null
+  const fakeHotkey = {
+    snapshot: () => ({
+      ready: true,
+      active: true,
+      message: '全局快捷键已就绪',
+      shortcuts: { continuous: 'Control+Option+Space', single: 'Control+Option+M' },
+      revision: 0,
+      events: [],
+    }),
+    subscribe(fn) { listener = fn; return () => { if (listener === fn) listener = null } },
+  }
+  const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, fakeHotkey)
+  assert.equal(web.routes.size, 6)
+
+  const status = await web.call('/api/skydive/hotkey')
+  assert.equal(status.statusCode, 200)
+  assert.equal(status.json().ok, true)
+  assert.equal(status.json().ready, true)
+  assert.equal(status.json().shortcuts.continuous, 'Control+Option+Space')
+  const denied = await web.call('/api/skydive/hotkey', { peer: { principal: { kind: 'guest' } } })
+  assert.equal(denied.statusCode, 403)
+
+  const route = web.routes.get('exact:/api/skydive/hotkey/events')
+  assert.ok(route)
+  assert.equal(route.auth, 'required')
+  const writes = []
+  const reqHandlers = {}
+  const res = {
+    statusCode: 0,
+    headers: {},
+    setHeader(name, value) { this.headers[String(name).toLowerCase()] = value },
+    flushHeaders() {},
+    write(chunk) { writes.push(String(chunk)); return true },
+    on() {},
+    end() {},
+  }
+  const req = { method: 'GET', on(type, fn) { reqHandlers[type] = fn } }
+  await route.handler(req, res, { principal: { kind: 'owner' } })
+  assert.equal(res.statusCode, 200)
+  assert.match(res.headers['content-type'], /text\/event-stream/)
+  assert.match(writes[0], /event: hello/)
+  assert.ok(listener, 'SSE handler should subscribe to hotkey events')
+  listener({ type: 'continuous', revision: 1 })
+  assert.match(writes.at(-1), /event: hotkey/)
+  assert.match(writes.at(-1), /"type":"continuous"/)
+  reqHandlers.close?.()
+  assert.equal(listener, null, 'closing the request unsubscribes')
+  dispose()
+  assert.equal(web.routes.size, 0)
+})
+
+test('hotkey service reports unavailable platforms without spawning a helper', () => {
+  const service = createHotkeyService({ platform: 'linux', autoStart: false })
+  const snap = service.snapshot()
+  assert.equal(snap.ready, false)
+  assert.equal(snap.active, false)
+  assert.match(snap.message, /macOS/)
+  assert.equal(snap.shortcuts.continuous, 'Control+Option+Space')
+  service.dispose()
 })

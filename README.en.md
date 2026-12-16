@@ -16,6 +16,7 @@ This is a behavior-first reconstruction inside DSH, not a port of OpenAI's macOS
 - Presentation-only tools: `skydive_annotate` (circle / rectangle / arrow / note / dot in normalized coordinates), `skydive_clear`, `skydive_say` (whale-girl progress lines and moods).
 - Takeover by clicking the preview, pressing the takeover chip, pressing Esc twice, or using the stop button. Cancellation goes through DSH's own session controller.
 - Voice input through DSH's official Voice Input service (DeepSeek cloud ASR or local SenseVoice): browser-side recording to 16 kHz mono WAV, then transcription through `remote.speech`. Also includes custom instructions, cursor-speed preference, capture toggle, frame interval and voice language settings.
+- Continuous follow mode: toggle "持续跟航" in the HUD or press the system-wide `Control+Option+Space` hotkey. It keeps the microphone open, splits PCM into utterances with energy-based VAD (320 ms pre-roll, ~0.9 s trailing silence), transcribes each segment through DSH Voice Input, automatically queues the first command and steers later utterances, then keeps listening until you toggle it off. `Control+Option+M` toggles one-shot voice capture. A tiny host-side Carbon hotkey helper is delivered over SSE, so toggles still work while DSH is unfocused or minimized (DSH itself must stay running).
 - Owner-only same-origin API routes: `/api/skydive/state`, `/config`, `/frame`, `/clear`.
 
 ## Requirements
