@@ -21,10 +21,11 @@ npm run verify
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（2026-12-16，v0.5.2）：
+已记录结果（2026-12-16，v0.5.3）：
 
 - `npm run verify`：单元/契约 **37 pass / 0 fail / 1 skipped**（实时抓屏默认跳过），无头 UI **24 项全过**，包卫生检查通过。
-- 本轮再次尝试 `SKYDIVE_LIVE_CAPTURE=1` 时当前桌面已息屏、ScreenCaptureKit 返回 `no display available`，真实抓屏该项本轮未复验；同机有显示时 v0.4.2 / v0.5.1 已通过真实抓屏（1920×1080 JPEG，临时文件读取后删除）。
+- 桌面唤醒后运行 `SKYDIVE_LIVE_CAPTURE=1 npm test`：**38 pass / 0 fail**，真实 ScreenCaptureKit 抓屏通过；临时文件读取后删除。
+- v0.5.3 修复后的 Carbon 热键助手已重新编译并做过启动/ready 冒烟；修复后真实物理按键由用户在 DSH 中确认。
 - 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
 
 ## 二、无头 Chrome UI 夹具
@@ -105,11 +106,12 @@ npm run verify
 13. **停止任务缺少全局快捷键**：v0.5.0 参考主流桌面副驾的停止体验，为 Carbon 热键助手增加第三个可录制全局快捷键（默认 `Shift+Command+Period`，即 `⇧⌘.`）；在 DSH 失焦/最小化时可按停当前任务、停止持续跟航/单次录音并释放麦克风，设置面板第三个录制按钮可自定义，三个热键互不相同。手动按钮、双 Esc、点预览接管仍保持可用。
 14. **过期画面点击、收起后轮询与跨会话残留标注**：v0.5.1 在领航/转舵提示中明确要求只依据最新截图行动、不凭记忆猜坐标、不重复过期点击，船长接管或输入时立即停下，键鼠可能仍按下时先释放再重新观察；HUD 收起时宿主状态轮询从 1.9s 降到 2.5s、页面隐藏时降到 5s（热键仍走 SSE、会话状态仍走 DSH 订阅）；切换会话时自动清除上一会话的标注。设置中补充说明：DSH 自带的「自动电脑操作动画」已提供原生虚拟指针与窗口高亮（偏好设置 → 显示操作动画）。
 15. **缺少发令回顾与上手路径、缺少自动回归**：v0.5.2 增加本地「最近发令」面板与 `/api/skydive/history` 路由（最多 40 条、只保存用户展示原文/模式/时间/取消状态、0600 权限、点击回填输入框不自动发送、可清除）；设置抽屉加入「快速上手与自查」折叠指引；新增 GitHub Actions CI，在 Ubuntu + Node 22 上执行 `npm ci && npm run verify`（构建、单元测试、包卫生与无头 UI 检查）。
+16. **全局热键显示已就绪但按键没有反应**：v0.5.3 修复 Carbon 热键助手的事件循环：它此前在打印 `ready` 后只运行普通 `CFRunLoopRun()`，进程保活却不会把 `kEventHotKeyPressed` 分发给 `GetApplicationEventTarget()`，所以日志始终为空、HUD 收不到事件。现改为调用 HIToolbox 导出的 `RunApplicationEventLoop()`（通过 `@_silgen_name("RunApplicationEventLoop")` 声明），编译冒烟通过并保持常驻。
 
 ## 四、发布前检查
 
 - [x] 解锁桌面后回填实机结果
-- [x] `npm run verify` 全部通过（38 项单元/契约中 37 pass + 1 实时项 skip；24 无头 UI 检查 + 包卫生）；实时抓屏曾在同机有显示时通过，v0.5.2 验证时因息屏未复验
+- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（38 项单元/契约全过 + 24 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
 - [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致

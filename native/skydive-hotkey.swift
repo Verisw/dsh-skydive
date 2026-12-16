@@ -1,6 +1,10 @@
 import Carbon
 import Foundation
 
+// Still exported by HIToolbox but not surfaced in the Swift Carbon overlay.
+@_silgen_name("RunApplicationEventLoop")
+func runApplicationEventLoop()
+
 // Registers three user-configurable macOS system-wide hotkeys and appends one
 // event name per keypress to the log file supplied by the DSH host plugin:
 //   skydive-hotkey <log-path> <continuous-combo> <single-combo> <stop-combo>
@@ -159,4 +163,9 @@ if stopStatus != noErr {
 
 print("ready")
 fflush(stdout)
-CFRunLoopRun()
+// Carbon hotkeys are delivered through the application event dispatcher.
+// A bare CFRunLoopRun() keeps the process alive but never dispatches
+// kEventHotKeyPressed to GetApplicationEventTarget(), so key presses looked
+// registered yet produced no events. RunApplicationEventLoop() installs and
+// drives the Carbon event loop for this UI-less helper.
+runApplicationEventLoop()
