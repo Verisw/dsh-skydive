@@ -16,7 +16,7 @@ npm run verify
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
 - `host.test.mjs`：状态/配置/抓帧/清理 4 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；`/api/skydive/clear` 支持 `annotationId` 只删除指定标注且保留其它标注与播报；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；`updateHotkeys` 规范化更新三个组合并拒绝任意重复；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
 - `hotkey-keys.test.mjs`：快捷键别名规范化（ctrl/alt/cmd、字母/数字/Space/Period/F1–F12、修饰键顺序）、非法/不安全组合拒绝（仅 Shift+字母、Enter、未知修饰键）、键盘事件到规范组合的映射与显示格式（⌃⌥Space、⇧⌘.）。
-- `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入、隐私模式说明注入（完整/转舵）、敏感操作确认、空输入与长度上限。
+- `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入、隐私模式说明注入（完整/转舵）、敏感操作确认、只依据最新截图/不猜坐标/不重复过期点击、船长接管与键鼠释放规则、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
@@ -102,6 +102,7 @@ npm run verify
 11. **持续跟航每句话重复附带系统提示词太费 token**：v0.4.1 改为每个持续跟航会话只在首句附带完整领航提示词（`running` 时沿用现有 steer 提示规则），该句成功送达后后续语音句子只把识别原文发给当前会话；运行中仍按 `steer` 投递，空闲时按 `queue`；持续跟航重新开启（或切换会话后再开启）会重置首句标记。手动打字/点击发令仍保持每轮完整提示词不变。无头 UI 夹具验证了首句含完整提示词、第二句为纯原文且 mode 为 steer。
 12. **多屏预览固定主屏、主线程音频回调和单条标注难移除**：v0.4.2 的抓屏助手改为自动选择当前工作屏幕（前台非 DSH 窗口所在屏 → 光标所在屏 → 主屏），双屏环境下验证选出 1920×1080 外接工作屏；持续跟航音频采集迁到独立音频渲染线程的 `AudioWorklet`（保留 ScriptProcessor 回退），`skydive_clear` 路由支持 `annotationId`，HUD 标注悬停出现 × 可单条移除并保留其它标注与播报。
 13. **停止任务缺少全局快捷键**：v0.5.0 参考主流桌面副驾的停止体验，为 Carbon 热键助手增加第三个可录制全局快捷键（默认 `Shift+Command+Period`，即 `⇧⌘.`）；在 DSH 失焦/最小化时可按停当前任务、停止持续跟航/单次录音并释放麦克风，设置面板第三个录制按钮可自定义，三个热键互不相同。手动按钮、双 Esc、点预览接管仍保持可用。
+14. **过期画面点击、收起后轮询与跨会话残留标注**：v0.5.1 在领航/转舵提示中明确要求只依据最新截图行动、不凭记忆猜坐标、不重复过期点击，船长接管或输入时立即停下，键鼠可能仍按下时先释放再重新观察；HUD 收起时宿主状态轮询从 1.9s 降到 2.5s、页面隐藏时降到 5s（热键仍走 SSE、会话状态仍走 DSH 订阅）；切换会话时自动清除上一会话的标注。设置中补充说明：DSH 自带的「自动电脑操作动画」已提供原生虚拟指针与窗口高亮（偏好设置 → 显示操作动画）。
 
 ## 四、发布前检查
 

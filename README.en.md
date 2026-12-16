@@ -226,7 +226,7 @@ SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui   # update docs/screenshot.png
 npm run verify      # build + unit + package hygiene + UI fixture
 ```
 
-Baseline (v0.4.0): **37 unit/contract tests + 23 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
+Baseline (v0.5.1): **37 unit/contract tests + 23 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
 
 ## Project layout
 

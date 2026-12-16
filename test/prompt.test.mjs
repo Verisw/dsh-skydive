@@ -16,6 +16,10 @@ test('full Skydive prompt includes persona, tools, task and preferences', () => 
   assert.match(prompt, /先告诉我再点/)
   assert.match(prompt, /密码、验证码、支付信息只由船长本人输入/)
   assert.match(prompt, /cua_run_code/)
+  assert.match(prompt, /不要凭记忆猜坐标或屏幕元素/)
+  assert.match(prompt, /不要重复过期点击/)
+  assert.match(prompt, /船长始终拥有最高控制权/)
+  assert.match(prompt, /先释放再重新观察屏幕/)
 })
 
 test('steer prompt is concise and asks the agent to drop stale plans', () => {
@@ -25,6 +29,7 @@ test('steer prompt is concise and asks the agent to drop stale plans', () => {
   assert.match(prompt, /停止已经不相关的旧计划/)
   assert.match(prompt, /快/)
   assert.match(prompt, /别动书签/)
+  assert.match(prompt, /不要凭旧画面或记忆猜坐标/)
   assert.doesNotMatch(prompt, /工作方式：/)
 })
 

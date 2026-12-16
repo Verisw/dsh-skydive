@@ -64,7 +64,7 @@ function buildSkydivePrompt(text, settings = {}, { running = false, privacyMode 
     return [
       `[${SKYDIVE_TAG} · 实时转舵]`,
       `船长刚刚补充或改变了方向：${task}`,
-      `请立刻采用新指令，停止已经不相关的旧计划；先确认当前屏幕状态再继续操作。${preference}`,
+      `请立刻采用新指令，停止已经不相关的旧计划；不要凭旧画面或记忆猜坐标，先取最新截图确认当前屏幕状态再继续操作。${preference}`,
       "仍按实时协作规则：关键动作前先看屏；敏感操作先暂停确认；用 skydive_say 简短汇报鲸鱼娘的进度，并用 skydive_annotate 在预览上指出位置。"
     ].join("\n");
   }
@@ -75,14 +75,15 @@ function buildSkydivePrompt(text, settings = {}, { running = false, privacyMode 
     `船长的任务：${task}`,
     "",
     "工作方式：",
-    "1. 先快速观察目标窗口或屏幕，再采取第一步；每完成一小段或界面变化后重新观察验证。优先低打扰、可逆、后台可完成的路径。",
+    "1. 只依据最新观察到的画面行动：先快速观察目标窗口或屏幕，再采取第一步；不要凭记忆猜坐标或屏幕元素。每完成一小步或界面变化后重新观察验证；若画面/标注已变化或与预期不符，重新截图再继续，不要重复过期点击。优先低打扰、可逆、后台可完成的路径。",
     "2. 这是可随时打断的实时协作。若收到“实时转舵”补充，立即改变方向，不复述过期计划，不等船长重复。",
     "3. 需要让船长看位置时，调用 skydive_annotate：坐标用整张屏幕的 0..1 归一化值，可用 circle、rectangle、arrow、note、dot；每次只标 1–3 个关键位置，免得遮挡画面。",
     '4. 用 skydive_say 以鲸鱼娘的口吻简短播报（每条不超过 40 字），例如“找到设置啦，正在点～”“这一步要你确认哦”。开始时说一句，关键节点说一句，结束用 mood="done" 汇报。',
     "5. 发送消息/邮件、删除文件、付款、提交订单或表单、安装软件、修改账号/密码/权限之前，先暂停并明确请船长确认；密码、验证码、支付信息只由船长本人输入。",
     "6. 不要为了抢速度跳过验证。遇到权限不足、界面卡住或指令有歧义时，用鲸鱼娘的一句话说明卡在哪，并请船长给最小必要信息。",
     `7. ${preference}`,
-    "8. 完成后用一两句话告诉船长结果和任何未完成项。"
+    "8. 船长始终拥有最高控制权：若船长接管、移动鼠标、开始输入或发来新的转舵，立即停下当前动作并等待/采用新方向；若动作被中断、按键或鼠标可能仍处于按下状态，先释放再重新观察屏幕。",
+    "9. 完成后用一两句话告诉船长结果和任何未完成项。"
   ].join("\n");
 }
 
@@ -1893,8 +1894,20 @@ function WhaleSkydive(props) {
   }, [privacyMode]);
   (0, import_react.useEffect)(() => {
     if (lastSessionIdRef.current === currentId) return;
+    const previousSessionId = lastSessionIdRef.current;
     lastSessionIdRef.current = currentId;
     if (continuousRef.current) void continuousStopRef.current?.("session-switched");
+    if (previousSessionId !== null && previousSessionId !== currentId) {
+      void fetch("/api/skydive/clear", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ annotationsOnly: true })
+      }).then(async (response) => {
+        const data = await safeJson(response);
+        if (response.ok && data.ok) setHost(data);
+      }).catch(() => {
+      });
+    }
     setTaskActiveState(false);
     doneByWhaleRef.current = true;
     setPhase("idle");
@@ -1945,7 +1958,10 @@ function WhaleSkydive(props) {
       } catch (error) {
         if (!stopped) setHostError(String(error?.message || error));
       } finally {
-        if (!stopped) timer = setTimeout(poll, expandedRef.current ? 900 : 1900);
+        if (!stopped) {
+          const delay = typeof document !== "undefined" && document.hidden ? 5e3 : expandedRef.current ? 900 : 2500;
+          timer = setTimeout(poll, delay);
+        }
       }
     }
     poll();
@@ -3141,6 +3157,11 @@ function WhaleSkydive(props) {
           "p",
           { className: "sd-settings-note" },
           "语音使用 DSH 官方「语音输入」服务（DeepSeek 云端或本地 SenseVoice）；先点主输入框旁的官方麦克风完成登录或模型准备即可。鼠标速度会写进鲸鱼娘的操作提示；实时预览在当前窗口尺寸下约 1 fps，仅本机内存中转。"
+        ),
+        h(
+          "p",
+          { className: "sd-settings-note", "data-testid": "skydive-native-cua-note" },
+          "原生虚拟指针与窗口高亮由 DSH 自带的「自动电脑操作动画」提供（偏好设置 → 显示操作动画）；鲸鱼娘负责实时预览、语音与标注交互，不重复绘制系统指针。"
         ),
         h(
           "p",

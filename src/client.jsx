@@ -1450,8 +1450,21 @@ function WhaleSkydive(props) {
   // pilot phase/active badge into the new Session.
   useEffect(() => {
     if (lastSessionIdRef.current === currentId) return
+    const previousSessionId = lastSessionIdRef.current
     lastSessionIdRef.current = currentId
     if (continuousRef.current) void continuousStopRef.current?.('session-switched')
+    if (previousSessionId !== null && previousSessionId !== currentId) {
+      // Annotations belong to the session that created them; discard stale
+      // desktop marks before the next session paints anything new.
+      void fetch('/api/skydive/clear', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ annotationsOnly: true }),
+      }).then(async (response) => {
+        const data = await safeJson(response)
+        if (response.ok && data.ok) setHost(data)
+      }).catch(() => { /* stale marks will be replaced by the next host poll */ })
+    }
     setTaskActiveState(false)
     doneByWhaleRef.current = true
     setPhase('idle')
@@ -1501,7 +1514,14 @@ function WhaleSkydive(props) {
       } catch (error) {
         if (!stopped) setHostError(String(error?.message || error))
       } finally {
-        if (!stopped) timer = setTimeout(poll, expandedRef.current ? 900 : 1900)
+        if (!stopped) {
+          // Collapsed or hidden HUDs need far fewer host-state polls; hotkeys
+          // and session updates use their own SSE/subscription channels.
+          const delay = typeof document !== 'undefined' && document.hidden
+            ? 5000
+            : (expandedRef.current ? 900 : 2500)
+          timer = setTimeout(poll, delay)
+        }
       }
     }
     poll()
@@ -2624,6 +2644,9 @@ function WhaleSkydive(props) {
         ),
         h('p', { className: 'sd-settings-note' },
           '语音使用 DSH 官方「语音输入」服务（DeepSeek 云端或本地 SenseVoice）；先点主输入框旁的官方麦克风完成登录或模型准备即可。鼠标速度会写进鲸鱼娘的操作提示；实时预览在当前窗口尺寸下约 1 fps，仅本机内存中转。',
+        ),
+        h('p', { className: 'sd-settings-note', 'data-testid': 'skydive-native-cua-note' },
+          '原生虚拟指针与窗口高亮由 DSH 自带的「自动电脑操作动画」提供（偏好设置 → 显示操作动画）；鲸鱼娘负责实时预览、语音与标注交互，不重复绘制系统指针。',
         ),
         h('p', { className: 'sd-settings-note', 'data-testid': 'skydive-hotkey-status' },
           hotkeyInfo?.message
