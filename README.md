@@ -1,45 +1,111 @@
 # dsh-skydive · 鲸鱼娘领航
 
-**[English](README.en.md)**
+> 把 ChatGPT **Skydive** 式的实时桌面协作体验，做成 DeepSeek Harness 的开源副驾插件：看着屏幕、听得懂话、能动手干活、随叫随停。
 
-把 ChatGPT **Skydive** 的核心交互形态带进 DeepSeek Harness：一个会看屏、能听会做、随叫随停的「鲸鱼娘领航员」。
+[![GitHub release](https://img.shields.io/github/v/release/Verisw/dsh-skydive?style=flat-square&label=release)](https://github.com/Verisw/dsh-skydive/releases/latest)
+[![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
+[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
+[![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#兼容性与限制)
+[![Tests](https://img.shields.io/badge/tests-37%20unit%20%2B%2023%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
-> 不是把 OpenAI 的二进制抄过来，而是先拆解 Skydive 的公开行为，再用 DSH 已有扩展点重建同类体验。取证与边界见 [逆向分析](docs/REVERSE-ENGINEERING.md)。
+**[English](README.en.md) · [最新版本](https://github.com/Verisw/dsh-skydive/releases/latest) · [测试记录](docs/TESTING.md) · [逆向分析](docs/REVERSE-ENGINEERING.md) · [素材说明](docs/ASSETS.md)**
 
-![鲸鱼娘领航 · 无头浏览器夹具渲染图](docs/screenshot.png)
+![dsh-skydive 鲸鱼娘领航 HUD](docs/screenshot.png)
 
-*上图由仓库内的无头 Chrome UI 夹具渲染，背景与屏幕画面均为合成演示数据，不含真实会话内容。头像为本仓库内置的原创 Q 版角色图「小澜 · 鲸鱼领航员」（`assets/whale-navigator.jpg`，由本项目文本提示生成，来源与提示词见 [素材说明](docs/ASSETS.md)），构建时以 data URL 内嵌进客户端包（宿主另提供同源镜像 `/api/skydive/avatar`）；不加载也不复制第三方挂件的美术素材，加载失败时回退到内置矢量 SVG。*
+*图为本仓库无头 Chrome UI 夹具渲染的合成演示（非真实会话）。头像为原创 Q 版角色「小澜 · 鲸鱼领航员」，来源与提示词见 [docs/ASSETS.md](docs/ASSETS.md)。*
 
-**实机状态（2026-12-16）**：已在 macOS 26.6.2 + DSH Desktop `0.3.0-rc.2` 中真实加载；真实 HUD 完成发令、转舵、`skydive_say/annotate/clear`、实时预览开关、完成与接管/双 Esc 停舵；语音输入已改接 DSH 官方「语音输入」的 DeepSeek 云端识别，真实麦克风录音/停止与云端转写往返已跑通（静音时返回空文本并提示「没听清」）；**角色升级为原创 Q 版立绘「小澜 · 鲸鱼领航员」**，顶栏胶囊与展开 HUD 显示构建时内嵌进 `client.js` 的 `assets/whale-navigator.jpg`（不请求 `/dsh-whale/image.png` 或其他第三方角色图片），加载失败时回退到内置矢量 SVG；真实 DSH 截图已确认新立绘显示。**持续跟航**：全局快捷键助手已实机注册，DSH 失焦时通过热键事件唤醒并进入持续跟航、再次停止均已验证；无头夹具验证了自动分段收音、首句排队发令、后续自动转舵、停用后不再收音。**新增设置内录制自定义快捷键、隐私模式和 DSH App 授权页入口**：宿主用新的动态参数版 Carbon 助手编译运行；无头夹具验证热键录制/保存、隐私模式锁定看屏/麦克风并拦截全局热键、关闭隐私后手动恢复看屏。**37 项单元/契约 + 23 项无头 UI 检查（含 Chrome 假麦克风完整录音转写、持续跟航自动分段、快捷键录制/隐私模式与原创头像无第三方请求）+ 实机抓屏全部通过**。实际说话字准与物理按键未经人工核验，CUA 启动新应用的完整路径也未验收，细节和限制见 [测试记录](docs/TESTING.md)。
+---
 
-## 她能做什么
+## 这是什么
 
-- **鲸鱼娘帮你干活**：顶栏胶囊和展开面板使用本仓库原创的 Q 版立绘 **「小澜 · 鲸鱼领航员」**——蓝莓蓝渐变小长发、蓝色大眼、白色水手贝雷帽、海军白披肩与海玻璃蝴蝶结，柔和水彩质感；由本项目文本提示生成并随插件内置，不加载或复制第三方挂件角色图。配有圆形水手徽章框、光晕、白色对话气泡与状态动画——待命轻浮动、倾听光环脉冲、领航环绕轨道、完成跳起撒星、停舵柔化、报错轻抖。构建时把 `assets/whale-navigator.jpg` 以 data URL 内嵌进客户端包（宿主另提供同源静态镜像 `/api/skydive/avatar`）；头像元素加载失败时回退到仓库内置的原创矢量水手导航员 SVG。
-- **实时看屏**：展开面板后，以约 1 fps（可调）抓取主屏幕预览。画面只在本机内存中转，不落盘、不上传第三方；关闭“看屏”立即停止抓取。
-- **说人话就能开工**：HUD 把指令交给插件 Host 的同源 owner-only 接口，再直接写入当前 DSH Agent 的 `followup()` / `steer()`，由现有 Agent 与 Computer Use 工具（`cua_run_code` / `cua`）真正操作 Mac。她会边做边用一句话汇报，例如“找到设置啦，正在点～”。
-- **边做边改 / 转舵**：任务进行中再发一句，会作为 `steer` 插到当前步骤边界，鲸鱼娘立刻采用新方向，不用等整轮结束。
-- **在预览上指指点点**：新增 `skydive_annotate`、`skydive_clear` 工具。模型用 0..1 归一化坐标在预览上画圈、框、箭头、点、带字气泡；最多保留 16 条。
-- **随时接管与停舵**：
-  - 点预览画面；
-  - 点面板里的「接管」；
-  - 输入框外的状态下 1 秒内按两次 `Esc`；
-  - 或点红色停止键。
-  接管会取消当前回合并让鲸鱼娘停手；你再说一句就可以重新出发。
-- **语音或打字**：麦克风走 **DSH 官方「语音输入」**（DeepSeek 云端识别或本地 SenseVoice），先做浏览器端录音并转成 16 kHz 单声道 WAV，再交给官方语音服务转写；支持普通话 / English / 日本語的识别语言提示（云端会自动识别语种）；可设为识别完自动发令，或先把文字放进输入框给你改。需在插件页保持官方「语音输入」启用并按官方引导完成登录或本地模型准备；未启用或未就绪时会给出可操作提示并可用键盘。
-- **持续跟航（连续语音）**：在 HUD 点「持续跟航」，或按系统全局 **`⌃⌥Space`**（Control+Option+Space）开启；之后不用再点麦克风——保留 320 ms 预录，按 16 kHz PCM 能量自动检测说话，停顿约 0.9 秒即切出一句并交给官方语音转写；空闲会话自动**发令**，正在干活时自动**转舵**，然后继续听下一句。再按一次 `⌃⌥Space`、点「停止跟航」或点粉色麦克风即可终止并释放麦克风。另有全局 `⌃⌥M` 作为单次说话开/停。识别过程不清空输入框草稿；切换会话会停止持续跟航。
-- **丢在后台也能用**：全局热键由宿主侧轻量 Carbon 助手监听，通过 SSE 推送唤醒 HUD，不依赖前台页面的 `keydown` 或定时器轮询；在 Finder/其他应用在前台、DSH 窗口失焦或最小化时，持续跟航仍可开关并继续处理收音结果。**DSH 应用本身需保持运行**（窗口可隐藏/最小化；退出 DSH 后 Agent 与语音都会停止）。
-- **自己录制快捷键**：在 HUD 设置里点「持续跟航全局快捷键」或「单次说话全局快捷键」，直接按下想要的组合键即可。支持 Control / Option / Shift / Command 搭配字母、数字、Space、F1–F12（至少含 Control、Option 或 Command 之一，两枚快捷键需要不同）。保存后宿主会热重载 Carbon 助手，新的组合键立即生效并跨重启保留；默认仍是 `⌃⌥Space` 和 `⌃⌥M`。
-- **隐私模式**：点 HUD 底部「隐私模式」或设置里勾选保存，立刻停止持续跟航/单次录音并释放麦克风、停止看屏并清空预览图；看屏、麦克风与持续跟航按钮锁定，全局热键触发语音也会被拦截，发送的指令会提示 Agent 当前 HUD 不看屏不收音，只听文字。关闭隐私模式后看屏与麦克风保持关闭，需要手动重新打开（更保守）。隐私模式管的是鲸鱼娘 HUD 自己的预览/麦克风；DSH Agent 执行任务时对 App 的访问仍由 DSH Computer Use 权限控制。
-- **DSH App 授权说明**：每次打开新 App 的授权框来自 DSH 官方 Computer Use，按 App 单独保存。在授权卡或「插件 → 自动电脑操作 → 已保存的应用权限」点 **「始终允许」** 后，该 App 跨会话不再重复询问；HUD 设置里新增「打开 DSH App 授权页」直达。DSH 官方目前没有“所有 App 一键永久放行”的总开关，本插件不绕过它的授权层；DSH 输入框的「完全权限」/官方自动授权审查属于工具调用授权，与 App 授权是两层。
-- **可调习惯**：鼠标速度（慢 / 标准 / 快）、看屏刷新、600 字自定义规则、语音语言、自动发令。
-- **可拖动小船**：按住面板顶栏拖动，位置和展开状态保存在本机浏览器存储里。
-- **快捷键汇总**：面板开合 `Ctrl+Space`（被 macOS 输入法占用时用 `Cmd+Shift+Space`；Windows/Linux 为 `Ctrl+Shift+Space`）；系统全局（macOS）持续跟航和单次说话默认 `⌃⌥Space` / `⌃⌥M`，可在设置中自行录制修改；展开面板时连按两次 `Esc` 停舵。
+**dsh-skydive** 不是只会待在角落卖萌的挂件，而是长在 DeepSeek Harness 里的实时桌面副驾：
+
+- 在 DSH 顶栏放一只可爱的鲸鱼娘领航员，点开就能看到当前屏幕预览；
+- 直接打字、点一下麦克风说话，或者开启**持续跟航**后像对讲机一样随时发令；
+- 指令会写进你**当前选中的 DSH 会话**，由该会话已有的 Agent 和 Computer Use 能力真正去操作 Mac；
+- 任务进行中再插一句，会自动变成 **steer 转舵**，不用等整轮结束；
+- 她会用 `skydive_say` 冒个泡汇报进度，用 `skydive_annotate` 在预览画面上圈重点；
+- 看腻了可以随时点预览、点「接管」、按双 Esc 或红色停止键叫停。
+
+一句话：**别人给 DSH 加了宠物/记账/语音/电脑操作，我们把它们串成了一个“能干活的实时副驾”。**
+
+## 为什么值得装
+
+| | 你能得到什么 |
+|---|---|
+| 👀 **实时看屏** | 约 1 fps（可调）主屏预览，ScreenCaptureKit 抓帧只在本机内存中转，不落盘、不上传第三方 |
+| 🎙️ **能听会说** | 单次语音或**持续跟航**：自动分段收音 → 调用 DSH 官方语音输入转写 → 自动发令/转舵 → 继续听下一句 |
+| 🧭 **边做边改** | 运行中补充会走 `steer`，鲸鱼娘立刻改方向；空闲时作为新任务 `followup` |
+| ✍️ **在预览上指指点点** | 圈、框、箭头、点、带字气泡标注，最多 16 条，模型可直接调用 |
+| 👋 **随时接管** | 点预览 / 点「接管」/ 红色停止键 / 连按两次 Esc，立刻取消当前回合 |
+| ⌨️ **快捷键自己定** | 默认 `⌃⌥Space` 持续跟航、`⌃⌥M` 单次说话；设置里点录制，按你喜欢的组合键，保存即生效 |
+| 🛡️ **隐私模式** | 一键停看屏、清预览、停收音并释放麦克风，锁定相关按钮；退出后保持关闭，需手动恢复 |
+| 🐳 **原创角色** | 蓝发水手领航员「小澜」，内置在插件包中，状态会有光晕、浮动、环绕、跳起撒星等动画 |
+| 🧩 **可少装一个是一个** | 不需要另装桌宠或自建 Agent；装上本插件 + 启用 DSH 官方 Computer Use 即可 |
+
+## 与 DSH 已有插件 / 能力是什么关系
+
+DSH 已经有不少优秀能力，本插件**不重复造轮子，也不替换它们**，而是把它们组织成完整的实时桌面协作工作流：
+
+| DSH 已有能力 / 插件 | 它本身提供什么 | dsh-skydive 在此基础上增加什么 |
+|---|---|---|
+| **Computer Use（`ui-cua`）** | 看窗口、点按输入、启动/操作 App、逐 App 授权 | 提供实时看屏预览、可语音下指令的交互层；实际桌面操作仍由当前会话的 Agent 调用 `cua_run_code` / `cua` 完成，权限边界完全复用 DSH |
+| **语音输入（Voice input）** | DeepSeek 云端识别或本地 SenseVoice，把语音转文字 | 浏览器端单次录音，以及持续跟航的 VAD 自动分段、自动发令/转舵、全局快捷键与后台唤起 |
+| **DSH 会话与 Agent** | 多会话、上下文、模型、工具调用、`followup` / `steer` / `cancel` | 把 HUD 绑定到当前选中会话；运行中自动转舵，停止/接管走 DSH 自己的会话控制 |
+| **`dsh-whale-widget`（小鲸鱼记账挂件）** | 右下角桌宠、API 余额/今日消耗记账、自定义气泡/音效/角色、拖动吸附 | 可与其同时使用、互不冲突：它负责记账卖萌，**dsh-skydive 负责实时桌面干活**；本插件角色为原创立绘，不复制挂件素材 |
+| **其他 DSH 插件**（subagent、terminal、worktree、timeline 等） | 各自领域的扩展能力 | 不需要卸载；鲸鱼娘只是把指令写进当前会话，当前会话原有的模型、插件与工具照常可用 |
+
+**本插件自己的增量能力**：
+
+- 实时预览 + 标注层 + 接管/停舵交互；
+- 持续跟航（连续语音分句、自动队列/转舵）；
+- 可录制、可热更新的系统级全局快捷键（Carbon 助手）；
+- 后台 SSE 唤醒，DSH 失焦或最小化时照样可用；
+- 隐私模式、原创 Q 版立绘、MIT 开源源码与可复现测试夹具。
+
+## 功能一览
+
+### 实时桌面协作
+
+- **看屏预览**：ScreenCaptureKit 单帧助手，约 1 fps 可调；预览仅在 owner 同源浏览器中显示。
+- **文字 / 语音发令**：输入框直接打字；麦克风走 DSH 官方语音输入，可设为转写完自动发令，或先放入输入框修改。
+- **自动转舵**：当前会话运行中再补充，自动以 `steer` 插入；HUD 底部按钮从「发令」变「转舵」。
+- **标注工具**：`skydive_annotate`（circle / rectangle / arrow / note / dot）、`skydive_clear`，坐标采用 0..1 归一化（兼容 0..100 百分比）。
+- **接管与停止**：点预览、点「接管」、红色停止键或 1 秒内连按两次 `Esc`；停止由 DSH 会话取消接口处理。
+
+### 语音与持续跟航
+
+- **单次说话**：点麦克风开始/结束，16 kHz 单声道 WAV → DSH 官方 `remote.speech.transcribe`。
+- **持续跟航**：一次开启后保持麦克风，320 ms 预录 + 能量 VAD，停顿约 0.9 秒自动切句；每句依次转写，空闲时 `queue` 发令，运行中 `steer` 转舵，然后继续听。
+- **全局快捷键**：macOS 系统级 Carbon 热键；默认 `⌃⌥Space`（持续跟航开/停）、`⌃⌥M`（单次说话开/停）。设置里可录制新组合键（支持 Control/Option/Shift/Command + 字母/数字/Space/F1–F12，至少含 Control/Option/Command 之一，两键不同）。
+- **后台运行**：宿主热键助手通过 SSE 唤醒 HUD；DSH 窗口失焦或被其他 App 盖住时仍可开关持续跟航（**DSH 应用需保持运行**，退出应用后 Agent 与语音都会停止）。
+- **会话感知**：持续跟航会跟随当前选中会话；切换会话自动停止并释放麦克风，避免误发到别的会话。
+
+### 隐私与安全
+
+- **隐私模式**：HUD 底部一键开启或设置里勾选。立即停止看屏并清空预览、停止持续跟航/单次录音、中止转写并释放麦克风；看屏/麦克风/持续跟航按钮锁定，全局语音热键也会被拦截。关闭隐私模式后看屏与麦克风保持关闭，需手动恢复。
+- **权限复用**：不注入键鼠、不绕过 DSH Computer Use 的逐 App 授权、审批与审计；真实操作由 DSH 已有 CUA 完成。
+- **数据边界**：预览帧只在本机内存与临时文件短暂中转，读取后立即删除；不把截图写入日志或上传第三方。语音只在明确开启录音时占用麦克风，不写音频文件；配置保存在本机。
+- **模型提示词守则**：发令时要求 Agent 在发送消息/邮件、删除文件、付款、提交表单、安装软件、修改账号权限前先暂停向船长确认；密码、验证码、支付信息只由你本人输入。
+
+### 角色与界面
+
+- 原创 Q 版鲸鱼领航员「小澜」：蓝莓渐变长发、水手贝雷帽、海军白披肩、海玻璃蝴蝶结；构建时内嵌 `assets/whale-navigator.jpg`（data URL），加载失败回退到内置矢量水手导航员 SVG。
+- 顶栏胶囊 + 可展开面板，可拖动，位置和展开状态保存在浏览器 `localStorage`。
+- 状态动画：待命轻浮动、倾听光环脉冲、领航环绕轨道、完成跳起撒星、停舵柔化、报错轻抖。
+- 可调偏好：鼠标速度（慢/标准/快）、看屏刷新间隔、自定义规则（≤600 字）、语音语言（普通话/English/日本語）、语音自动发令、隐私模式、自定义全局快捷键。
 
 ## 安装
 
-要求：DeepSeek Harness `>=0.3.0-rc.2`，macOS（实时预览与全局热键只实现 macOS），并启用 DSH 的 Computer Use（`ui-cua`）与 DSH 自身的屏幕录制权限。持续跟航还需要 DSH 官方「语音输入」就绪和麦克风权限；全局热键助手会首次用系统自带 `/usr/bin/swiftc` 延迟编译并缓存到 `~/.dsh/skydive/bin/skydive-hotkey`，没有 Swift 工具链时仍可用面板按钮启用持续跟航。
+### 环境要求
 
-### 方式 A：从 GitHub 安装
+- **DeepSeek Harness** `>= 0.3.0-rc.2`（DSH Desktop 已实测 `0.3.0-rc.2`）
+- **macOS 14+**（当前实时预览与系统级全局热键仅实现 macOS；其余 HUD/语音/命令逻辑跨平台）
+- 启用 DSH 的 **自动电脑操作（Computer Use / `ui-cua`）**，并按官方引导开启 macOS 辅助功能与屏幕录制权限
+- 使用语音时，在 DSH 中启用官方 **语音输入**（DeepSeek 云端识别或本地 SenseVoice），并授予 DSH 麦克风权限
+- 全局热键首次会调用系统自带 `/usr/bin/swiftc` 延迟编译助手（约数秒），缓存到 `~/.dsh/skydive/bin/skydive-hotkey`；没有 Swift 工具链时仍可用面板按钮手动操作
+
+### 从 GitHub 安装
 
 在 DSH Desktop 的 **插件 → 添加插件** 中粘贴：
 
@@ -47,94 +113,234 @@
 github:Verisw/dsh-skydive
 ```
 
-非 Desktop profile 也可以用 CLI：
+非 Desktop profile 可用 CLI：
 
 ```bash
 dsh plugin --profile web add github:Verisw/dsh-skydive
 ```
 
-安装后确认 `dsh-skydive` 在已启用列表中；在 **内置插件配置 → 自动电脑操作** 里开启 Computer Use。首次抓屏时 macOS 可能要求给 DSH / 其 Computer Use 助手屏幕录制权限。
+安装后在插件页确认 `dsh-skydive` 已启用，并开启 **自动电脑操作**。首次抓屏时 macOS 可能要求给 DSH 及其辅助程序屏幕录制权限。
 
-### 方式 B：本地开发（链接目录）
+### 本地开发安装
 
-1. 在 `~/.dsh/profiles/<profile>/package.json` 的 `dependencies` 与 `dsh.profile.bundles` 里加入 `dsh-skydive`（依赖值用 `link:/你的路径/dsh-skydive`）。
-2. 在该 profile 目录执行 `pnpm install --ignore-scripts`，或在 DSH 的插件页添加本地目录。
-3. 重载/重启 DSH，确认插件状态为启用。
+```bash
+git clone https://github.com/Verisw/dsh-skydive.git
+cd dsh-skydive
+npm install
+npm run build
+```
 
-或者直接把仓库目录交给 DSH 插件页的本地安装入口。
+然后在 DSH 插件页添加本地目录，或把该目录链接进 `~/.dsh/profiles/<profile>/package.json` 的 `dependencies` 与 `dsh.profile.bundles`，执行 `pnpm install --ignore-scripts` 并重载。
 
-## 使用
+## 快速上手
 
-1. 安装后，DSH 窗口顶部中间会出现一条小小的鲸鱼娘胶囊「鲸鱼娘领航 · Skydive」。
-2. 点她或按 **Ctrl+Space** 展开面板；macOS 输入法抢了这个组合时改按 **Cmd+Shift+Space**。
-3. 输入或说出指令，例如：
-   - 「把访达切成列表视图，并按修改时间排序」
-   - 「打开系统设置，指出哪里能开深色模式，别替我点」
+1. 安装后，DSH 窗口顶部中间出现胶囊「鲸鱼娘领航 · Skydive」。
+2. 点胶囊，或按 `Ctrl+Space` / `Cmd+Shift+Space` 展开面板；点击齿轮可调整偏好。
+3. 在输入框输入指令并回车，例如：
+   - 「把访达切到列表视图，并按修改时间排序」
+   - 「打开系统设置，指出哪里能开深色模式，先别替我点」
    - 「给当前备忘录加一行：周五下午三点复盘」
-4. 她开始干活后，可以继续说/写补充；底部按钮会从「发令」变成「转舵」。
-5. 想接手时：直接点预览，或点「接管」，或连按两次 `Esc`。
-6. 点齿轮调整鼠标速度、刷新频率与自定义规则；点「看屏」可随时闭眼/睁眼。
-7. 想让鲸鱼娘持续听：按 **`⌃⌥Space`**（或点面板底部「持续跟航」）。之后直接说「把这个窗口切到白天模式」「别点了，改去改标题」这类话，每句自动发令或转舵；再按 **`⌃⌥Space`** 停止。即使切到别的 App、把 DSH 放到后台或最小化，只要 DSH 仍在运行就会继续听；单次说话也可用全局 **`⌃⌥M`** 开/停。
-8. 想改快捷键：点齿轮打开「领航偏好」，在「持续跟航全局快捷键 / 单次说话全局快捷键」点录制，按下新的组合键并保存。想暂时不被看屏/收音：点底部「隐私模式」；想减少 App 授权弹窗：点设置里的「打开 DSH App 授权页」，把常用 App 设为「始终允许」。
+4. 干活过程中再补一句，会自动转舵；想查看预览上的标注或直接接管，点画面或「接管」即可。
+5. 想连续语音指挥：按 `⌃⌥Space` 或点「持续跟航」；想安静地只打字：点「隐私模式」。
+6. 如需改快捷键：设置 → 领航偏好 → 点录制按钮 → 按下新组合键 → 保存偏好。
 
-## 安全与隐私
+### 快捷键速查
 
-- **复用现有权力边界**：本插件不注入键鼠、不绕过 DSH Computer Use 的应用授权、审批与审计；真实操作由已有 `cua_run_code` / `cua` 完成。本插件只注册三个展示型工具（标注、清标注、鲸鱼娘播报）。
-- **持续语音边界**：只有在你明确开启「持续跟航」或单次录音时才会占用麦克风；PCM 只在内存中按语音片段切成 WAV 交给 DSH 官方语音服务转写，不写音频文件；停止跟航、切换会话或卸载插件即关闭麦克风并释放音频上下文。全局热键事件只是本地 `~/.dsh/skydive/hotkey-events.log` 中的事件名，不记录按键内容或其他键盘输入。
-- **隐私模式边界**：开启后立即停看屏（`captureEnabled=false`）、停止语音并中止转写、释放麦克风；指令附带的隐私模式规则只约束鲸鱼娘的看屏/收音，不越权改动 DSH Computer Use 对 App 的授权，也不阻止 DSH Agent 按你发出的文字任务调用自己的 Computer Use 工具。
-- **本机所有**：`/api/skydive/*` 路由要求 DSH 的 `owner` peer；其他主体得到 403。抓屏帧只在 Owner 同源浏览器请求时返回。
-- **不存画面**：ScreenCaptureKit 单帧助手把 JPEG 写到私有临时目录，读取后立即删除；浏览器用 `blob:` URL 显示，切走或关闭后释放；插件不把截图写进日志、磁盘或第三方服务。模型看到的画面仍来自 DSH 自己授权的 Computer Use 截图。
-- **敏感操作先问**：发给 Agent 的领航指令要求发送消息/邮件、删除文件、付款、提交表单、安装软件、改账号或权限前先暂停并请船长确认；密码、验证码、支付信息只由你本人输入。
-- **配置在本机**：偏好写入 `~/.dsh/skydive/settings.json`（或 `$DSH_HOME/skydive/settings.json`）。展开状态、位置只保存在 DSH 窗口的 `localStorage`。
-
-## 与 ChatGPT Skydive 的关系与差异
-
-相同点：实时看屏预览、打字或语音下指令、边做边改、完成前可打断、屏幕标注、鼠标速度与自定义指令、双击 Esc 停止的交互骨架。
-
-**这不是 OpenAI 客户端的等价移植**，关键差异：
-
-| 维度 | ChatGPT Skydive（公开描述） | 本插件 |
+| 操作 | 默认快捷键 | 生效范围 |
 |---|---|---|
-| 形态 | ChatGPT macOS 独立客户端界面；系统级叠加层 | DSH Web 插件，用 `shell.overlay` 浮在 DSH 窗口之上 |
-| 感知通道 | 官方称向模型连续流式发送桌面视频和语音 token | 浏览器抓屏约 1 fps 供你看；模型通过 DSH CUA 自己按需截图观察 |
-| 语音 | 流式语音直接进入模型 | 本机麦克风录音 → DSH 官方「语音输入」的 DeepSeek 云端 / 本地 SenseVoice 整段转写后插入或发令；官方语音输入未启用时提示并退回打字 |
-| 操作 | OpenAI 自研的实时 computer-use 栈与 GPT‑6 系列 | DSH 当前会话的模型 + `cua_run_code` / `cua` |
-| 屏幕绘制 | 官方称可直接叠加在 macOS 桌面上 | 标注画在 HUD 的实时预览上，不覆盖其他 App 原生窗口 |
-| 全局热键/取消 | 有全局快捷键；Esc 两次在系统内生效 | `Ctrl+Space` / `Cmd+Shift+Space` 与双击 Esc 只在 DSH 窗口聚焦时生效 |
-| 平台 | macOS 26+，Pro/Business Premium 等 | 当前 macOS；电脑操作能力取决于 DSH CUA 权限与模型 |
+| 开合 HUD | `Ctrl+Space`；被 macOS 输入法占用时 `Cmd+Shift+Space` | DSH 窗口聚焦时 |
+| 持续跟航 开/停 | `⌃⌥Space`（可在设置中改） | 系统全局（macOS，DSH 运行中） |
+| 单次说话 开/停 | `⌃⌥M`（可在设置中改） | 系统全局（macOS，DSH 运行中） |
+| 停舵 / 接管 | 1 秒内连按两次 `Esc`，或点「接管」/红色停止键/预览画面 | HUD 展开时 |
 
-**未知**：OpenAI 客户端内部函数、模型提示词、流式协议、安全分类器实现与闭源推理细节；本仓库没有通过未授权二进制分析获取这些内容。速度倍数、OSWorld 成绩均为 OpenAI 自报，未独立复测。
+### 关于 App 授权
 
-## 开发与验证
+每次打开新 App 出现的授权框来自 **DSH 官方 Computer Use**，按 App 单独保存。在授权卡或「插件 → 自动电脑操作 → 已保存的应用权限」点一次 **「始终允许」**，该 App 之后跨会话不再重复询问。HUD 设置里有「打开 DSH App 授权页」直达按钮。
+
+> DSH 官方目前没有“所有 App 一键永久放行”的总开关；插件不绕过其授权层。DSH 输入框的「完全权限」与官方「自动授权审查」属于工具调用授权，与逐 App 的 Computer Use 授权是两层。
+
+## 隐私模式与权限边界
+
+| 场景 | 鲸鱼娘 HUD | DSH Agent（Computer Use） |
+|---|---|---|
+| 正常模式 | 可按设置抓主屏预览；语音仅在录音/持续跟航时启用 | 按当前会话提示词与 DSH 授权访问 App |
+| 隐私模式开启 | 立刻停看屏、清空预览、停录音/持续跟航、中止转写、释放麦克风；相关按钮与全局语音热键被拦截；发令告知 Agent HUD 不看屏不收音 | 仍执行你发出的文字任务，App 访问继续受 DSH 自身授权约束 |
+| 隐私模式关闭 | 看屏与麦克风保持关闭，需手动重新开启 | 不变 |
+
+- 数据存储：偏好写入 `~/.dsh/skydive/settings.json`；抓屏帧临时目录读取后即删；语音 PCM 只在内存中转，不写音频文件；`/api/skydive/*`（除静态头像外）仅允许 DSH owner 访问。
+- 隐私模式不是 DSH Agent 的“禁止截屏”强制沙箱；它约束的是本插件自己的预览与麦克风，以及通过提示词告知 Agent 的 HUD 边界。
+
+## 工作原理
+
+```mermaid
+flowchart LR
+    U[船长] -->|打字 / 语音 / 全局热键| H[鲸鱼娘 HUD<br/>浏览器 Overlay]
+    H -->|语音转写| V[DSH 官方语音输入<br/>DeepSeek ASR / SenseVoice]
+    H -->|/api/skydive/command| R[插件 Host<br/>会话路由 / 配置 / 状态]
+    R -->|followup / steer / cancel| A[当前会话 Agent<br/>DSH 模型 + Computer Use]
+    A -->|cua_run_code / cua| D[macOS 桌面 / App]
+    A -->|skydive_say / annotate / clear| S[共享展示状态]
+    S --> H
+    K[macOS 全局热键助手<br/>Carbon] -->|事件日志 + SSE| H
+    C[ScreenCaptureKit 抓帧助手] -->|/api/skydive/frame| H
+```
+
+- **Client（`src/client.jsx` → `client.js`）**：`shell.overlay` HUD、语音录音/VAD、SSE/热键、设置面板、状态机与原创角色。
+- **Host（`index.js` / `lib/*`）**：注册 3 个展示型工具、owner-only 状态/配置/抓帧/命令/取消/热键路由、全局 Carbon 助手生命周期、ScreenCaptureKit 抓屏助手。
+- **不新开 Agent**：HUD 只把完整 `[Skydive 实时桌面协作 · 鲸鱼娘领航]` 提示词写进当前会话的 `followup` / `steer`；模型、工具、审批与工作区都是 DSH 自己的。
+
+更细的公开行为取证与设计边界见 [docs/REVERSE-ENGINEERING.md](docs/REVERSE-ENGINEERING.md)。
+
+## 配置项
+
+配置文件位于 `~/.dsh/skydive/settings.json`（或 `$DSH_HOME/skydive/settings.json`），也可在 HUD 设置面板修改。
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `captureEnabled` | `true` | 是否允许主屏预览抓帧；隐私模式下自动置为 `false` |
+| `frameIntervalMs` | `900` | 抓帧间隔，500–5000 ms |
+| `mouseSpeed` | `normal` | 鼠标速度偏好：`slow` / `normal` / `fast` |
+| `customInstructions` | `""` | 自定义规则，最多 600 字符，每轮发令都会附带 |
+| `voiceAutoSend` | `false` | 单次语音转写完成后是否自动发令；关闭时先放进输入框 |
+| `voiceLang` | `zh-CN` | 识别语言提示：`zh-CN` / `en-US` / `ja-JP` 等 BCP-47 |
+| `privacyMode` | `false` | 隐私模式；开启时强制 `captureEnabled=false` 并拦截 HUD 麦克风 |
+| `hotkeyContinuous` | `Control+Option+Space` | 持续跟航全局快捷键（可由设置录制更新） |
+| `hotkeySingle` | `Control+Option+M` | 单次说话全局快捷键（与上一个不同） |
+
+HUD 展开状态与拖动位置存储在 DSH 窗口的 `localStorage`（`dsh.skydive.expanded`、`dsh.skydive.position`）。
+
+## 工具与 HTTP 接口
+
+### 模型工具
+
+| 工具 | 作用 |
+|---|---|
+| `skydive_say` | 更新鲸鱼娘气泡与状态（`idle`/`listening`/`working`/`thinking`/`done`/`paused`/`error`），播报截断保护 |
+| `skydive_annotate` | 在预览上标注：`circle` / `rectangle` / `arrow` / `note` / `dot`，坐标 0..1（兼容 0..100），颜色 `cyan`/`amber`/`pink`/`green`/`violet` |
+| `skydive_clear` | 清除标注或所有临时状态 |
+
+### 同源接口
+
+| 方法与路径 | 权限 | 用途 |
+|---|---|---|
+| `GET /api/skydive/state` | owner | 读取设置、标注、鲸鱼娘播报与抓屏状态 |
+| `POST /api/skydive/config` | owner | 更新偏好；修改热键时热重载 Carbon 助手 |
+| `GET /api/skydive/frame` | owner | 获取主屏 JPEG 预览帧 |
+| `POST /api/skydive/clear` | owner | 清空标注或临时状态 |
+| `GET|HEAD /api/skydive/avatar` | 同源公开 | 返回内置原创立绘 JPEG（静态资源镜像） |
+| `GET /api/skydive/hotkey` | owner | 热键助手状态、当前组合与事件版本 |
+| `GET /api/skydive/hotkey/events` | owner | SSE：hello 快照与实时热键事件 |
+| `POST /api/skydive/command` | owner | 把指令投递到当前会话（`queue` 或 `steer`） |
+| `POST /api/skydive/cancel` | owner | 取消当前会话回合（接管/停舵） |
+
+## 与 ChatGPT Skydive 的关系
+
+本项目先从 ChatGPT Skydive 的公开介绍、演示与帮助文档拆解交互形态，再用 DSH 扩展点重建同类体验；**不是 OpenAI 客户端的二进制移植**，没有通过未授权二进制分析获取其内部实现。
+
+| 维度 | ChatGPT Skydive（公开描述） | dsh-skydive |
+|---|---|---|
+| 形态 | ChatGPT macOS 独立客户端界面与系统级叠加层 | DSH Web 插件，`shell.overlay` 浮在 DSH 窗口之上 |
+| 感知通道 | 官方称向模型连续流式发送桌面视频和语音 token | 浏览器约 1 fps 抓屏预览；模型通过 DSH CUA 按需截图观察 |
+| 语音 | 流式语音进入模型 | 本机录音 → DSH 官方语音输入整段转写；支持单次与持续跟航分句 |
+| 操作 | OpenAI 自研实时 computer-use 栈与 GPT 系列 | DSH 当前会话的模型 + `cua_run_code` / `cua` |
+| 屏幕绘制 | 可直接叠加在 macOS 桌面上 | 标注画在 HUD 实时预览上，不覆盖其他 App 原生窗口 |
+| 全局热键 | 有全局快捷键 | Carbon 系统级热键，可自定义，支持 DSH 失焦/最小化 |
+| 平台 | macOS 26+ | 当前 macOS 14+（预览与全局热键） |
+
+## 兼容性与限制
+
+- **macOS 限定部分**：实时预览使用 ScreenCaptureKit 助手（或 `screencapture` 回退）；系统级全局热键使用 Carbon，两者当前仅实现 macOS。
+- **DSH 必须运行**：把 DSH 窗口切到后台或最小化，Agent 和持续跟航仍可工作；退出 DSH 应用后都会停止。
+- **App 授权由 DSH 管理**：逐 App「始终允许」一次后免重复询问；没有全局通配放行开关。系统级辅助功能/屏幕录制/麦克风权限由 macOS 设置管理。
+- **说话字准依赖 DSH 语音提供方**：当前环境已验证静音回执与假麦克风完整链路，真人长时间口音识别、连续跟航中多句延迟仍建议按你的环境实测。
+- **物理全局按键未自动化注入**：Carbon 助手已通过注册与事件管线验证，实际按键手感请在本机确认；面板按钮始终可用。
+- **单实例 HUD，跟随当前会话**：不是每个 DSH 会话各有一只独立鲸鱼娘；切换会话会停止持续跟航并重置 HUD 的临时任务状态。各会话自己的聊天/任务上下文仍保留在 DSH 会话中。
+- **隐私模式作用域**：管 HUD 自己的屏幕预览与麦克风，不越权改动 DSH Computer Use 的 App 授权。
+
+## 开发与测试
 
 ```bash
 npm install
-npm run build       # esbuild 把 src/client.jsx 打成 DSH ModuleLoader bundle
-npm test            # 25 项单元/契约测试（无显示器依赖）
-SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui  # 无头 Chrome 里的 23 项 React UI 交互检查（含假麦克风、持续跟航、快捷键/隐私模式与原创头像）
-SKYDIVE_LIVE_CAPTURE=1 npm test   # 额外跑真实 ScreenCaptureKit 抓屏测试
-npm run verify      # build + tests + 包卫生检查 + UI 夹具检查
+npm run build       # esbuild 打包 src/client.jsx → client.js（ModuleLoader bundle，内嵌原创头像）
+npm test            # node:test 单元 / 契约测试（默认跳过需真实抓屏的一项）
+SKYDIVE_LIVE_CAPTURE=1 npm test   # 连同真实 ScreenCaptureKit 抓屏一起跑
+npm run test:ui     # 无头 Chrome UI 夹具检查（真实 React + 真实 client.jsx）
+SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui   # 更新 docs/screenshot.png
+npm run verify      # build + unit + package hygiene + UI fixture
 ```
 
-测试结果和实机验收清单见 [docs/TESTING.md](docs/TESTING.md)。
+当前验证基线（v0.4.0）：
 
-## 目录
+- **37 项单元 / 契约测试**：状态/配置/标注、抓帧助手、工具与路由、提示词、快捷键规范化与热键服务、语音 WAV/字典/错误映射、VAD 分段、包卫生；
+- **23 项无头 UI 检查**：真实 React + `src/client.jsx` 挂载、预览/标注/发令/转舵/接管、假麦克风单次与持续跟航、自定义热键录制/冲突拒绝、隐私模式锁定与恢复、头像加载与回退、无第三方图片请求；
+- **实机验证**：在 macOS 26.6.2 + DSH Desktop `0.3.0-rc.2` 中完成发令、转舵、`skydive_say/annotate/clear`、预览开关、接管/双 Esc/停止、语音往返、持续跟航后台热键唤醒、原创头像显示。详细记录见 [docs/TESTING.md](docs/TESTING.md)。
+
+## 项目结构
 
 ```text
 dsh-skydive/
-├── index.js                     Host 入口（注册工具与 /api/skydive/*）
-├── client.js                    构建产物：浏览器 ModuleLoader bundle
-├── src/client.jsx               鲸鱼娘 HUD、语音、状态机、设置界面
-├── lib/state.js                 设置/标注/鲸鱼娘播报的共享内存状态
-├── lib/capture.js               ScreenCaptureKit 助手 + screencapture 回退
-├── lib/host.js                  owner-only 路由与模型工具注册
-├── lib/prompt.js                领航 / 转舵指令构造
-├── native/skydive-capture.swift macOS 单帧抓屏助手源码（首次使用自动编译）
-├── test/                        node:test 单元与契约测试
-├── docs/                        逆向分析与测试记录
-└── cordis.patch.yml             DSH bundle patch
+├── index.js                     Host 入口：注册工具、路由、全局热键服务
+├── client.js                    构建产物：DSH Web 客户端 ModuleLoader bundle
+├── src/client.jsx               HUD、角色 SVG、语音/VAD、设置面板、状态机
+├── lib/
+│   ├── host.js                  owner 路由、静态头像镜像、工具注册
+│   ├── state.js                 设置/标注/播报状态与校验
+│   ├── prompt.js                领航 / 转舵提示词构造（含隐私模式说明）
+│   ├── capture.js               ScreenCaptureKit 抓帧助手 + 回退
+│   ├── hotkey.js                Carbon 助手生命周期、动态组合、SSE 事件
+│   ├── hotkey-keys.js           快捷键规范/别名/录制与显示格式
+│   ├── voice-audio.js           WAV 编码、base64、语音目录与错误映射
+│   └── voice-vad.js             持续跟航的能量 VAD 分段器
+├── native/
+│   ├── skydive-capture.swift    macOS 单帧抓屏助手源码（自动编译缓存）
+│   └── skydive-hotkey.swift     可配置 Carbon 全局热键助手源码
+├── assets/
+│   ├── icon.svg                 插件图标
+│   └── whale-navigator.jpg      原创 Q 版鲸鱼领航员立绘
+├── test/
+│   ├── *.test.mjs               node:test 单元/契约测试
+│   └── ui/                      无头 Chrome 夹具与交互测试
+├── docs/
+│   ├── screenshot.png           合成 HUD 截图（README 头图）
+│   ├── TESTING.md               测试与实机验收记录
+│   ├── REVERSE-ENGINEERING.md   公开行为逆向与设计边界
+│   └── ASSETS.md                原创立绘生成记录与提示词
+├── scripts/                     构建与包卫生检查脚本
+├── cordis.patch.yml             DSH bundle patch
+├── package.json
+└── LICENSE                      MIT
 ```
+
+## FAQ
+
+**Q：为什么打开新 App 还会弹授权？怎么不再弹？**
+这是 DSH 官方 Computer Use 的逐 App 授权，不是 HUD 弹的。第一次打开某 App 时选择「始终允许」，或在「插件 → 自动电脑操作 → 已保存的应用权限」里把该 App 加入允许列表，之后该 App 跨会话不再问。HUD 设置里有「打开 DSH App 授权页」直达。DSH 目前没有所有 App 一键永久放行的总开关。
+
+**Q：DSH 窗口最小化或被其他 App 盖住，鲸鱼娘还能听吗？**
+可以，只要 DSH 应用仍在运行。全局热键由宿主进程监听，通过 SSE 唤醒 HUD；退出 DSH 应用后 Agent 和语音都会停止。
+
+**Q：快捷键冲突或想换一个？**
+打开 HUD 设置 → 领航偏好 → 点对应热键的录制按钮，按下新组合键并保存。新的 Carbon 助手会自动重载并持久化。默认是 `⌃⌥Space` 与 `⌃⌥M`。
+
+**Q：为什么叫鲸鱼娘但和右下角小鲸鱼长得不一样？**
+本插件角色「小澜 · 鲸鱼领航员」为项目原创立绘，和 `dsh-whale-widget` 的小鲸鱼是两个独立作品；两个插件可以同时安装使用，互不冲突。生成来源见 [docs/ASSETS.md](docs/ASSETS.md)。
+
+**Q：预览抓不到屏幕？**
+检查 macOS「系统设置 → 隐私与安全性 → 屏幕录制」是否授予 DSH 及其辅助程序；若显示器休眠或锁屏，预览会显示错误提示，唤醒后重新打开「看屏」即可。
+
+**Q：语音没反应 / 识别不到？**
+先到 DSH 插件页启用并准备官方「语音输入」（登录 DeepSeek 云端或下载本地 SenseVoice 模型），再授予麦克风权限。持续跟航需要清晰停顿；如果开启了隐私模式，麦克风与全局语音热键会被拦截。
+
+**Q：会保存我的屏幕、录音或密钥吗？**
+预览帧临时读取后即删除，语音 PCM 只在内存中转交官方语音服务，不写音频文件；设置存本机 `~/.dsh/skydive/settings.json`。本插件不提供任何云服务，也不收集遥测。
+
+## 贡献与反馈
+
+- 问题与功能建议：[GitHub Issues](https://github.com/Verisw/dsh-skydive/issues)
+- 发布记录：[GitHub Releases](https://github.com/Verisw/dsh-skydive/releases)
+- 欢迎提交 PR：先跑 `npm run verify`，保持 `client.js` 可构建、测试通过、无机器相关路径/凭据。
+- 项目边界与公开行为取证见 [docs/REVERSE-ENGINEERING.md](docs/REVERSE-ENGINEERING.md)；测试环境与实机记录见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## License
 
-MIT。鲸鱼娘角色为本项目原创 SVG/CSS 绘制，不包含第三方美术素材。
+[MIT](LICENSE) © Verisw。内置角色与素材来源见 [docs/ASSETS.md](docs/ASSETS.md)；不包含第三方挂件的美术素材。

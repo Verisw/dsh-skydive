@@ -1,76 +1,262 @@
-# dsh-skydive · Whale Pilot for DeepSeek Harness
+# dsh-skydive · Whale Navigator for DeepSeek Harness
 
-**Skydive-style real-time desktop copiloting as a DSH plugin**: a chibi whale-girl navigator watches the screen with you, takes typed or spoken instructions, steers mid-task, annotates the live preview, and stops the moment you take over.
+> A Skydive-style real-time desktop copilot for DeepSeek Harness: watch the screen with you, take typed or spoken commands, act through your current session, accept mid-task steering, annotate the live preview, and stop the moment you take over.
 
-This is a behavior-first reconstruction inside DSH, not a port of OpenAI's macOS binary. See [REVERSE-ENGINEERING.md](docs/REVERSE-ENGINEERING.md) for the public evidence and known gaps.
+[![GitHub release](https://img.shields.io/github/v/release/Verisw/dsh-skydive?style=flat-square&label=release)](https://github.com/Verisw/dsh-skydive/releases/latest)
+[![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
+[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
+[![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#compatibility--limits)
+[![Tests](https://img.shields.io/badge/tests-37%20unit%20%2B%2023%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
-![Whale-girl pilot rendered in the headless UI fixture](docs/screenshot.png)
+**[简体中文](README.md) · [Latest release](https://github.com/Verisw/dsh-skydive/releases/latest) · [Testing](docs/TESTING.md) · [Reverse engineering](docs/REVERSE-ENGINEERING.md) · [Assets](docs/ASSETS.md)**
 
-*Screenshot rendered by the repository's headless-Chrome UI fixture with synthetic screen and demo data. The avatar is the repository's own bundled original chibi portrait "Xiaolan · Whale Navigator" (`assets/whale-navigator.jpg`, generated from a project text prompt; provenance and prompt in [ASSETS.md](docs/ASSETS.md)), embedded into the client bundle as a data URL at build time (the host also mirrors it at `/api/skydive/avatar`). No third-party widget artwork is loaded or copied; an inline original SVG remains as an offline fallback.*
+![dsh-skydive HUD](docs/screenshot.png)
+
+*Synthetic HUD render produced by the repository's headless Chrome fixture. The avatar is the repository's own original chibi character "Xiaolan · Whale Navigator"; provenance and prompt are in [docs/ASSETS.md](docs/ASSETS.md).*
+
+## What it is
+
+**dsh-skydive** is an interactive desktop copilot inside DeepSeek Harness, not just a decorative pet:
+
+- A whale-girl pilot pill sits at the top of DSH and opens a live main-screen preview.
+- Type, use one-shot voice input, or enable **continuous follow** and speak naturally.
+- Commands are written into the **currently selected DSH session**; the existing agent and Computer Use tools perform the real work on your Mac.
+- Speaking or typing while a task is running becomes **steer**, so the agent changes course without waiting for the turn to finish.
+- `skydive_say` puts short progress updates in the speech bubble; `skydive_annotate` draws circles, rectangles, arrows, dots and notes on the preview.
+- Take over at any moment by clicking the preview, “接管”, the red stop button, or pressing Esc twice.
+
+In short: **DSH already provides plugins for pets, bookkeeping, voice, and desktop control; dsh-skydive combines the relevant capabilities into one real-time copilot.**
+
+## Why install it
+
+| | What you get |
+|---|---|
+| 👀 **Live preview** | Main-display preview at ~1 fps (configurable) through a lazily compiled ScreenCaptureKit helper; frames stay on the local machine and are deleted after reading |
+| 🎙️ **Voice + continuous follow** | One-shot voice or continuous mode: energy-based VAD splits utterances after ~0.9 s silence, transcribes through DSH official Voice Input, queues or steers, then keeps listening |
+| 🧭 **Steer mid-task** | Follow-up instructions are delivered as `steer` while running, `followup` when idle |
+| ✍️ **Annotations** | Circle / rectangle / arrow / dot / note overlays on the preview, up to 16 marks |
+| 👋 **Takeover** | Preview click, takeover chip, stop button, or double Esc; cancellation uses DSH's own session controller |
+| ⌨️ **Custom global hotkeys** | Defaults `Control+Option+Space` (continuous) and `Control+Option+M` (one-shot); record any allowed combo in Settings; the host reloads the Carbon helper and persists it |
+| 🛡️ **Privacy Mode** | Stops capture, clears the preview, stops voice/continuous follow, aborts transcription, releases the microphone, and locks capture/mic/continuous controls; leaving Privacy Mode keeps them off until manually re-enabled |
+| 🐳 **Original character** | Original bundled Q-style portrait of Xiaolan, with mood-aware glow/aura/orbit/sparkle animations |
+| 🧩 **Integrates instead of replacing** | Reuses DSH Computer Use, official Voice Input, current session context, existing plugins and approvals |
+
+## Relationship to the existing DSH plugin ecosystem
+
+| Existing DSH capability / plugin | What it provides | What dsh-skydive adds on top |
+|---|---|---|
+| **Computer Use (`ui-cua`)** | Window observation, clicking/typing, app launch/control, per-app consent | Live preview, voice/command cockpit, annotations and takeover; real input still runs through the current session's `cua_run_code` / `cua`, preserving DSH authorization |
+| **Voice input** | DeepSeek cloud ASR or local SenseVoice transcription | One-shot capture UI plus continuous-follow VAD, auto queue/steer, custom global hotkeys and background SSE wake-up |
+| **DSH sessions / Agent** | Multi-session history, models, tools, `followup` / `steer` / `cancel` | HUD follows the active session; running sessions receive steering; stop/takeover go through DSH's own controller |
+| **`dsh-whale-widget`** | Desktop pet at bottom-right, API balance and usage bookkeeping, customizable bubbles/sounds/roles, drag & snap | Coexists without conflict: the widget handles bookkeeping and cuteness; dsh-skydive handles real desktop work. The bundled character is original and does not copy widget artwork |
+| **Other DSH plugins** (subagent, terminal, worktree, timeline, …) | Domain-specific extensions | No need to uninstall them; the pilot simply writes into the current session, which keeps its own model, plugins and tools |
+
+**Project-specific additions**: live preview + annotation layer + takeover/stop; continuous voice follow with VAD; recordable, hot-reloaded system-wide Carbon hotkeys; background delivery while DSH is unfocused/minimized; Privacy Mode; original Q-style character; MIT-licensed code and reproducible test fixtures.
 
 ## Features
 
-- Whale-girl HUD (`shell.overlay`) using the original bundled chibi portrait "Xiaolan · Whale Navigator": long blueberry hair, big aqua eyes, white sailor beret, navy-and-white cape and a sea-glass bow. The image is generated from this project's own text prompt, stored under `assets/`, and embedded into the client bundle as a data URL at build time (the host also mirrors it at `/api/skydive/avatar`); no `/dsh-whale/image.png` or third-party character art is requested. An original inline SVG sailor-navigator is kept as a fallback. Mood-aware glow/aura/orbit/sparkle animations and a white speech bubble accompany it. Draggable, collapsed by default, toggled with `Ctrl+Space` or `Cmd+Shift+Space` when macOS reserves the former for input-source switching.
-- Live main-display preview (~1 fps configurable) via a lazily compiled ScreenCaptureKit helper; frames stay in memory and are deleted after reading.
-- Commands become normal DSH session turns; instructions sent while a turn is running are admitted as `steer` so the agent can change course at the next step boundary.
-- Presentation-only tools: `skydive_annotate` (circle / rectangle / arrow / note / dot in normalized coordinates), `skydive_clear`, `skydive_say` (whale-girl progress lines and moods).
-- Takeover by clicking the preview, pressing the takeover chip, pressing Esc twice, or using the stop button. Cancellation goes through DSH's own session controller.
-- Voice input through DSH's official Voice Input service (DeepSeek cloud ASR or local SenseVoice): browser-side recording to 16 kHz mono WAV, then transcription through `remote.speech`. Also includes custom instructions, cursor-speed preference, capture toggle, frame interval and voice language settings.
-- Continuous follow mode: toggle "持续跟航" in the HUD or press the system-wide `Control+Option+Space` hotkey. It keeps the microphone open, splits PCM into utterances with energy-based VAD (320 ms pre-roll, ~0.9 s trailing silence), transcribes each segment through DSH Voice Input, automatically queues the first command and steers later utterances, then keeps listening until you toggle it off. `Control+Option+M` toggles one-shot voice capture. A tiny host-side Carbon hotkey helper is delivered over SSE, so toggles still work while DSH is unfocused or minimized (DSH itself must stay running).
-- Configurable global hotkeys: open HUD Settings and click either hotkey recorder, press a combo using Control/Option/Shift/Command plus a letter, digit, Space or F1–F12, then save. The host reloads the Carbon helper with the new combinations; values persist across restarts in the plugin settings. Defaults stay `Control+Option+Space` and `Control+Option+M`.
-- Privacy Mode: toggle the HUD chip or the Settings checkbox. It immediately stops screen capture, clears the preview, stops continuous follow and any active recording, aborts transcription, releases the microphone, and blocks capture/microphone/continuous controls while active (global voice hotkeys are intercepted too). Turning Privacy Mode off leaves capture and microphone off until you explicitly re-enable them. Privacy Mode governs the HUD's own preview and microphone; DSH Computer Use app access remains governed by DSH.
-- App authorization: DSH Computer Use stores consent per application. Choose "Always allow" on the approval card or under Plugins → Computer Use → Saved application permissions to avoid repeat prompts for that app across sessions. The HUD Settings drawer adds an "Open DSH App authorization page" button. DSH currently has no official wildcard switch that permanently allows every app at once; the plugin does not bypass DSH's authorization layer. DSH's composer "Full access" and official auto-review govern tool-call approval, not per-app CUA consent.
-- Owner-only same-origin API routes: `/api/skydive/state`, `/config`, `/frame`, `/clear`.
+### Real-time desktop collaboration
 
-## Requirements
+- **Preview**: ScreenCaptureKit single-frame helper, ~1 fps configurable; visible only to the local owner same-origin browser.
+- **Typed / spoken commands**: type directly or use DSH official Voice Input; optionally auto-send after transcription, or insert text into the composer for editing.
+- **Automatic steering**: additional input while the current session is running is sent with `steer`.
+- **Annotation tools**: `skydive_annotate` (circle / rectangle / arrow / note / dot; normalized 0..1 coordinates, accepts 0..100 percentages), `skydive_clear`.
+- **Takeover and stop**: preview click, “接管”, stop button, or Esc twice within one second.
 
-- DeepSeek Harness `>=0.3.0-rc.2`
-- macOS (ScreenCaptureKit helper; macOS 14+ for `SCScreenshotManager`, with a `screencapture` fallback)
-- DSH Computer Use enabled (`ui-cua`) with Screen Recording / Accessibility grants
+### Voice and continuous follow
+
+- **One-shot**: click microphone to start/stop; browser encodes 16 kHz mono 16-bit PCM WAV and calls DSH `remote.speech.transcribe`.
+- **Continuous follow**: keeps the microphone open, 320 ms pre-roll + energy VAD, trailing silence ~0.9 s; each utterance is transcribed sequentially, queued when idle, steered when running, then listening continues.
+- **Global hotkeys**: macOS Carbon helper; defaults `Control+Option+Space` / `Control+Option+M`; record new combos in Settings using Control/Option/Shift/Command plus letter, digit, Space or F1–F12 (at least one of Control/Option/Command, two different combos).
+- **Background operation**: host hotkey helper wakes the HUD via SSE; works while the DSH window is unfocused or minimized as long as the DSH app stays running.
+- **Session aware**: continuous follow follows the active session and stops/releases the microphone when switching sessions.
+
+### Privacy and safety
+
+- **Privacy Mode**: toggle the HUD chip or the Settings checkbox. It immediately stops capture and clears the preview, stops continuous follow and one-shot recording, aborts transcription, releases the microphone, and disables capture/mic/continuous controls; voice hotkeys are intercepted. After turning Privacy Mode off, capture and microphone remain off until manually enabled.
+- **Reuse existing authority**: no synthetic input injection into DSH, no bypass of DSH Computer Use per-app consent or approvals. Real actions use existing `cua_run_code` / `cua`.
+- **Data boundaries**: preview frames are deleted after reading and never written to logs or uploaded; microphone is used only while explicitly recording; configuration stays local.
+- **Prompt guardrails**: instructions tell the agent to pause for confirmation before sending messages, deleting files, paying, submitting forms, installing software, or changing accounts/permissions; passwords, OTPs and payment data stay with the user.
+
+### Character and UI
+
+- Original Q-style whale navigator “Xiaolan”: blueberry-gradient hair, white sailor beret, navy-and-white cape, sea-glass bow. The JPEG portrait `assets/whale-navigator.jpg` is embedded into the client bundle as a data URL at build time; an original inline SVG sailor-navigator remains as fallback.
+- Top pill + expandable panel, draggable, position and expanded state stored in `localStorage`.
+- Mood animations: idle float, listening pulse rings, working orbit, done sparkles, paused muted, error shake.
+- Settings: mouse speed (slow/normal/fast), frame interval, custom instructions (≤600 chars), voice language (Mandarin/English/Japanese), voice auto-send, Privacy Mode, custom global hotkeys.
 
 ## Install
 
-From the DSH Desktop Plugins → Add plugin dialog:
+### Requirements
+
+- **DeepSeek Harness** `>= 0.3.0-rc.2` (tested with DSH Desktop `0.3.0-rc.2`)
+- **macOS 14+** for live preview and system-wide hotkeys
+- DSH **Computer Use (`ui-cua`)** enabled with Screen Recording / Accessibility grants
+- For voice: DSH official **Voice Input** enabled and ready (DeepSeek cloud ASR or local SenseVoice), plus microphone permission
+- Global hotkeys compile a tiny Swift helper on first use via `/usr/bin/swiftc`, cached at `~/.dsh/skydive/bin/skydive-hotkey`; without Swift tooling, manual HUD buttons still work
+
+### From GitHub
+
+In DSH Desktop **Plugins → Add plugin**, paste:
 
 ```text
 github:Verisw/dsh-skydive
 ```
 
-Or in a non-Desktop profile:
+Or for non-Desktop profiles:
 
 ```bash
 dsh plugin --profile web add github:Verisw/dsh-skydive
 ```
 
-Then enable the `dsh-skydive` bundle and make sure Computer Use is enabled.
+Then enable `dsh-skydive`, enable **Computer Use**, and grant macOS screen/microphone permissions as prompted.
 
-## Use
+### Local development
 
-Click the whale-girl pill at the top of the DSH window or press `Ctrl+Space` / `Cmd+Shift+Space`. Type or speak a task. While the agent runs, the send button changes to “转舵” and a new message is delivered as steering. Click the preview or use “接管”, `Esc` twice, or the stop button to take over. Click the gear for custom instructions, mouse speed, frame interval and voice settings.
+```bash
+git clone https://github.com/Verisw/dsh-skydive.git
+cd dsh-skydive
+npm install
+npm run build
+```
 
-## Safety & privacy
+Add the directory via DSH's local plugin installer, or link it into `~/.dsh/profiles/<profile>/package.json` (`dependencies` + `dsh.profile.bundles`), run `pnpm install --ignore-scripts`, and reload DSH.
 
-- Real input remains in DSH's authorized CUA pipeline with its approval/audit behavior. This plugin adds only display/annotation/speech helpers.
-- `/api/skydive/*` requires the owner peer; other principals receive 403.
-- Captures are written to a private temp directory, read, and immediately deleted. They are not persisted, uploaded, or written to logs. Model vision still comes only from DSH's own authorized Computer Use screenshots.
-- The instruction template asks the agent to pause for confirmation before sending messages, deleting, paying, submitting forms, installing software or changing accounts, and to leave passwords/OTP/payment data to the user.
-- Settings live in `~/.dsh/skydive/settings.json` (or `$DSH_HOME/skydive`).
+## Quick start
 
-## Important differences from OpenAI Skydive
+1. A pill labeled “鲸鱼娘领航 · Skydive” appears at the top center of DSH.
+2. Click it or press `Ctrl+Space` / `Cmd+Shift+Space` to expand; use the gear for settings.
+3. Type a task and press Enter, for example: “Switch Finder to list view and sort by date modified”.
+4. While the agent runs, add another sentence; it becomes steering. Click the preview, “接管”, or press Esc twice to take over.
+5. Press `Control+Option+Space` or click “持续跟航” for hands-free continuous voice; click “隐私模式” for text-only privacy.
+6. To customize hotkeys: Settings → Pilot Preferences → click the recorder → press the new combo → Save.
 
-OpenAI's public launch material describes a native macOS app with continuous desktop video and audio-token streaming, model-side real-time audio/video, OS-level overlays and global hotkeys. This plugin is a DSH-window overlay; it captures periodic frames for the human preview while the model uses DSH's existing Computer Use tools; voice records the microphone, encodes 16 kHz mono WAV and transcribes through DSH's official Voice Input service (DeepSeek cloud ASR or local SenseVoice); annotations appear in the preview rather than over arbitrary native windows; shortcuts only work while DSH is focused. OpenAI's internal implementation is unknown here; vendor-reported benchmarks were not reproduced.
+### Shortcut reference
 
-## Develop & verify
+| Action | Default shortcut | Scope |
+|---|---|---|
+| Toggle HUD | `Ctrl+Space`; `Cmd+Shift+Space` fallback when macOS reserves Ctrl+Space | DSH window focused |
+| Continuous follow on/off | `Control+Option+Space` (customizable) | System-wide (macOS, while DSH runs) |
+| One-shot voice on/off | `Control+Option+M` (customizable) | System-wide (macOS, while DSH runs) |
+| Stop / takeover | Esc twice within 1 s, “接管”, red stop, or preview click | HUD expanded |
+
+### App authorization
+
+The approval prompt for each new app comes from **DSH official Computer Use**, which stores consent per app. Choose **“Always allow”** once on the approval card or under **Plugins → Computer Use → Saved application permissions**; later sessions reuse that grant for the same app. HUD Settings includes an “Open DSH App authorization page” button. DSH currently has no official wildcard switch that permanently allows every app at once; the plugin does not bypass DSH's authorization layer. DSH's composer “Full access” and official auto-review govern tool-call approval, not per-app CUA consent.
+
+## How it works
+
+```mermaid
+flowchart LR
+    U[User] -->|type / voice / hotkey| H[HUD overlay<br/>Browser]
+    H -->|transcribe| V[DSH official Voice Input<br/>DeepSeek ASR / SenseVoice]
+    H -->|/api/skydive/command| R[Plugin Host<br/>session routes / config / state]
+    R -->|followup / steer / cancel| A[Current session Agent<br/>DSH model + Computer Use]
+    A -->|cua_run_code / cua| D[macOS desktop / apps]
+    A -->|skydive_say / annotate / clear| S[Shared presentation state]
+    S --> H
+    K[Carbon global hotkey helper] -->|event log + SSE| H
+    C[ScreenCaptureKit capture helper] -->|/api/skydive/frame| H
+```
+
+- **Client (`src/client.jsx` → `client.js`)**: `shell.overlay` HUD, recording/VAD, SSE/hotkeys, settings, state machine, original character.
+- **Host (`index.js` / `lib/*`)**: 3 presentation tools, owner-only state/config/frame/command/cancel/hotkey routes, Carbon helper lifecycle, ScreenCaptureKit helper.
+- **No new agent**: the HUD only writes the complete `[Skydive 实时桌面协作 · 鲸鱼娘领航]` prompt into the current session's `followup` / `steer`; model, tools, approvals and workspace stay DSH-native.
+
+## Configuration
+
+Stored at `~/.dsh/skydive/settings.json` (or `$DSH_HOME/skydive/settings.json`); editable from HUD Settings.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `captureEnabled` | `true` | Allow main-screen preview capture; forced `false` in Privacy Mode |
+| `frameIntervalMs` | `900` | Capture interval, 500–5000 ms |
+| `mouseSpeed` | `normal` | Preference: `slow` / `normal` / `fast` |
+| `customInstructions` | `""` | Custom rules, ≤600 chars, included in each prompt |
+| `voiceAutoSend` | `false` | Auto-send after one-shot transcription; when off, text goes into the composer |
+| `voiceLang` | `zh-CN` | BCP-47 recognition hint (`zh-CN` / `en-US` / `ja-JP`) |
+| `privacyMode` | `false` | Stops HUD capture/microphone and locks controls |
+| `hotkeyContinuous` | `Control+Option+Space` | Continuous-follow global hotkey |
+| `hotkeySingle` | `Control+Option+M` | One-shot voice global hotkey (must differ) |
+
+Expanded state and HUD position live in DSH window `localStorage`.
+
+## Tools and HTTP API
+
+| Tool | Purpose |
+|---|---|
+| `skydive_say` | Update whale-girl bubble and mood (`idle`/`listening`/`working`/`thinking`/`done`/`paused`/`error`) |
+| `skydive_annotate` | Draw circle / rectangle / arrow / note / dot on preview with 0..1 normalized coordinates (0..100 accepted) |
+| `skydive_clear` | Clear annotations or transient presentation state |
+
+| Route | Access | Purpose |
+|---|---|---|
+| `GET /api/skydive/state` | owner | Settings, annotations, speech and capture snapshot |
+| `POST /api/skydive/config` | owner | Update preferences; hotkey changes reload the Carbon helper |
+| `GET /api/skydive/frame` | owner | Main-display JPEG preview frame |
+| `POST /api/skydive/clear` | owner | Clear annotations or transient state |
+| `GET|HEAD /api/skydive/avatar` | same-origin public | Bundled original portrait JPEG mirror |
+| `GET /api/skydive/hotkey` | owner | Hotkey helper readiness, active combos, event revision |
+| `GET /api/skydive/hotkey/events` | owner | SSE hello snapshot and real-time hotkey events |
+| `POST /api/skydive/command` | owner | Send text to active session (`queue` or `steer`) |
+| `POST /api/skydive/cancel` | owner | Cancel current session turn |
+
+## Compatibility and limits
+
+- **macOS-only parts**: ScreenCaptureKit preview and Carbon global hotkeys; other HUD/voice/command logic is cross-platform.
+- **DSH must stay running**: background/minimized window works; quitting DSH stops the agent and voice.
+- **App consent belongs to DSH**: per-app “Always allow” persists; there is no official wildcard allow-all switch.
+- **Speech accuracy depends on DSH Voice Input provider**: silence receipts and fake-microphone end-to-end paths are tested; real accented speech and latency should be validated locally.
+- **Physical global key presses are not auto-injected in tests**: helper registration and event pipeline are verified; please confirm the key feel locally.
+- **Single HUD follows the active session**: not one independent whale per session. Session chat/task history stays in DSH; HUD task presentation is reset on session switch.
+- **Privacy Mode scope**: controls the HUD's own preview/microphone and informs the agent; DSH Computer Use app access remains under DSH authorization.
+
+## Development and verification
 
 ```bash
 npm install
-npm run build
-npm test
-SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui
-SKYDIVE_LIVE_CAPTURE=1 npm test
-npm run verify
+npm run build       # esbuild bundle src/client.jsx -> client.js (avatar embedded as data URL)
+npm test            # unit / contract tests (one live capture test skipped by default)
+SKYDIVE_LIVE_CAPTURE=1 npm test   # include real ScreenCaptureKit capture
+npm run test:ui     # headless Chrome UI fixture (real React + real client.jsx)
+SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui   # update docs/screenshot.png
+npm run verify      # build + unit + package hygiene + UI fixture
 ```
 
-See [docs/TESTING.md](docs/TESTING.md) and [docs/REVERSE-ENGINEERING.md](docs/REVERSE-ENGINEERING.md).
+Baseline (v0.4.0): **37 unit/contract tests + 23 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
 
-MIT License. The whale-girl illustration is original SVG/CSS authored for this project.
+## Project layout
+
+```text
+dsh-skydive/
+├── index.js                 Host entry: tools, routes, hotkey service
+├── client.js                Built DSH client bundle
+├── src/client.jsx           HUD, original SVG, voice/VAD, settings, state machine
+├── lib/                     host, state, prompt, capture, hotkey, voice helpers
+├── native/                  skydive-capture.swift, skydive-hotkey.swift
+├── assets/                  icon.svg, whale-navigator.jpg (original portrait)
+├── test/                    node:test suites + test/ui Chrome fixture
+├── docs/                    testing, reverse engineering, assets, screenshot
+├── scripts/                 build and package checks
+└── cordis.patch.yml         DSH bundle patch
+```
+
+## FAQ
+
+**Why does opening a new app still prompt?** That is DSH Computer Use per-app consent, not the HUD. Choose “Always allow” once or add the app under Plugins → Computer Use → Saved application permissions; HUD Settings links directly there. There is no official global allow-all switch.
+
+**Does continuous follow work while DSH is in the background?** Yes, while the DSH app is running. The host listens for global hotkeys and wakes the HUD via SSE; quitting DSH stops it.
+
+**Can I change conflicting hotkeys?** Yes: Settings → Pilot Preferences → record buttons → press combo → Save. The Carbon helper reloads with the new combinations and values persist.
+
+**Is the avatar copied from the existing whale widget?** No. “Xiaolan” is a project-original generated illustration with a bundled vector fallback; no third-party widget art is requested or copied. See [docs/ASSETS.md](docs/ASSETS.md).
+
+**Does it store my screen, audio or keys?** Preview frames are temporary and deleted after reading; voice PCM is transcoded in memory and sent to DSH official Voice Input, not written as audio files; settings stay local. No telemetry.
+
+## Contributing
+
+Issues and feature requests: [GitHub Issues](https://github.com/Verisw/dsh-skydive/issues). Releases: [GitHub Releases](https://github.com/Verisw/dsh-skydive/releases). Before a PR, run `npm run verify` and keep `client.js` buildable and free of machine-specific paths or credentials.
+
+## License
+
+[MIT](LICENSE) © Verisw. See [docs/ASSETS.md](docs/ASSETS.md) for the bundled original character and provenance.
