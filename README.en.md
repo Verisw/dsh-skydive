@@ -66,7 +66,7 @@ In short: **DSH already provides plugins for pets, bookkeeping, voice, and deskt
 ### Voice and continuous follow
 
 - **One-shot**: click microphone to start/stop; browser encodes 16 kHz mono 16-bit PCM WAV and calls DSH `remote.speech.transcribe`.
-- **Continuous follow**: keeps the microphone open, 320 ms pre-roll + energy VAD, trailing silence ~0.9 s; each utterance is transcribed sequentially, queued when idle, steered when running, then listening continues.
+- **Continuous follow**: keeps the microphone open, 320 ms pre-roll + energy VAD, trailing silence ~0.9 s; each utterance is transcribed sequentially, queued when idle, steered when running, then listening continues. The first utterance of each continuous-follow run carries the full pilot prompt; later utterances are sent as plain recognized transcripts (still delivered as `steer` while running), so the system prompt is not repeated for every sentence.
 - **Global hotkeys**: macOS Carbon helper; defaults `Control+Option+Space` / `Control+Option+M`; record new combos in Settings using Control/Option/Shift/Command plus letter, digit, Space or F1–F12 (at least one of Control/Option/Command, two different combos).
 - **Background operation**: host hotkey helper wakes the HUD via SSE; works while the DSH window is unfocused or minimized as long as the DSH app stays running.
 - **Session aware**: continuous follow follows the active session and stops/releases the microphone when switching sessions.

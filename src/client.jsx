@@ -1297,6 +1297,7 @@ function WhaleSkydive(props) {
   const continuousToggleRef = useRef(null)
   const continuousStopRef = useRef(null)
   const continuousAbortRef = useRef(null)
+  const continuousFirstPromptRef = useRef(true)
   const startVoiceRef = useRef(null)
   const singleToggleRef = useRef(null)
   const recordingHotkeyRef = useRef(null)
@@ -1654,10 +1655,16 @@ function WhaleSkydive(props) {
     sendingRef.current = true
     setSending(true)
     const steering = Boolean(runningRef.current)
-    const prompt = buildSkydivePrompt(text, hostRef.current.settings, {
-      running: steering,
-      privacyMode: hostRef.current.settings?.privacyMode === true,
-    })
+    // Continuous follow sends the full pilot prompt once per session; later
+    // utterances in the same run are plain transcripts (still steered while
+    // the agent is running). Manual messages keep the complete prompt.
+    const plainContinuousMessage = options.fromContinuous === true && options.includeSystemPrompt !== true
+    const prompt = plainContinuousMessage
+      ? text
+      : buildSkydivePrompt(text, hostRef.current.settings, {
+        running: steering,
+        privacyMode: hostRef.current.settings?.privacyMode === true,
+      })
     const result = await propsRef.current.prompt(prompt, steering ? 'steer' : 'queue')
     sendingRef.current = false
     setSending(false)
@@ -1969,7 +1976,13 @@ function WhaleSkydive(props) {
         if (!text) continue
         const preview = text.length > 26 ? `${text.slice(0, 26)}…` : text
         say(`听到“${preview}”，鲸鱼娘马上跟上～`, 'working')
-        await sendRef.current?.(text, { keepDraft: true, fromContinuous: true })
+        const includeSystemPrompt = continuousFirstPromptRef.current
+        const accepted = await sendRef.current?.(text, {
+          keepDraft: true,
+          fromContinuous: true,
+          includeSystemPrompt,
+        })
+        if (accepted && includeSystemPrompt) continuousFirstPromptRef.current = false
       }
     } finally {
       continuousBusyRef.current = false
@@ -2013,6 +2026,7 @@ function WhaleSkydive(props) {
       }
       const languageHint = voiceLanguageHint(hostRef.current?.settings?.voiceLang || 'zh-CN', info.provider.languages)
       continuousQueueRef.current = []
+      continuousFirstPromptRef.current = true
       session = new ContinuousVoiceSession({
         maxDurationSeconds: info.maxDurationSeconds,
         onUtterance(utterance) {
