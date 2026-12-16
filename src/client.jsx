@@ -6,6 +6,7 @@ import {
   VOICE_MAX_SECONDS_DEFAULT, VOICE_SAMPLE_RATE, voiceLanguageHint,
 } from '../lib/voice-audio.js'
 import { VoiceSegmenter } from '../lib/voice-vad.js'
+import { DEFAULT_HOTKEYS, formatHotkeyCombo, hotkeyFromKeyboardEvent } from '../lib/hotkey-keys.js'
 import whaleNavigatorUrl from '../assets/whale-navigator.jpg'
 
 const h = React.createElement
@@ -19,6 +20,9 @@ const DEFAULT_SETTINGS = {
   customInstructions: '',
   voiceAutoSend: false,
   voiceLang: 'zh-CN',
+  privacyMode: false,
+  hotkeyContinuous: DEFAULT_HOTKEYS.continuous,
+  hotkeySingle: DEFAULT_HOTKEYS.single,
 }
 
 const SPEED_LABEL = { slow: '慢', normal: '标准', fast: '快' }
@@ -437,6 +441,17 @@ function createFace(ctx) {
     }
   }
 
+  function openComputerUseSettings() {
+    try {
+      const navigation = typeof ctx.get === 'function' ? ctx.get('pluginNavigation') : undefined
+      if (navigation && typeof navigation.openItem === 'function') {
+        navigation.openItem('ui-cua')
+        return true
+      }
+    } catch { /* optional navigation service */ }
+    return false
+  }
+
   const voice = {
     get available() {
       const speech = getSpeechRemote()
@@ -471,6 +486,7 @@ function createFace(ctx) {
     prompt,
     cancel,
     voice,
+    openComputerUseSettings,
     hooks: { currentId, running },
   }
 }
@@ -1101,6 +1117,8 @@ const STYLES = `
 .sd-placeholder button:hover { background: rgba(102, 184, 255, .25); }
 .sd-placeholder.is-error .sd-ph-orb { color: #ffd08a; background: rgba(255, 178, 82, .11); border-color: rgba(255, 195, 110, .25); }
 .sd-placeholder.is-disabled .sd-ph-orb { color: #a6bbda; background: rgba(160, 187, 222, .09); }
+.sd-placeholder.is-privacy { background: radial-gradient(90% 80% at 50% 30%, rgba(126, 103, 255, .28), transparent 75%), linear-gradient(145deg, #0c1233, #080d22); }
+.sd-placeholder.is-privacy .sd-ph-orb { color: #d7c8ff; background: rgba(143, 121, 255, .14); border-color: rgba(183, 170, 255, .3); }
 
 .sd-composer { display: flex; align-items: flex-end; gap: 7px; margin: 10px 13px 0; padding: 6px; border-radius: 18px; border: 1px solid rgba(122, 201, 255, .26); background: rgba(3, 11, 27, .61); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035); transition: border-color .18s ease, box-shadow .18s ease; }
 .sd-composer:focus-within { border-color: rgba(102, 221, 255, .62); box-shadow: 0 0 0 3px rgba(69, 165, 255, .09), inset 0 1px 0 rgba(255, 255, 255, .04); }
@@ -1123,6 +1141,8 @@ const STYLES = `
 .sd-chip.is-on { color: #8ceeff; border-color: rgba(95, 232, 255, .38); background: rgba(80, 206, 255, .11); }
 .sd-chip.is-continuous { color: #ffd5ee; border-color: rgba(255, 157, 215, .58); background: rgba(255, 122, 198, .16); box-shadow: 0 0 0 3px rgba(255, 122, 198, .07); }
 .sd-chip.is-continuous:hover:not(:disabled) { background: rgba(255, 122, 198, .24); border-color: rgba(255, 186, 226, .72); color: #fff3fb; }
+.sd-chip.sd-privacy-chip.is-on, .sd-chip.is-privacy-on { color: #e4dcff; border-color: rgba(176, 158, 255, .6); background: rgba(128, 104, 255, .2); box-shadow: 0 0 0 3px rgba(128, 104, 255, .08); }
+.sd-chip.is-disabled, .sd-mic-btn.is-disabled { opacity: .42; cursor: not-allowed; filter: saturate(.55); }
 .sd-chip.is-danger { color: #ffb6c8; border-color: rgba(255, 142, 168, .24); }
 .sd-chip.is-danger:hover:not(:disabled) { background: rgba(255, 104, 145, .17); border-color: rgba(255, 159, 183, .42); color: #fff; }
 .sd-speed { display: inline-flex; align-items: center; gap: 3px; margin-left: 1px; }
@@ -1148,6 +1168,15 @@ const STYLES = `
 .sd-settings-actions button:hover { background: rgba(105, 180, 255, .22); }
 .sd-settings-actions button.sd-primary { border-color: transparent; background: linear-gradient(135deg, #91ecff, #7aa8ff); color: #04142d; font-weight: 700; }
 .sd-settings-note { margin: 7px 0 0; font-size: 10px; color: #748db3; line-height: 1.5; }
+.sd-hotkey-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.sd-hotkey-btn { width: 100%; text-align: center; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(127, 201, 255, .24); background: rgba(4, 14, 34, .74); color: #dff5ff; font-size: 12px; font-weight: 650; letter-spacing: .04em; cursor: pointer; }
+.sd-hotkey-btn:hover { border-color: rgba(103, 220, 255, .6); background: rgba(22, 53, 98, .7); }
+.sd-hotkey-btn.is-recording { border-color: rgba(255, 162, 217, .85); color: #ffe0f3; background: rgba(255, 122, 198, .16); box-shadow: 0 0 0 3px rgba(255, 122, 198, .09); animation: sd-mic-pulse 1.2s ease-in-out infinite; }
+.sd-hotkey-notice { margin: 6px 0 0; font-size: 10.5px; color: #ffc1e3; line-height: 1.45; }
+.sd-settings-auth { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(127, 201, 255, .16); }
+.sd-settings-auth button { padding: 5px 10px; font-size: 10.5px; border-radius: 9px; cursor: pointer; border: 1px solid rgba(130, 207, 255, .26); background: rgba(105, 180, 255, .12); color: #dcf5ff; white-space: nowrap; }
+.sd-settings-auth button:hover { background: rgba(105, 180, 255, .22); }
+.sd-settings-auth span { flex: 1; min-width: 220px; font-size: 10px; line-height: 1.55; color: #7e98bf; }
 
 @keyframes sd-bob { 0%,100% { transform: translateY(0) rotate(-.4deg); } 50% { transform: translateY(-4px) rotate(.5deg); } }
 @keyframes sd-work-bob { 0%,100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-3px) rotate(1deg); } }
@@ -1192,6 +1221,7 @@ const STYLES = `
   .sd-interim { display: none; }
   .sd-kbd { display: none; }
   .sd-settings-grid { grid-template-columns: 1fr; }
+  .sd-hotkey-grid { grid-template-columns: 1fr; }
   .sd-brand-sub { display: none; }
   .sd-status { display: none; }
   .sd-head { padding-left: 12px; }
@@ -1221,6 +1251,8 @@ function WhaleSkydive(props) {
   const [voiceTranscribing, setVoiceTranscribing] = useState(false)
   const [continuous, setContinuous] = useState(false)
   const [hotkeyInfo, setHotkeyInfo] = useState(null)
+  const [recordingHotkey, setRecordingHotkey] = useState(null)
+  const [hotkeyNotice, setHotkeyNotice] = useState('')
   const [showSettings, setShowSettings] = useState(false)
   const [settingsDraft, setSettingsDraft] = useState({ ...DEFAULT_SETTINGS })
   const [frameUrl, setFrameUrl] = useState('')
@@ -1267,6 +1299,7 @@ function WhaleSkydive(props) {
   const continuousAbortRef = useRef(null)
   const startVoiceRef = useRef(null)
   const singleToggleRef = useRef(null)
+  const recordingHotkeyRef = useRef(null)
   const lastPreviewErrorRef = useRef('')
   const workCycleRef = useRef(0)
   const whaleHydratedRef = useRef(false)
@@ -1281,6 +1314,7 @@ function WhaleSkydive(props) {
   listeningRef.current = listening
   continuousRef.current = continuous
   propsRef.current = props
+  recordingHotkeyRef.current = recordingHotkey
 
   const setTaskActiveState = useCallback((value) => {
     skydiveActiveRef.current = Boolean(value)
@@ -1290,7 +1324,25 @@ function WhaleSkydive(props) {
   const mood = (listening || (continuous && ['idle', 'done', 'paused'].includes(phase)))
     ? 'listening'
     : (phase === 'starting' ? 'working' : phase)
-  const captureEnabled = host?.settings?.captureEnabled !== false
+  const privacyMode = host?.settings?.privacyMode === true
+  const captureEnabled = !privacyMode && host?.settings?.captureEnabled !== false
+
+  // Enabling Privacy Mode immediately stops every HUD microphone stream and
+  // aborts in-flight transcription work. Screen capture already stops through
+  // captureEnabled becoming false (the frame polling effect clears the image).
+  useEffect(() => {
+    if (!privacyMode) return
+    if (continuousRef.current) void continuousStopRef.current?.('privacy')
+    const capture = recRef.current
+    if (capture) {
+      recRef.current = null
+      voiceCancelledRef.current = true
+      try { capture.cancel?.() } catch { /* ignore */ }
+      setListening(false)
+    }
+    try { voiceAbortRef.current?.abort?.() } catch { /* ignore */ }
+    if (phaseRef.current === 'listening') setPhase('idle')
+  }, [privacyMode])
 
   // Switching the selected DSH Session should not carry a prior Session's
   // pilot phase/active badge into the new Session.
@@ -1602,7 +1654,10 @@ function WhaleSkydive(props) {
     sendingRef.current = true
     setSending(true)
     const steering = Boolean(runningRef.current)
-    const prompt = buildSkydivePrompt(text, hostRef.current.settings, { running: steering })
+    const prompt = buildSkydivePrompt(text, hostRef.current.settings, {
+      running: steering,
+      privacyMode: hostRef.current.settings?.privacyMode === true,
+    })
     const result = await propsRef.current.prompt(prompt, steering ? 'steer' : 'queue')
     sendingRef.current = false
     setSending(false)
@@ -1634,6 +1689,7 @@ function WhaleSkydive(props) {
   // Keyboard: in-app Ctrl+Space toggles; double Esc while expanded means stop/takeover.
   useEffect(() => {
     function onKeyDown(event) {
+      if (recordingHotkeyRef.current) return
       if (event.key === 'Escape') {
         const target = event.target
         const typing = target instanceof HTMLElement && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT' || target.isContentEditable)
@@ -1800,6 +1856,10 @@ function WhaleSkydive(props) {
   voiceFinishRef.current = finishVoice
 
   const startVoice = useCallback(async () => {
+    if (hostRef.current?.settings?.privacyMode === true) {
+      say('隐私模式已开启，麦克风关着；先在底部关掉隐私模式再说话～', 'idle')
+      return
+    }
     if (continuousRef.current) {
       await continuousStopRef.current?.('user')
       return
@@ -1919,6 +1979,10 @@ function WhaleSkydive(props) {
   continuousPumpRef.current = pumpContinuous
 
   const startContinuous = useCallback(async () => {
+    if (hostRef.current?.settings?.privacyMode === true) {
+      say('隐私模式已开启，麦克风关着；先在底部关掉隐私模式再说话～', 'idle')
+      return
+    }
     if (continuousRef.current) return
     if (voiceStartingRef.current) {
       say('鲸鱼娘还在准备麦克风，船长稍等一下～', 'idle')
@@ -2130,9 +2194,34 @@ function WhaleSkydive(props) {
       frameIntervalMs: Number(settingsDraft.frameIntervalMs),
       voiceLang: settingsDraft.voiceLang,
       voiceAutoSend: Boolean(settingsDraft.voiceAutoSend),
+      privacyMode: Boolean(settingsDraft.privacyMode),
+      hotkeyContinuous: settingsDraft.hotkeyContinuous,
+      hotkeySingle: settingsDraft.hotkeySingle,
+      ...(settingsDraft.privacyMode ? { captureEnabled: false } : {}),
     }, '记住啦，船长！以后就按这个习惯来～')
-    if (ok) setShowSettings(false)
+    if (ok) {
+      setRecordingHotkey(null)
+      setHotkeyNotice('')
+      setShowSettings(false)
+    }
   }, [settingsDraft, updateConfig])
+
+  const setPrivacyMode = useCallback(async (value) => {
+    if (value) {
+      if (continuousRef.current) await continuousStopRef.current?.('privacy')
+      const capture = recRef.current
+      if (capture) {
+        recRef.current = null
+        voiceCancelledRef.current = true
+        try { capture.cancel?.() } catch { /* ignore */ }
+        setListening(false)
+      }
+      try { voiceAbortRef.current?.abort?.() } catch { /* ignore */ }
+      await updateConfig({ privacyMode: true, captureEnabled: false }, '隐私模式已开启：看屏、预览和麦克风都关闭，只听你打字～')
+    } else {
+      await updateConfig({ privacyMode: false }, '隐私模式已关闭～需要看屏或说话时，再手动打开开关就行。')
+    }
+  }, [updateConfig])
 
   const style = position
     ? { left: `${position.x}px`, top: `${position.y}px` }
@@ -2160,7 +2249,14 @@ function WhaleSkydive(props) {
       h('strong', null, '鲸鱼娘正在系安全带…'),
       h('span', null, hostError ? `插件后端连接失败：${hostError}` : '正在连接本机 Skydive 后端'),
     )
-    : !captureEnabled
+    : privacyMode
+      ? h('div', { className: 'sd-placeholder is-privacy', 'data-testid': 'skydive-privacy-shield' },
+        h('div', { className: 'sd-ph-orb' }, h(Icon, { name: 'eyeOff', size: 21 })),
+        h('strong', null, '隐私模式已开启'),
+        h('span', null, '实时看屏、预览和麦克风都已关闭；鲸鱼娘只听你打字发令。'),
+        h('button', { type: 'button', onClick: () => void setPrivacyMode(false) }, '关闭隐私模式'),
+      )
+      : !captureEnabled
       ? h('div', { className: 'sd-placeholder is-disabled' },
         h('div', { className: 'sd-ph-orb' }, h(Icon, { name: 'eyeOff', size: 21 })),
         h('strong', null, '看屏已关，鲸鱼娘闭着眼待命'),
@@ -2314,9 +2410,65 @@ function WhaleSkydive(props) {
             ),
           ),
         ),
+        h('div', { className: 'sd-hotkey-grid' },
+          ['continuous', 'single'].map(kind => {
+            const settingKey = kind === 'continuous' ? 'hotkeyContinuous' : 'hotkeySingle'
+            const otherKey = kind === 'continuous' ? 'hotkeySingle' : 'hotkeyContinuous'
+            const combo = settingsDraft[settingKey] || DEFAULT_HOTKEYS[kind]
+            return h('label', { key: kind, className: 'sd-field-label' },
+              kind === 'continuous' ? '持续跟航全局快捷键（录制）' : '单次说话全局快捷键（录制）',
+              h('button', {
+                type: 'button',
+                className: cx('sd-hotkey-btn', recordingHotkey === kind && 'is-recording'),
+                'data-testid': `skydive-hotkey-${kind}`,
+                autoFocus: recordingHotkey === kind,
+                onClick: () => {
+                  setHotkeyNotice('')
+                  setRecordingHotkey(current => current === kind ? null : kind)
+                },
+                onBlur: () => {
+                  if (recordingHotkeyRef.current === kind) setRecordingHotkey(null)
+                },
+                onKeyDown: (event) => {
+                  if (recordingHotkeyRef.current !== kind) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  if (event.key === 'Escape') {
+                    setRecordingHotkey(null)
+                    setHotkeyNotice('')
+                    return
+                  }
+                  const nextCombo = hotkeyFromKeyboardEvent(event)
+                  if (!nextCombo) {
+                    setHotkeyNotice('请按 Control/Option/Command 搭配字母、数字、Space 或 F1–F12')
+                    return
+                  }
+                  if (nextCombo === settingsDraft[otherKey]) {
+                    setHotkeyNotice('两个快捷键需要不同的组合')
+                    return
+                  }
+                  setSettingsDraft(value => ({ ...value, [settingKey]: nextCombo }))
+                  setRecordingHotkey(null)
+                  setHotkeyNotice('')
+                },
+              }, recordingHotkey === kind ? '请按下组合键…' : formatHotkeyCombo(combo)),
+            )
+          }),
+        ),
+        hotkeyNotice ? h('p', { className: 'sd-hotkey-notice', role: 'status' }, hotkeyNotice) : null,
         h('label', { className: 'sd-check' },
           h('input', {
             type: 'checkbox',
+            'data-testid': 'skydive-settings-privacy',
+            checked: Boolean(settingsDraft.privacyMode),
+            onChange: e => setSettingsDraft(v => ({ ...v, privacyMode: e.target.checked })),
+          }),
+          '隐私模式（保存后关闭看屏、预览和麦克风，只听打字发令）',
+        ),
+        h('label', { className: 'sd-check' },
+          h('input', {
+            type: 'checkbox',
+            'data-testid': 'skydive-settings-voice-autosend',
             checked: Boolean(settingsDraft.voiceAutoSend),
             onChange: e => setSettingsDraft(v => ({ ...v, voiceAutoSend: e.target.checked })),
           }),
@@ -2332,21 +2484,35 @@ function WhaleSkydive(props) {
         h('p', { className: 'sd-settings-note', 'data-testid': 'skydive-hotkey-status' },
           hotkeyInfo?.message
             ? `全局快捷键：${hotkeyInfo.message}`
-            : '全局快捷键：正在连接 ⌃⌥Space（持续跟航）/ ⌃⌥M（单次说话）…',
+            : `全局快捷键：正在连接 ${formatHotkeyCombo(settingsDraft.hotkeyContinuous)}（持续跟航）/ ${formatHotkeyCombo(settingsDraft.hotkeySingle)}（单次说话）…`,
+        ),
+        h('div', { className: 'sd-settings-auth' },
+          h('button', {
+            type: 'button',
+            'data-testid': 'skydive-open-cua-settings',
+            onClick: () => {
+              const opened = props.openComputerUseSettings?.()
+              if (!opened) say('请打开 插件 → 自动电脑操作 → 已保存的应用权限，把常用 App 设为“始终允许”～', 'idle')
+            },
+          }, '打开 DSH App 授权页'),
+          h('span', null, 'DSH 按 App 保存「始终允许」：授权一次后跨会话生效；官方没有“所有 App 一键放行”的开关，插件保留 DSH 的授权层。'),
         ),
       )
       : null,
     h('div', { className: 'sd-composer', 'data-testid': 'skydive-composer' },
       h('button', {
         type: 'button',
-        className: cx('sd-mic-btn', (listening || voiceTranscribing || continuous) && 'is-listening'),
+        className: cx('sd-mic-btn', (listening || voiceTranscribing || continuous) && 'is-listening', privacyMode && 'is-disabled'),
         'data-testid': 'skydive-mic',
-        'aria-label': continuous ? '停止持续跟航' : listening ? '说完了，开始识别' : voiceTranscribing ? '鲸鱼娘正在识别语音' : '语音告诉鲸鱼娘',
-        title: continuous
-          ? '持续跟航中：点一下结束（或按全局 ⌃⌥Space）'
-          : voiceSupported
-            ? (listening ? '点一下结束录音并识别' : voiceTranscribing ? '鲸鱼娘正在识别…' : '点一下用麦克风说话（DSH 语音识别）')
-            : '请先在插件页启用 DSH 官方「语音输入」',
+        disabled: privacyMode,
+        'aria-label': privacyMode ? '隐私模式中，麦克风已关闭' : continuous ? '停止持续跟航' : listening ? '说完了，开始识别' : voiceTranscribing ? '鲸鱼娘正在识别语音' : '语音告诉鲸鱼娘',
+        title: privacyMode
+          ? '隐私模式中：麦克风已关闭，先在底部关掉隐私模式'
+          : continuous
+            ? '持续跟航中：点一下结束（或按全局快捷键）'
+            : voiceSupported
+              ? (listening ? '点一下结束录音并识别' : voiceTranscribing ? '鲸鱼娘正在识别…' : '点一下用麦克风说话（DSH 语音识别）')
+              : '请先在插件页启用 DSH 官方「语音输入」',
         onClick: () => void startVoice(),
       }, h(Icon, { name: (listening || voiceTranscribing || continuous) ? 'wave' : 'mic', size: 19 })),
       h('textarea', {
@@ -2355,7 +2521,7 @@ function WhaleSkydive(props) {
         value: draft,
         rows: 1,
         maxLength: 4000,
-        placeholder: active ? '补充一句，鲸鱼娘立刻转舵…（Enter 发送）' : '告诉鲸鱼娘要做什么…（Enter 发令，Shift+Enter 换行）',
+        placeholder: privacyMode ? '隐私模式中：只听你打字发令…（Enter 发送）' : active ? '补充一句，鲸鱼娘立刻转舵…（Enter 发送）' : '告诉鲸鱼娘要做什么…（Enter 发令，Shift+Enter 换行）',
         onChange: onComposerInput,
         onKeyDown: onComposerKeyDown,
         'aria-label': '给鲸鱼娘的指令',
@@ -2380,12 +2546,20 @@ function WhaleSkydive(props) {
     h('div', { className: 'sd-toolbar' },
       h('button', {
         type: 'button',
-        className: cx('sd-chip', captureEnabled ? 'is-on' : ''),
-        'data-testid': 'skydive-capture-toggle',
+        className: cx('sd-chip', 'sd-privacy-chip', privacyMode && 'is-on', privacyMode && 'is-privacy-on'),
+        'data-testid': 'skydive-privacy-toggle',
         disabled: !host,
-        title: captureEnabled ? '点一下让鲸鱼娘闭眼（停止抓屏）' : '点一下允许抓屏预览',
+        title: privacyMode ? '关闭隐私模式（看屏和麦克风仍保持关闭，需要时手动打开）' : '开启隐私模式：关闭实时看屏、预览和麦克风，只听打字',
+        onClick: () => void setPrivacyMode(!privacyMode),
+      }, h(Icon, { name: privacyMode ? 'eyeOff' : 'eye', size: 13 }), privacyMode ? '隐私模式：开' : '隐私模式'),
+      h('button', {
+        type: 'button',
+        className: cx('sd-chip', captureEnabled ? 'is-on' : '', privacyMode && 'is-disabled'),
+        'data-testid': 'skydive-capture-toggle',
+        disabled: !host || privacyMode,
+        title: privacyMode ? '隐私模式中：看屏已锁定关闭' : captureEnabled ? '点一下让鲸鱼娘闭眼（停止抓屏）' : '点一下允许抓屏预览',
         onClick: () => void updateConfig({ captureEnabled: !captureEnabled }, captureEnabled ? '好，鲸鱼娘先把眼睛闭上～' : '睁眼啦，鲸鱼娘会好好看屏幕！'),
-      }, h(Icon, { name: captureEnabled ? 'eye' : 'eyeOff', size: 13 }), captureEnabled ? '看屏中' : '看屏已关'),
+      }, h(Icon, { name: captureEnabled ? 'eye' : 'eyeOff', size: 13 }), privacyMode ? '看屏已锁' : captureEnabled ? '看屏中' : '看屏已关'),
       h('div', { className: 'sd-speed', title: '鼠标速度偏好（写入鲸鱼娘提示）' },
         h('span', { className: 'sd-speed-label' }, '鼠标'),
         ['slow', 'normal', 'fast'].map(value => h('button', {
@@ -2400,10 +2574,12 @@ function WhaleSkydive(props) {
         type: 'button',
         className: cx('sd-chip', 'sd-continuous-chip', continuous && 'is-on is-continuous'),
         'data-testid': 'skydive-continuous-toggle',
-        disabled: !host,
-        title: continuous
-          ? '停止持续跟航（全局快捷键 ⌃⌥Space）'
-          : '开启持续跟航：自动分段收音，每句自动发令/转舵（全局快捷键 ⌃⌥Space）',
+        disabled: !host || privacyMode,
+        title: privacyMode
+          ? '隐私模式中：持续跟航和麦克风已关闭'
+          : continuous
+            ? `停止持续跟航（全局快捷键 ${formatHotkeyCombo(host?.settings?.hotkeyContinuous || DEFAULT_HOTKEYS.continuous)}）`
+            : `开启持续跟航：自动分段收音，每句自动发令/转舵（全局快捷键 ${formatHotkeyCombo(host?.settings?.hotkeyContinuous || DEFAULT_HOTKEYS.continuous)}）`,
         onClick: () => void toggleContinuous(),
       }, continuous ? '停止跟航' : '持续跟航'),
       h('button', {
@@ -2418,7 +2594,7 @@ function WhaleSkydive(props) {
         title: '移除鲸鱼娘在预览上的标注',
         onClick: () => void clearAnnotations(),
       }, '清标注'),
-      h('span', { className: 'sd-kbd' }, '⌃Space 开合 · ⌃⌥Space 持续跟航'),
+      h('span', { className: 'sd-kbd' }, `⌃Space 开合 · ${formatHotkeyCombo(host?.settings?.hotkeyContinuous || DEFAULT_HOTKEYS.continuous)} 持续跟航`),
     ),
     hostError ? h('div', { className: 'sd-errorbar' }, `鲸鱼娘领航后端未连接：${hostError}`) : null,
     )

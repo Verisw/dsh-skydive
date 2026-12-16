@@ -170,6 +170,9 @@ async function boot() {
       customInstructions: '',
       voiceAutoSend: false,
       voiceLang: 'zh-CN',
+      privacyMode: false,
+      hotkeyContinuous: 'Control+Option+Space',
+      hotkeySingle: 'Control+Option+M',
     },
     annotations: [],
     whale: { text: '', mood: 'idle', updatedAt: 0 },
@@ -220,6 +223,7 @@ async function boot() {
     if (path === '/api/skydive/config') {
       const patch = JSON.parse(init.body || '{}')
       Object.assign(state.settings, patch)
+      if (patch.privacyMode === true) state.settings.captureEnabled = false
       state.revision += 1
       return json(state)
     }
@@ -321,6 +325,12 @@ async function boot() {
           return { ok: true, value: { text: '把设置打开', audioSeconds: 1.1, inferenceSeconds: 0.2 } }
         },
       },
+    },
+    get(name) {
+      if (name === 'pluginNavigation') {
+        return { openItem(id) { events.push({ type: 'open-cua-settings', id }) } }
+      }
+      return undefined
     },
     slots: {
       inject(_name, callback) { callback(); return () => {} },

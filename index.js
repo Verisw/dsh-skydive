@@ -22,7 +22,14 @@ export function apply(ctx, _config = {}) {
   ctx.inject(['webServer'], (scope) => {
     scope.effect(() => {
       const hotkey = process.platform === 'darwin'
-        ? createHotkeyService({ dataDir, logger: ctx.logger })
+        ? createHotkeyService({
+          dataDir,
+          logger: ctx.logger,
+          hotkeys: {
+            continuous: runtime.store.settings.hotkeyContinuous,
+            single: runtime.store.settings.hotkeySingle,
+          },
+        })
         : null
       const disposeRoutes = registerRoutes(scope.webServer, runtime, ctx.logger, hotkey)
       return () => {

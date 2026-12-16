@@ -335,5 +335,16 @@ test('hotkey service reports unavailable platforms without spawning a helper', (
   assert.equal(snap.active, false)
   assert.match(snap.message, /macOS/)
   assert.equal(snap.shortcuts.continuous, 'Control+Option+Space')
+  assert.equal(typeof service.updateHotkeys, 'function')
+  service.dispose()
+})
+
+test('hotkey service normalizes updated combos and rejects conflicts', async () => {
+  const service = createHotkeyService({ platform: 'linux', autoStart: false })
+  const updated = await service.updateHotkeys({ continuous: 'ctrl+alt+v', single: 'Command+Shift+F8' })
+  assert.equal(updated.shortcuts.continuous, 'Control+Option+V')
+  assert.equal(updated.shortcuts.single, 'Shift+Command+F8')
+  await assert.rejects(() => service.updateHotkeys({ continuous: 'Control+Option+V', single: 'ctrl+alt+v' }), /不同/)
+  assert.equal(service.snapshot().shortcuts.continuous, 'Control+Option+V')
   service.dispose()
 })

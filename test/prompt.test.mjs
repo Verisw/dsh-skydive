@@ -35,3 +35,13 @@ test('prompt builder trims, caps, and returns empty for blank input', () => {
   assert.ok(long.length < 6000)
   assert.ok(long.includes('…') === false)
 })
+
+test('privacy mode is stated in full and steer prompts', () => {
+  const full = buildSkydivePrompt('整理桌面', { mouseSpeed: 'normal' }, { privacyMode: true })
+  assert.match(full, /隐私模式（HUD）/)
+  assert.match(full, /实时看屏、预览和鲸鱼娘麦克风已关闭/)
+  const steer = buildSkydivePrompt('改成只打开文件', { mouseSpeed: 'normal' }, { running: true, privacyMode: true })
+  assert.match(steer, /实时转舵/)
+  assert.match(steer, /隐私模式（HUD）/)
+  assert.doesNotMatch(buildSkydivePrompt('整理桌面', {}, { privacyMode: false }), /隐私模式（HUD）/)
+})

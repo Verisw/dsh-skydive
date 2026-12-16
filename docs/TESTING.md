@@ -10,19 +10,20 @@ SKYDIVE_LIVE_CAPTURE=1 npm test
 npm run verify
 ```
 
-当前 `node:test` 覆盖 31 项：
+当前 `node:test` 覆盖 37 项：
 
-- `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）。
+- `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；自定义热键规范化/去重/持久化；隐私模式强制关闭看屏并持久化；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）。
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
-- `host.test.mjs`：状态/配置/抓帧/清理 4 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
-- `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入、敏感操作确认、空输入与长度上限。
+- `host.test.mjs`：状态/配置/抓帧/清理 4 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；`updateHotkeys` 规范化更新与冲突拒绝；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
+- `hotkey-keys.test.mjs`：快捷键别名规范化（ctrl/alt/cmd、字母/数字/Space/F1–F12、修饰键顺序）、非法/不安全组合拒绝（仅 Shift+字母、Enter、未知修饰键）、键盘事件到规范组合的映射与显示格式（⌃⌥Space）。
+- `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入、隐私模式说明注入（完整/转舵）、敏感操作确认、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
 已记录结果（2026-12-16，最终版）：
 
-- `SKYDIVE_LIVE_CAPTURE=1 npm test`：**31 pass / 0 fail**。
+- `SKYDIVE_LIVE_CAPTURE=1 npm test`：**37 pass / 0 fail**。
 - 真实抓屏测试首次编译 Swift 助手并返回 1920×1080 JPEG；临时文件在读取后删除。
 - 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
 
@@ -34,7 +35,7 @@ npm run test:ui
 npm run verify
 ```
 
-`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable、`/api/skydive/*`（含 `command`/`cancel`、`hotkey`）以及 DSH 语音 Remote（`remote.speech.catalog/transcribe`）；角色素材由 esbuild 的 `dataurl` loader 在构建时打进测试包。屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。无头 Chrome 以 `--use-fake-device-for-media-stream` 与 `--use-file-for-fake-audio-capture` 提供确定性假麦克风：假音频含 1.0/0.8/0.9 s 的 330 Hz 音段与 >0.9 s 的静音间隔；单次录音走 `getUserMedia → MediaRecorder → AudioContext.decodeAudioData → OfflineAudioContext → encodeWave`，持续跟航走常驻 Web Audio PCM/VAD → `encodeWave`。夹具还用假 `EventSource` 模拟宿主热键 SSE。角色主图使用仓库内置原创 Q 版立绘，加载失败回退到内置矢量 SVG；不模拟或请求第三方挂件角色图片。测试运行 **22 项检查**：
+`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable、`/api/skydive/*`（含 `command`/`cancel`、`hotkey`、`config`）以及 DSH 语音 Remote（`remote.speech.catalog/transcribe`）；角色素材由 esbuild 的 `dataurl` loader 在构建时打进测试包。`pluginNavigation` 夹具记录 `openItem('ui-cua')` 调用。屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。无头 Chrome 以 `--use-fake-device-for-media-stream` 与 `--use-file-for-fake-audio-capture` 提供确定性假麦克风：假音频含 1.0/0.8/0.9 s 的 330 Hz 音段与 >0.9 s 的静音间隔；单次录音走 `getUserMedia → MediaRecorder → AudioContext.decodeAudioData → OfflineAudioContext → encodeWave`，持续跟航走常驻 Web Audio PCM/VAD → `encodeWave`。夹具还用假 `EventSource` 模拟宿主热键 SSE。角色主图使用仓库内置原创 Q 版立绘，加载失败回退到内置矢量 SVG；不模拟或请求第三方挂件角色图片。测试运行 **23 项检查**：
 
 1. React + client.jsx 夹具可启动，没有 boot error。
 2. 折叠态鲸鱼娘胶囊可见，含「鲸鱼娘领航」「Skydive」。
@@ -47,19 +48,20 @@ npm run verify
 9. 点击语音按钮进入 `listening`，从假麦克风录制约 1.9 秒后停止；转写请求带 `providerId: 'deepseek-asr'`、`language: 'auto'`，base64 解码为合法 RIFF/WAVE、16 kHz、单声道、16-bit PCM 且含非零信号；转写文本插入 HUD 输入框，气泡提示已写入。
 10. 语音服务返回 `quota-exceeded` 时，气泡显示「额度或余额不足」的可操作提示，原草稿保持不变。
 11. 设置抽屉保存鼠标速度、刷新间隔、语音语言、自定义规则、语音自动发令；顶部速度 chip 同步。
-12. 关闭「看屏」后图片卸载并显示闭眼占位，再开恢复预览。
-13. 「清标注」清空 SVG 标注并更新气泡。
-14. 点预览画面触发 `cancel`，卡片进入 `paused`，气泡显示「船长接管」。
-15. 输入框内连按两次 Esc：第一次失焦，第二次取消任务。
-16. 红色停止键取消当前任务但不关闭面板。
-17. 按住顶栏拖动卡片，位置变化并写入 `localStorage`。
-18. 资源列表不含第三方角色图片请求（`dsh-whale`/`DSniang`）；模拟内置头像加载失败后，出现原创矢量 SVG 回退（`.sd-pilot-art .sd-tail`）并移除失败的 `<img>`；构建后的 bundle 不含第三方素材 URL 且包含内嵌的 `data:image/jpeg;base64,`。
-19. 假 SSE 发出全局 `continuous` 热键事件：HUD 进入持续跟航，无需点击麦克风；假音频自动切成至少两句并生成合法 WAV；首句以 queue 自动发令、第二句因任务运行中自动带「实时转舵」走 steer；再发一次热键停止后不再产生新转写。
-20. 收起按钮与 `Ctrl+Space` 可折叠/展开（真实窗口另有 `Cmd+Shift+Space` 兜底）。
-21. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
-22. 整个流程无未捕获页面异常或控制台错误。
+12. 录制/保存自定义热键并验证隐私模式：两个热键录制按钮分别按 `Control+Alt+V` 与 `Control+Shift+F8`，按钮显示 `⌃⌥V` / `⌃⇧F8`；重复组合被拒绝并提示「两个快捷键需要不同的组合」；点击「打开 DSH App 授权页」触发 `pluginNavigation.openItem('ui-cua')`；保存后配置写入示例后端（`Control+Option+V` / `Control+Shift+F8`）并更新底部快捷键提示。点击「隐私模式」后 `privacyMode=true` 且 `captureEnabled=false`，预览出现隐私盾、麦克风/看屏/持续跟航锁定；此时全局 `continuous` 热键事件不产生新转写；关闭隐私后看屏保持关闭，手动点「看屏」恢复为 `captureEnabled=true`。
+13. 关闭「看屏」后图片卸载并显示闭眼占位，再开恢复预览。
+14. 「清标注」清空 SVG 标注并更新气泡。
+15. 点预览画面触发 `cancel`，卡片进入 `paused`，气泡显示「船长接管」。
+16. 输入框内连按两次 Esc：第一次失焦，第二次取消任务。
+17. 红色停止键取消当前任务但不关闭面板。
+18. 按住顶栏拖动卡片，位置变化并写入 `localStorage`。
+19. 资源列表不含第三方角色图片请求（`dsh-whale`/`DSniang`）；模拟内置头像加载失败后，出现原创矢量 SVG 回退（`.sd-pilot-art .sd-tail`）并移除失败的 `<img>`；构建后的 bundle 不含第三方素材 URL 且包含内嵌的 `data:image/jpeg;base64,`。
+20. 假 SSE 发出全局 `continuous` 热键事件：HUD 进入持续跟航，无需点击麦克风；假音频自动切成至少两句并生成合法 WAV；首句以 queue 自动发令、第二句因任务运行中自动带「实时转舵」走 steer；再发一次热键停止后不再产生新转写。
+21. 收起按钮与 `Ctrl+Space` 可折叠/展开（真实窗口另有 `Cmd+Shift+Space` 兜底）。
+22. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
+23. 整个流程无未捕获页面异常或控制台错误。
 
-生成的合成截图在 [screenshot.png](screenshot.png)（由 `SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui` 更新）。它使用假会话、合成桌面和本仓库占位图标代替现有挂件的角色图，不含用户真实数据，可安全公开。
+生成的合成截图在 [screenshot.png](screenshot.png)（由 `SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui` 更新）。它使用假会话、合成桌面和本仓库内置的原创 Q 版立绘，不含用户真实数据，可安全公开。
 
 ## 三、实机端到端验收（DSH Desktop）
 
@@ -73,6 +75,7 @@ npm run verify
 | 鲸鱼娘状态 | 待命（蓝白常态）、领航（流汗+扫描线）、完成（闭眼笑+星星）、已停舵（叉叉眼）四种姿态在真实 DSH 中切换；客户端重载后旧的 working 播报不再误复活任务状态 | 通过 |
 | 角色外观 | 顶栏胶囊与展开 HUD 显示构建时内嵌的仓库原创 Q 版立绘「小澜 · 鲸鱼领航员」（蓝发白贝雷帽、大眼、白披肩）；展开面板为圆形水手徽章头像、环形光晕与白色对话气泡；真实 DSH 中已确认替换显示，无头夹具与构建产物确认无 `/dsh-whale/image.png`、`DSniang` 等第三方角色图片请求/地址；来源见 [ASSETS.md](ASSETS.md) | 通过（真实 DSH 截图 + 无头截图 + 构建检查） |
 | 持续跟航 / 全局热键 | 宿主热键服务已编译并启动 `skydive-hotkey`（两枚 Carbon 全局热键均注册成功，宿主进程运行）；向本地热键事件日志写入事件后，经宿主 SSE 实时唤醒 HUD：出现「持续跟航中」、粉色麦克风/停止跟航按钮与开启提示；再次事件后恢复待命并释放麦克风。先把 Finder 切到前台（DSH 失焦）再触发 `continuous` 事件，再切回 DSH 确认 HUD 已进入持续跟航 —— 验证后台唤醒。自动化工具不能向系统全局热键注入物理按键（shell 无辅助功能授权，`osascript`/CGEvent 被系统拒绝），因此真实手指按 `⌃⌥Space` 仍建议人工确认；连续语音在后台的自动转写/发令链路由无头夹具完整验证。**后台指 DSH 仍运行但窗口失焦或最小化；退出 DSH 应用后不会继续。** | 通过（热键助手注册 + SSE 后台事件管线 / 无头自动收音发令；物理按键未自动注入） |
+| 自定义快捷键 / 隐私模式 / App 授权入口 | 新参数版 `skydive-hotkey` 在真实宿主中重新编译并以 `log Control+Option+Space Control+Option+M` 启动；另用独立冒烟进程验证自定义 `Control+Option+V` / `Control+Shift+F8` 可注册并输出 ready。无头 UI 夹具完整验证录制、别名规范化、重复冲突拒绝、保存、隐私模式锁定看屏/麦克风/持续跟航与热键拦截、退出隐私后手动恢复看屏，以及 `pluginNavigation.openItem('ui-cua')` 入口。DSH 官方 `dsh-cua` 源码确认 App 授权按 App 持久化为 `always`（UI 文案「始终允许」），没有全局通配授权接口；HUD 设置增加按钮直达该页并给出说明。**真实 DSH 中点击录制/隐私按钮未自动化执行**，由夹具覆盖；实际物理按键仍建议人工确认。 | 通过（真实宿主 helper 编译/启动 + 自定义参数冒烟 + 无头 UI 全流程；真实界面点击未自动化） |
 | 指令发送 | 在真实 HUD 输入任务并回车；主会话出现完整 `[Skydive 实时桌面协作 · 鲸鱼娘领航]` 消息；HUD 切到「领航中」，按钮变「转舵」，出现停止键与扫描线 | 通过 |
 | 工具链 | 当前会话 Agent 收到 steer 后实际调用 `skydive_say`（开始计时）与 `skydive_annotate`（中央青色圆圈）；HUD 气泡实时显示播报，预览出现圆圈，页脚显示「鲸鱼娘标了 1 处」；「清标注」后圆圈消失 | 通过 |
 | 真正桌面操作 | 测试任务要求打开计算器；用 `/usr/bin/open -a Calculator` 成功拉起（进程存在）并随后退出，`skydive_say(done)` 让 HUD 显示完成。**注意**：`cua.getApp('com.apple.calculator').launch()` 在 CUA/DSH 授权等待中超时 120 秒（未出现用户确认），所以「CUA 启动新应用」本身未完成验证；CUA 的窗口截图、窗口定向点击/输入在同日流程中均实际可用 | 部分通过 |
@@ -93,11 +96,12 @@ npm run verify
 7. **语音原先依赖浏览器 Web Speech API，在 Electron 里没有可用识别接口**：现改为 DSH 官方「语音输入」的授权 Remote：可选获取 `remote.speech`（通过 `ctx.get('remote.speech')`，不让插件强依赖语音 Bundle），用 `MediaRecorder + AudioContext + OfflineAudioContext` 录成 16 kHz 单声道 16-bit PCM WAV，调用 `catalog()` 确认所选 Provider 为 `ready/standby`，再调用 `transcribe({audioBase64, providerId, language})`。真实 HUD 已验证录音开始/停止与云端往返（静音返回空文本），无控制台报错；官方 Plugin 未启用或未登录/未下载本地模型时给出中文指引并保留键盘输入。
 8. **直接复用现有挂件的鲸鱼娘立绘有素材授权顾虑**：v0.1.2 曾运行时引用 `dsh-whale-widget` 的 `/dsh-whale/image.png`；v0.2.1 起移除该引用，改为本仓库原创设计的「小澜 · 鲸鱼领航员」内联 SVG（蓝莓渐变发、水手贝雷帽、导航耳机、海军披肩、海玻璃领结、罗盘舵轮和鲸尾），不再请求任何第三方角色图片，代码与美术素材均在 MIT 仓库内。
 9. **手绘内联 SVG 风格偏简陋，而且在线素材授权需要逐一核实**：v0.2.1 的矢量立绘被反馈不够好看；调研中发现的「Grokbot 风鲸鱼娘」虽被第三方图库标为 MIT，但原始 GitHub issue 与资源库 README 表明社区投稿不包含在代码 MIT 许可内，不能直接拿来用。v0.3.0 改为用本项目自己的文本提示通过 Pollinations flux 生成原创 Q 版立绘，裁切后作为仓库内置素材 `assets/whale-navigator.jpg`，构建时内嵌进客户端包（宿主另提供 `/api/skydive/avatar` 静态镜像）；来源和提示词记录在 [ASSETS.md](ASSETS.md)。矢量 SVG 只作为图片加载失败时的回退，不再请求任何第三方角色图片。
+10. **快捷键写死、每次点麦克风/看屏隐私与 DSH App 反复授权**：v0.4.0 给设置抽屉增加两个「录制快捷键」按钮（Control/Option/Shift/Command + 字母/数字/Space/F1–F12，至少含 Control/Option/Command 之一，两键不同），保存时写进插件设置并调用宿主 `hotkey.updateHotkeys()` 重编译/重载 Carbon 助手；新增 HUD「隐私模式」一键停看屏、清预览、停持续跟航/单次录音、中止转写并锁定麦克风/看屏/持续跟航，发令提示同时声明 HUD 隐私边界。DSH 官方 Computer Use 的 App 授权按 App 保存，用户在授权卡点一次「始终允许」后跨会话免问；官方没有全 App 通配放行，HUD 设置里提供「打开 DSH App 授权页」直达入口，不绕过 DSH 授权层。
 
 ## 四、发布前检查
 
 - [x] 解锁桌面后回填实机结果
-- [x] `SKYDIVE_LIVE_CAPTURE=1 npm run verify` 全部通过（31 单元/契约 + 22 无头 UI 检查 + 包卫生）
+- [x] `SKYDIVE_LIVE_CAPTURE=1 npm run verify` 全部通过（37 单元/契约 + 23 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
 - [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致

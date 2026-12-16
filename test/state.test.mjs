@@ -32,6 +32,16 @@ test('settings defaults, bounds and persistence', () => {
   assert.throws(() => store.updateSettings({ mouseSpeed: 'warp' }), /mouseSpeed/)
   assert.throws(() => store.updateSettings({ captureEnabled: 'yes' }), /captureEnabled/)
   assert.throws(() => store.updateSettings({ voiceLang: 'not a language!' }), /voiceLang/)
+  const secured = store.updateSettings({ privacyMode: true, hotkeyContinuous: 'ctrl+alt+v', hotkeySingle: 'Control+Shift+F8' })
+  assert.equal(secured.privacyMode, true)
+  assert.equal(secured.captureEnabled, false, 'privacy mode forces screen capture off')
+  assert.equal(secured.hotkeyContinuous, 'Control+Option+V')
+  assert.equal(secured.hotkeySingle, 'Control+Shift+F8')
+  assert.equal(createSkydiveStore({ dataDir: dir, platform: 'darwin' }).settings.hotkeyContinuous, 'Control+Option+V')
+  assert.throws(() => store.updateSettings({ hotkeySingle: 'Control+Option+V' }), /需要与持续跟航快捷键不同/)
+  assert.throws(() => store.updateSettings({ hotkeyContinuous: 'Control+Option+Enter' }), /按键/)
+  assert.throws(() => store.updateSettings({ hotkeyContinuous: 'Shift+A' }), /至少包含/)
+  assert.throws(() => store.updateSettings({ privacyMode: 'yes' }), /privacyMode/)
   assert.equal(resolveDshHome({ DSH_HOME: '/custom/dsh' }, '/home/x'), '/custom/dsh')
   assert.equal(resolveDshHome({}, '/home/x'), '/home/x/.dsh')
 })
@@ -43,6 +53,16 @@ test('corrupt settings file falls back to defaults and can be repaired', () => {
   assert.deepEqual(store.snapshot().settings, DEFAULT_SETTINGS)
   store.updateSettings({ voiceLang: 'en-US' })
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).voiceLang, 'en-US')
+})
+
+test('custom hotkey values survive reload and duplicate persisted hotkeys are repaired', () => {
+  const dir = tempDir()
+  const store = createSkydiveStore({ dataDir: dir, platform: 'darwin' })
+  store.updateSettings({ hotkeyContinuous: 'Alt+Command+K', hotkeySingle: 'Control+Option+F6' })
+  const reloaded = createSkydiveStore({ dataDir: dir, platform: 'darwin' })
+  assert.equal(reloaded.settings.hotkeyContinuous, 'Option+Command+K')
+  assert.equal(reloaded.settings.hotkeySingle, 'Control+Option+F6')
+  assert.throws(() => normalizeSettings({ hotkeyContinuous: 'Control+Option+M', hotkeySingle: 'Control+Option+M' }, {}), /需要与持续跟航快捷键不同/)
 })
 
 test('annotation normalization accepts normalized units and percentages', () => {

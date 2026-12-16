@@ -1,18 +1,66 @@
 import Carbon
 import Foundation
 
-// Registers two macOS system-wide hotkeys and appends one event name per
-// keypress to the log file supplied by the DSH host plugin:
-//   Control+Option+Space -> "continuous" (toggle continuous voice follow mode)
-//   Control+Option+M     -> "single"     (toggle one-shot voice recording)
-// The helper is intentionally tiny and has no UI; the host owns its lifetime.
+// Registers two user-configurable macOS system-wide hotkeys and appends one
+// event name per keypress to the log file supplied by the DSH host plugin:
+//   skydive-hotkey <log-path> <continuous-combo> <single-combo>
+// Example: skydive-hotkey events.log "Control+Option+Space" "Control+Option+M"
+// The helper is a tiny UI-less process; the host owns its lifetime.
 
 let args = CommandLine.arguments
-guard args.count >= 2 else {
-    FileHandle.standardError.write(Data("usage: skydive-hotkey <event-log-path>\n".utf8))
+guard args.count >= 4 else {
+    FileHandle.standardError.write(Data("usage: skydive-hotkey <event-log-path> <continuous-combo> <single-combo>\n".utf8))
     exit(2)
 }
 let logPath = args[1]
+let continuousCombo = args[2]
+let singleCombo = args[3]
+
+let keyCodes: [String: Int] = [
+    "a": kVK_ANSI_A, "s": kVK_ANSI_S, "d": kVK_ANSI_D, "f": kVK_ANSI_F, "h": kVK_ANSI_H,
+    "g": kVK_ANSI_G, "z": kVK_ANSI_Z, "x": kVK_ANSI_X, "c": kVK_ANSI_C, "v": kVK_ANSI_V,
+    "b": kVK_ANSI_B, "q": kVK_ANSI_Q, "w": kVK_ANSI_W, "e": kVK_ANSI_E, "r": kVK_ANSI_R,
+    "y": kVK_ANSI_Y, "t": kVK_ANSI_T, "o": kVK_ANSI_O, "u": kVK_ANSI_U, "i": kVK_ANSI_I,
+    "p": kVK_ANSI_P, "l": kVK_ANSI_L, "j": kVK_ANSI_J, "k": kVK_ANSI_K, "n": kVK_ANSI_N,
+    "m": kVK_ANSI_M,
+    "0": kVK_ANSI_0, "1": kVK_ANSI_1, "2": kVK_ANSI_2, "3": kVK_ANSI_3, "4": kVK_ANSI_4,
+    "5": kVK_ANSI_5, "6": kVK_ANSI_6, "7": kVK_ANSI_7, "8": kVK_ANSI_8, "9": kVK_ANSI_9,
+    "space": kVK_Space,
+    "f1": kVK_F1, "f2": kVK_F2, "f3": kVK_F3, "f4": kVK_F4, "f5": kVK_F5, "f6": kVK_F6,
+    "f7": kVK_F7, "f8": kVK_F8, "f9": kVK_F9, "f10": kVK_F10, "f11": kVK_F11, "f12": kVK_F12,
+]
+
+func parseCombo(_ combo: String) -> (key: UInt32, modifiers: UInt32)? {
+    let parts = combo.split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    guard parts.count >= 2, let keyName = parts.last?.lowercased(), let keyCode = keyCodes[keyName] else { return nil }
+    var mask: UInt32 = 0
+    var hasAnchorModifier = false
+    for raw in parts.dropLast() {
+        switch raw.lowercased() {
+        case "control", "ctrl": mask |= UInt32(controlKey); hasAnchorModifier = true
+        case "option", "alt", "opt": mask |= UInt32(optionKey); hasAnchorModifier = true
+        case "shift": mask |= UInt32(shiftKey)
+        case "command", "cmd", "meta": mask |= UInt32(cmdKey); hasAnchorModifier = true
+        default: return nil
+        }
+    }
+    guard hasAnchorModifier else { return nil }
+    return (UInt32(keyCode), mask)
+}
+
+guard let continuous = parseCombo(continuousCombo) else {
+    FileHandle.standardError.write(Data("invalid continuous hotkey: \(continuousCombo)\n".utf8))
+    exit(3)
+}
+guard let single = parseCombo(singleCombo) else {
+    FileHandle.standardError.write(Data("invalid single hotkey: \(singleCombo)\n".utf8))
+    exit(3)
+}
+if continuousCombo == singleCombo {
+    FileHandle.standardError.write(Data("hotkey combinations must differ\n".utf8))
+    exit(3)
+}
+
 let fileManager = FileManager.default
 if !fileManager.fileExists(atPath: logPath) {
     fileManager.createFile(atPath: logPath, contents: Data(), attributes: [.posixPermissions: 0o600])
@@ -55,38 +103,37 @@ let installStatus = InstallEventHandler(
 )
 if installStatus != noErr {
     FileHandle.standardError.write(Data("hotkey handler install failed: \(installStatus)\n".utf8))
-    exit(3)
+    exit(4)
 }
 
-let modifiers = UInt32(controlKey | optionKey)
 let signature = OSType(0x4453484B) // 'DSHK'
 
 var continuousRef: EventHotKeyRef?
 let continuousStatus = RegisterEventHotKey(
-    UInt32(kVK_Space),
-    modifiers,
+    continuous.key,
+    continuous.modifiers,
     EventHotKeyID(signature: signature, id: 1),
     GetApplicationEventTarget(),
     0,
     &continuousRef
 )
 if continuousStatus != noErr {
-    FileHandle.standardError.write(Data("continuous hotkey registration failed: \(continuousStatus)\n".utf8))
-    exit(4)
+    FileHandle.standardError.write(Data("continuous hotkey registration failed: \(continuousStatus) (\(continuousCombo))\n".utf8))
+    exit(5)
 }
 
 var singleRef: EventHotKeyRef?
 let singleStatus = RegisterEventHotKey(
-    UInt32(kVK_ANSI_M),
-    modifiers,
+    single.key,
+    single.modifiers,
     EventHotKeyID(signature: signature, id: 2),
     GetApplicationEventTarget(),
     0,
     &singleRef
 )
 if singleStatus != noErr {
-    FileHandle.standardError.write(Data("single hotkey registration failed: \(singleStatus)\n".utf8))
-    exit(5)
+    FileHandle.standardError.write(Data("single hotkey registration failed: \(singleStatus) (\(singleCombo))\n".utf8))
+    exit(6)
 }
 
 print("ready")
