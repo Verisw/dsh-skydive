@@ -68,6 +68,7 @@ In short: **DSH already provides plugins for pets, bookkeeping, voice, and deskt
 - **DeepSeek streaming quick answers (L2 core)**: The star button in the HUD header opens a streaming panel where the host calls DSH's official `ctx.llm.stream` (`deepseek-official` / `deepseek-flash`, default `reasoningEffort: low`, 512 output-token cap, compact system prompt) and streams NDJSON tokens without a DSH Agent turn. The panel shows time-to-first-token, completion time and output tokens; it never pretends to perform desktop actions. `GET /api/skydive/pilot/stream` reports availability and `POST` streams the answer.
 - **DeepSeek multi-round screen-aware action loop (L2 + native L0)**: The `执行` button sends `mode:'act'`, exposing `skydive_local_action(utterances)` and `skydive_desktop_action(click/move/drag/scroll/key/type)`. Each round the model can return tool calls or 1–4 ordered local phrases; the host validates the entire round before executing any side effect, captures a fresh screenshot, and continues deciding for up to 4 rounds (≤8 actions/round, ≤16 total), streaming the final report when no tool call remains. NDJSON emits `action`/`desktop-action` events. Desktop coordinates use actual latest-screenshot pixels; pilot key tool is limited to Enter/Tab/Space/Delete/Esc/arrows (optional shift); sensitive actions require user confirmation and handoff to DSH. Native input needs Accessibility permission and returns structured errors otherwise.
 - **Native macOS input/state helper (L0/L1 foundation)**: A lazily compiled Swift helper (`native/skydive-input.swift` → `~/.dsh/skydive/bin/skydive-input`) and JS bridge validate arguments on both sides and support foreground state, running apps, mouse move/click/drag/scroll, Unicode typing and modifier-key shortcuts via argument arrays. Missing Accessibility permission returns structured `accessibility-required` without pretending success. Owner-only `GET /api/skydive/screen-state` exposes a compact local state card.
+- **Permission onboarding & local state card**: Opening the pilot panel reads `/api/skydive/screen-state` and shows the foreground app plus Accessibility status; when untrusted it offers an `打开辅助功能设置` button that opens the macOS Accessibility privacy pane via the local instant lane. The DeepSeek action loop prepends the compact foreground/window/focus state card to its request to reduce reliance on screenshots alone.
 - **Takeover and stop**: preview click, “接管”, stop button, or Esc twice within one second.
 
 ### Voice and continuous follow
@@ -235,7 +236,7 @@ SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui   # update docs/screenshot.png
 npm run verify      # build + unit + package hygiene + UI fixture
 ```
 
-Baseline (v0.5.13): **59 unit/contract tests + 27 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
+Baseline (v0.5.14): **59 unit/contract tests + 27 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
 
 ## Project layout
 

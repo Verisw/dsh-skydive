@@ -1807,6 +1807,12 @@ var STYLES = `
 .sd-pilot-row button:hover { background: rgba(105, 180, 255, .22); }
 .sd-pilot-row button:disabled { opacity: .45; cursor: default; }
 .sd-pilot-action { font-size: 10.5px; color: #9ce8c8; background: rgba(33, 120, 92, .16); border: 1px solid rgba(100, 225, 172, .24); border-radius: 8px; padding: 5px 8px; line-height: 1.5; word-break: break-word; }
+.sd-pilot-device-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; line-height: 1.5; }
+.sd-pilot-device { color: #b9cfe9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-trust.ok { color: #8fe7c0; }
+.sd-trust.warn { color: #ffcc7a; }
+.sd-link-btn { flex: none; border: 1px solid rgba(255, 204, 122, .35); background: rgba(255, 204, 122, .1); color: #ffe0a8; border-radius: 8px; padding: 3px 8px; font-size: 10px; cursor: pointer; white-space: nowrap; }
+.sd-link-btn:hover { background: rgba(255, 204, 122, .18); }
 .sd-hotkey-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .sd-hotkey-grid .sd-hotkey-stop { grid-column: 1 / -1; }
 .sd-hotkey-btn { width: 100%; text-align: center; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(127, 201, 255, .24); background: rgba(4, 14, 34, .74); color: #dff5ff; font-size: 12px; font-weight: 650; letter-spacing: .04em; cursor: pointer; }
@@ -1913,6 +1919,7 @@ function WhaleSkydive(props) {
   const [pilotMeta, setPilotMeta] = (0, import_react.useState)(null);
   const [pilotWithScreen, setPilotWithScreen] = (0, import_react.useState)(true);
   const [pilotAction, setPilotAction] = (0, import_react.useState)("");
+  const [pilotDevice, setPilotDevice] = (0, import_react.useState)(null);
   const cardRef = (0, import_react.useRef)(null);
   const textareaRef = (0, import_react.useRef)(null);
   const dragRef = (0, import_react.useRef)(null);
@@ -2495,6 +2502,31 @@ function WhaleSkydive(props) {
       setPilotBusy(false);
     }
   }, [pilotDraft, pilotWithScreen, say]);
+  const openAccessibilitySettings = (0, import_react.useCallback)(async () => {
+    try {
+      await fetch("/api/skydive/command", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionId: "pilot-ui", text: "打开辅助功能设置", displayText: "打开辅助功能设置", mode: "queue" })
+      });
+    } catch {
+    }
+  }, []);
+  (0, import_react.useEffect)(() => {
+    if (!showPilot) return void 0;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/skydive/screen-state");
+        const data = await safeJson(response);
+        if (!cancelled && response.ok && data.ok) setPilotDevice(data.state || null);
+      } catch {
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showPilot]);
   (0, import_react.useEffect)(() => {
     historyOpenRef.current = showHistory;
     if (showHistory) void loadHistory();
@@ -3652,6 +3684,22 @@ function WhaleSkydive(props) {
           { className: "sd-pilot-meta", "data-testid": "skydive-pilot-meta" },
           pilotMeta ? `${pilotMeta.model || "deepseek-flash"} · 推理 ${pilotMeta.reasoningEffort || "low"} · 首字 ${pilotMeta.firstTokenMs ?? "…"}ms · 完成 ${pilotMeta.elapsedMs ?? "…"}ms${pilotMeta.usage?.outputTokens !== void 0 ? ` · ${pilotMeta.usage.outputTokens} 输出 tokens` : ""}${pilotMeta.screen ? ` · 看屏 ${pilotMeta.screen.width}×${pilotMeta.screen.height}` : ""}` : "直连 ctx.llm.stream（DeepSeek，低推理强度），逐字返回，不经过 DSH Agent 回合。"
         ),
+        pilotDevice ? h(
+          "div",
+          { className: "sd-pilot-device-row" },
+          h(
+            "span",
+            { className: "sd-pilot-device", "data-testid": "skydive-pilot-state" },
+            `前台：${pilotDevice.appName || "未知"}${pilotDevice.windowTitle ? `《${pilotDevice.windowTitle}》` : ""}`,
+            pilotDevice.trusted === true ? h("span", { className: "sd-trust ok" }, " · 原生键鼠已授权") : h("span", { className: "sd-trust warn" }, " · 原生键鼠未授权（辅助功能）")
+          ),
+          pilotDevice.trusted === true ? null : h("button", {
+            type: "button",
+            className: "sd-link-btn",
+            "data-testid": "skydive-pilot-accessibility",
+            onClick: () => void openAccessibilitySettings()
+          }, "打开辅助功能设置")
+        ) : null,
         h(
           "div",
           { className: "sd-pilot-output", "data-testid": "skydive-pilot-output" },

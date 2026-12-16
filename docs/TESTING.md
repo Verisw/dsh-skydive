@@ -16,15 +16,15 @@ npm run verify
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
 - `host.test.mjs`：状态/配置/抓帧/清理/最近发令/DeepSeek 快答状态与流式 6 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；`/api/skydive/clear` 支持 `annotationId` 只删除指定标注且保留其它标注与播报；`/api/skydive/history` 读取/清除本地历史并拒绝非 Owner；命令成功后记录用户展示原文（不记录完整系统提示词）、取消时把该会话最近一条已发令标为已取消；本机秒办路由（命中「打开计算器」时不调用 agent/CUA、返回 quick 气泡消息并记入历史；本地秒办失败时自动回退到 followup 完整提示词）；`/api/skydive/pilot/stream` 状态/NDJSON 流（start/delta/done、耗时与 usage）、Owner-only、空输入 400、LLM 缺失 503；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；`updateHotkeys` 规范化更新三个组合并拒绝任意重复；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
 - `hotkey-keys.test.mjs`：快捷键别名规范化（ctrl/alt/cmd、字母/数字/Space/Period/F1–F12、修饰键顺序）、非法/不安全组合拒绝（仅 Shift+字母、Enter、未知修饰键）、键盘事件到规范组合的映射与显示格式（⌃⌥Space、⇧⌘.）。
-- `quick-actions.test.mjs`：严格整句解析本机秒办指令（中文/英文 App 别名、网站直达、Bing/百度/Google 搜索、下载/桌面/文稿文件夹、URL、静音/取消静音、音量 0–100 与相对音量步进、时间/日期/星期、macOS System Events 白名单快捷键如复制/重做/回车/最小化窗口）；模糊/含注入/超长/非 http(s) 输入返回 null 交给 Agent；执行器只用参数数组调用 macOS `/usr/bin/open` 与 `/usr/bin/osascript`，相对音量先读取当前值并夹取到 0–100，按键动作验证固定 key/mods 后生成 AppleScript，非法 key/mods 返回 null，失败返回 `ok:false` 供宿主回退。
+- `quick-actions.test.mjs`：严格整句解析本机秒办指令（中文/英文 App 别名、网站直达、Bing/百度/Google 搜索、下载/桌面/文稿文件夹、URL、静音/取消静音、音量 0–100 与相对音量步进、时间/日期/星期、macOS System Events 白名单快捷键如复制/重做/回车/最小化窗口、`打开辅助功能设置` 直达 macOS 隐私授权面板）；模糊/含注入/超长/非 http(s) 输入返回 null 交给 Agent；执行器只用参数数组调用 macOS `/usr/bin/open` 与 `/usr/bin/osascript`，相对音量先读取当前值并夹取到 0–100，按键动作验证固定 key/mods 后生成 AppleScript，非法 key/mods 返回 null，失败返回 `ok:false` 供宿主回退。
 - `native-input.test.mjs`：macOS 原生输入包装器的坐标/按钮/次数/拖拽时长/滚动整数/keyCode/修饰键/文本长度与 NUL 校验（非法参数在 helper 调用前拒绝）；move/click/drag/scroll/key/type/state/windows argv 与 executeDesktopAction 分发；helper 结构化错误与 malformed/throw 解析；真实编译 Swift helper 并运行只读 `state`/`windows` 冒烟，断言可信状态与已运行 DeepSeek Harness。
-- `deepseek-stream.test.mjs`：`ctx.llm.stream` 请求形状（`deepseek-official`/`deepseek-flash`/默认 low reasoning/512 输出上限/紧凑 system/用户消息）、text-delta 增量与首字/完成耗时、usage 透传、终止错误/中止/抛出 TRANSPORT、缺失服务/空输入/空响应、懒查 LLM 服务与推理强度覆盖；看屏流式：真实抓屏返回的 JPEG buffer 经 `attachments.saveImage` 保存为附件、用户消息含 `{type:'image', attachment}`、结果带截图尺寸，缺失看屏服务/capture 失败返回结构化错误；tool schema 透传与 `tool-call-delta` 组装；动作循环：暴露 `skydive_local_action` 与 `skydive_desktop_action` → 白名单 quickRunner 或注入 desktopRunner 执行 → `action`/`desktop-action` 事件 → 重新抓屏并继续多轮决策；最多 4 个有序短语整批预校验后按序执行、原生动作多轮（click → 重新抓屏 → type → 重新抓屏 → 文本汇报）、maxRounds 截断后的结果汇总；禁用桌面 keyCode/修饰键与同一轮中任一非法动作都会在整轮执行前拒绝；无工具调用直接回复、未知动作 unsupported-action、非法 JSON invalid-action-arguments、超过数量 too-many-actions 均在执行前拒绝。
+- `deepseek-stream.test.mjs`：`ctx.llm.stream` 请求形状（`deepseek-official`/`deepseek-flash`/默认 low reasoning/512 输出上限/紧凑 system/用户消息）、text-delta 增量与首字/完成耗时、usage 透传、终止错误/中止/抛出 TRANSPORT、缺失服务/空输入/空响应、懒查 LLM 服务与推理强度覆盖；看屏流式：真实抓屏返回的 JPEG buffer 经 `attachments.saveImage` 保存为附件、用户消息含 `{type:'image', attachment}`、结果带截图尺寸，缺失看屏服务/capture 失败返回结构化错误；tool schema 透传与 `tool-call-delta` 组装；动作循环：暴露 `skydive_local_action` 与 `skydive_desktop_action` → 白名单 quickRunner 或注入 desktopRunner 执行 → `action`/`desktop-action` 事件 → 重新抓屏并继续多轮决策；最多 4 个有序短语整批预校验后按序执行、原生动作多轮（click → 重新抓屏 → type → 重新抓屏 → 文本汇报）、maxRounds 截断后的结果汇总；禁用桌面 keyCode/修饰键与同一轮中任一非法动作都会在整轮执行前拒绝；注入 stateReader 时提示词带本地状态卡（前台应用/bundleId/窗口）；无工具调用直接回复、未知动作 unsupported-action、非法 JSON invalid-action-arguments、超过数量 too-many-actions 均在执行前拒绝。
 - `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入（「快」模式包含同一轮 `cua_run_code` 批量执行/优先键盘快捷键/避免同状态重复截图/减少播报与标注回合，同时保留敏感动作确认）、隐私模式说明注入（完整/转舵）、敏感操作确认、只依据最新截图/不猜坐标/不重复过期点击、船长接管与键鼠释放规则、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v0.5.13）：
+已记录结果（v0.5.14）：
 
 - 标准验证：单元/契约 58 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **27 项全过**，包卫生检查通过。
 - 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 59 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
@@ -64,7 +64,7 @@ npm run verify
 21. 收起按钮与 `Ctrl+Space` 可折叠/展开（真实窗口另有 `Cmd+Shift+Space` 兜底）。
 22. 点击顶栏历史按钮加载最近发令：最新一条是已取消的转舵「把设置打开」，列表只含用户原文、不含完整系统提示词；点击条目把它回填到输入框且不自动发送；清除记录后列表为空并显示空状态提示。
 23. 发出「打开计算器」时夹具返回本机秒办 quick 响应：气泡立即显示「秒开」，输入框清空、不触发 `prompt` 事件、不唤醒 Agent（running 保持 false）；打开最近发令可见该条标记为「秒办」。
-24. 点击顶栏星形按钮打开 DeepSeek 快答面板，「看屏截图」复选框默认选中；输入问题后夹具收到 `withScreen: true` 并返回 NDJSON 流：输出区逐字显示「你好，船长！」，指标区显示 `deepseek-flash`、首字 9ms、完成 42ms、6 输出 tokens；不触发 `prompt` 事件、不唤醒会话 Agent。
+24. 点击顶栏星形按钮打开 DeepSeek 快答面板，读取 screen-state 显示 `前台：DeepSeek Harness` 与 `原生键鼠未授权（辅助功能）` 并提供「打开辅助功能设置」按钮；「看屏截图」复选框默认选中；输入问题后夹具收到 `withScreen: true` 并返回 NDJSON 流：输出区逐字显示「你好，船长！」，指标区显示 `deepseek-flash`、首字 9ms、完成 42ms、6 输出 tokens；不触发 `prompt` 事件、不唤醒会话 Agent。
 25. 在快答面板输入「打开计算器」并点「执行」：夹具收到 `mode:'act'` 的请求，返回 `action` 事件与流式汇报；动作行显示「已执行：打开计算器 → 秒开 计算器 啦～」，输出区显示汇报文本，不触发 `prompt` 事件。
 26. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
 27. 整个流程无未捕获页面异常或控制台错误。
@@ -123,6 +123,7 @@ npm run verify
 24. **单次只能执行一个本地动作**：v0.5.11 将动作工具扩展为 `utterances` 有序数组（1–4 个），宿主先整批校验全部短语再顺序执行，逐个发 `action` 事件（index/total/utterance），`done.actions` 返回每一步结果；超量或任一短语不在白名单时在执行前整体拒绝。原 `utterance` 兼容保留。
 25. **缺少原生键鼠执行与本地状态卡**：v0.5.12 增加 `native/skydive-input.swift` + `lib/native-input.js`：前台状态/运行应用读取、鼠标移动/点击（左/右/1–3 次）/拖拽/滚动、Unicode 文本输入（≤1000）、修饰键快捷键；JS 与 Swift 双侧参数校验、参数数组调用；无辅助功能权限返回结构化 `accessibility-required`。新增 Owner-only `GET /api/skydive/screen-state` 返回前台/窗口/应用列表紧凑状态卡（测试用注入 stateReader 验证权限与 405）。
 26. **原生输入尚未接入流式动作闭环**：v0.5.13 将 `skydive_desktop_action`（click/move/drag/scroll/key/type）接入 DeepSeek `act`：最多 4 轮工具往返，每轮可返回多个调用（≤8 个动作/轮、整次≤16 个），执行后重新抓屏继续决策，满 4 轮或模型返回文本时输出汇报；同轮所有调用先整批校验（短语白名单、字段范围、仅开放导航 keyCode 与可选 shift），任一非法则不执行本轮任何动作；`desktop-action` 事件实时上报动作描述，`done.executed` 保留每一步类型/动作/结果；测试覆盖原生多轮 click→type→汇报、maxRounds 截断汇总、cmd 快捷键与非法 keyCode 整轮预拒绝。
+27. **辅助功能权限不可见且动作模型没有本地状态上下文**：v0.5.14 快答面板打开时加载 screen-state，显示前台应用与辅助功能授权状态，未授权提供一键 `打开辅助功能设置`（经本机秒办打开 macOS 隐私辅助功能面板）；DeepSeek act 每轮请求附带紧凑本地状态卡（前台应用/bundleId/窗口/焦点），测试覆盖状态卡注入与权限状态 UI。
 
 ## 四、发布前检查
 

@@ -18,6 +18,9 @@ test('quick-action parser strictly recognizes local instant desktop commands', (
   assert.deepEqual(parseQuickAction('小点声'), { kind: 'volume-step', delta: -10, message: '正在调低音量…' })
   assert.equal(parseQuickAction('音量调高 80'), null)
   assert.deepEqual(parseQuickAction('打开 GitHub'), { kind: 'open-url', url: 'https://github.com/', message: '秒开 GitHub 啦～' })
+  assert.deepEqual(parseQuickAction('打开辅助功能设置'), {
+    kind: 'open-url', url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility', message: '秒开 辅助功能设置 啦～',
+  })
   assert.deepEqual(parseQuickAction('打开下载文件夹'), {
     kind: 'open-path', target: path.join(os.homedir(), 'Downloads'), pathLabel: '下载文件夹', message: '秒开 下载文件夹 啦～',
   })
@@ -89,6 +92,11 @@ test('macOS folder, search and relative volume quick actions use safe local exec
   assert.equal(search.ok, true)
   assert.equal(calls[1].file, '/usr/bin/open')
   assert.equal(calls[1].args[0], 'https://www.google.com/search?q=' + encodeURIComponent('DeepSeek API'))
+
+  const accessibility = await runQuickAction(parseQuickAction('打开辅助功能设置'), { execImpl })
+  assert.deepEqual(accessibility, { ok: true, kind: 'open-url', message: '秒开 辅助功能设置 啦～' })
+  assert.deepEqual(calls[2].args, ['x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'])
+  calls.length = 2
 
   const louder = await runQuickAction(parseQuickAction('音量调高 20'), { execImpl })
   assert.deepEqual(louder, { ok: true, kind: 'volume-step', message: '音量已调到 55%～' })

@@ -229,6 +229,7 @@ test('DeepSeek act loop executes an allowlisted local action then streams a scre
     withScreen: true,
     onEvent: event => events.push(event),
     onDelta: (delta, full) => deltas.push([delta, full]),
+    stateReader: async () => ({ ok: true, appName: 'Finder', bundleId: 'com.apple.finder', windowTitle: 'Downloads' }),
     quickParser: utterance => utterance === '打开计算器' ? { kind: 'open-app', target: 'Calculator', message: '秒开 计算器 啦～' } : null,
     quickRunner: async action => { executed.push(action); return { ok: true, kind: action.kind, message: action.message } },
   })
@@ -245,6 +246,7 @@ test('DeepSeek act loop executes an allowlisted local action then streams a scre
   assert.equal(requests.length, 2)
   assert.equal(requests[0].tools[0].name, LOCAL_ACTION_TOOL.name)
   assert.equal(requests[0].tools[1].name, DESKTOP_ACTION_TOOL.name)
+  assert.match(requests[0].messages[0].content[0].text, /本地状态卡：当前前台：Finder \(com\.apple\.finder\)；窗口：Downloads/)
   assert.deepEqual(requests[1].tools, [LOCAL_ACTION_TOOL, DESKTOP_ACTION_TOOL])
   assert.match(requests[1].system, /skydive_desktop_action/)
   assert.match(requests[1].messages[0].content[0].text, /已执行步骤：\n1\. 打开计算器 → 秒开 计算器 啦～/)
