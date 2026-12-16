@@ -629,3 +629,74 @@ test('DeepSeek vision capture reuses attachment and OCR when screenshot bytes ar
   assert.equal(ocrCount, 2)
   assert.deepEqual(service.telemetry().capture, { captures: 3, cacheHits: 1, ocrRuns: 2 })
 })
+
+test('DeepSeek act omits repeated screenshots only when frame is unchanged and local text state is rich', async () => {
+  const buffer = Buffer.from([1, 2, 3, 4])
+  async function runScenario({ rich }) {
+    const requests = []
+    let captures = 0
+    let ocrCalls = 0
+    const service = createDeepSeekStreamService({
+      llm: {
+        stream(options) {
+          requests.push(options)
+          if (requests.length === 1) {
+            return (async function* () {
+              yield { type: 'tool-call-delta', index: 0, id: 'call-1', name: LOCAL_ACTION_TOOL.name, argumentsDelta: '{"utterance":"静音"}' }
+              yield { type: 'finish', reason: { kind: 'tool-calls' } }
+            })()
+          }
+          return (async function* () {
+            yield { type: 'text-delta', index: 0, text: '已静音，任务完成。' }
+            yield { type: 'finish', reason: { kind: 'stop' } }
+          })()
+        },
+      },
+      capture: {
+        capture: async () => ({ buffer, mediaType: 'image/jpeg', width: 100, height: 80, bytes: buffer.length, capturedAt: ++captures }),
+      },
+      getAttachments: () => ({ saveImage: async () => ({ id: 'att-1', mediaType: 'image/jpeg' }) }),
+      getOcr: rich
+        ? () => ({
+            recognizeBuffer: async () => {
+              ocrCalls += 1
+              return { ok: true, width: 100, height: 80, count: 6, lines: Array.from({ length: 6 }, (_, i) => ({ text: `line ${i}`, pixelX: 0, pixelY: i * 10, pixelWidth: 50, pixelHeight: 8 })) }
+            },
+          })
+        : undefined,
+    })
+    const result = await service.act('静音', {
+      withScreen: true,
+      quickParser: () => ({ kind: 'mute' }),
+      quickRunner: async () => ({ ok: true, message: '已静音' }),
+      stateReader: async () => ({
+        ok: true, appName: 'Test',
+        axElements: rich
+          ? [
+              { role: 'AXButton', title: 'A', x: 0, y: 0, width: 10, height: 10 },
+              { role: 'AXButton', title: 'B', x: 0, y: 20, width: 10, height: 10 },
+              { role: 'AXButton', title: 'C', x: 0, y: 40, width: 10, height: 10 },
+            ]
+          : [],
+      }),
+    })
+    return { result, requests, captures, ocrCalls, stats: service.telemetry() }
+  }
+
+  const rich = await runScenario({ rich: true })
+  assert.equal(rich.result.ok, true)
+  assert.equal(rich.requests.length, 2)
+  assert.equal(rich.requests[0].messages[0].content.length, 2, 'first round always attaches the screenshot')
+  assert.equal(rich.requests[1].messages[0].content.length, 1, 'unchanged rich-context follow-up omits the repeated image')
+  assert.equal(rich.requests[1].messages[0].content[0].type, 'text')
+  assert.match(rich.requests[1].messages[0].content[0].text, /本轮屏幕与上一轮完全相同，未重复附截图/)
+  assert.equal(rich.stats.imageOmittedRounds, 1)
+  assert.equal(rich.stats.capture.cacheHits, 1)
+  assert.equal(rich.ocrCalls, 1)
+
+  const poor = await runScenario({ rich: false })
+  assert.equal(poor.result.ok, true)
+  assert.equal(poor.requests[1].messages[0].content.length, 2, 'text-poor unchanged screen keeps the image for visual reasoning')
+  assert.equal(poor.requests[1].messages[0].content[1].type, 'image')
+  assert.equal(poor.stats.imageOmittedRounds, 0)
+})

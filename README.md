@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#兼容性与限制)
-[![Tests](https://img.shields.io/badge/tests-65%20unit%20%2B%2031%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/tests-66%20unit%20%2B%2031%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
 **[English](README.en.md) · [最新版本](https://github.com/Verisw/dsh-skydive/releases/latest) · [测试记录](docs/TESTING.md) · [素材说明](docs/ASSETS.md)**
 
@@ -85,6 +85,7 @@ DSH 已经有不少优秀能力，本插件**不重复造轮子，也不替换�
 - **语音直连快引擎 + 自动朗读（默认开启）**：实时交互是默认行为：单次按麦克风说话与全局持续跟航（VAD 自动分段 + DSH 语音转写）识别出的每句话都直接调用 DeepSeek `mode:'act'` 动作循环（不再发成 DSH 会话 prompt，不产生 Agent 回合）；动作/回答完成后自动通过 DeepSeek TTS 流式朗读结果。快答面板的「语音直连快引擎」开关默认勾选，手动关闭时回退原 DSH 草稿/queue/steer 行为。
 - **L3 预算保护、遥测与一键交接**：快引擎累计调用次数/成功/错误/输入输出与缓存 token/推理字符/平均首字延迟（GET `/api/skydive/pilot/stream` 的 `last.stats` 与 `pilot.telemetry()`）；打开快答面板即可在 HUD 看到「累计 N 次 · 成功 N · 错误 N · 平均首字 Xms · 输入/输出 tokens · 截图缓存 hit/total」，每次快答结束后自动刷新；动作循环默认单任务 token 预算 12000，达到预算立即停止下一次模型调用并汇总已执行步骤（`budgetExceeded:true`）；当模型回复需要完整 DSH 桌面领航/用户确认时标记 `handoff:true`，HUD 显示「交给 DSH 执行」按钮，一键把原始请求交给原 DSH Agent queue。
 - **流式边生成边朗读**：语音自动朗读按 NDJSON `delta` 实时切句（。！？!?；; 与英文句末标点/换行），每个 ≤160 字符的句子立即进入 TTS 队列，不等整段回答结束；共享一个 AudioContext 连续调度 PCM 片段，手动朗读与语音模式共用队列；开始录音/新请求/停止热键立即中止当前请求、清空队列并释放音频上下文。
+- **按需截图省略（视觉 token 优化）**：动作循环首轮始终附截图；后续轮次仅当截图与上一轮字节完全相同（帧缓存命中）且本地文本上下文足够丰富（AX 优先交互控件≥3 或 OCR≥6 行）时，省略重复图片并用 OCR/控件状态卡+执行步骤继续决策，提示词注明屏幕未变化；纯画布/游戏等文本稀疏场景仍附截图；`telemetry().imageOmittedRounds` 记录省略次数。
 - **屏幕帧缓存与语音打断**：同一截图像节（SHA-256）连续出现时复用上一次附件引用、截图元数据与 OCR 状态卡，不重复 `saveImage`/OCR，本地统计 `capture: {captures, cacheHits, ocrRuns}`；开始录音、切换持续跟航、发起新请求前立即停掉正在播放的 TTS 并释放 AudioContext，避免边听边说时旧朗读串音。
 - **接管与停止**：点预览、点「接管」、红色停止键或 1 秒内连按两次 `Esc`；停止由 DSH 会话取消接口处理。
 
@@ -292,7 +293,7 @@ npm run verify      # build + unit + package hygiene + UI fixture
 
 当前验证基线（v0.4.0）：
 
-- **65 项单元 / 契约测试**：状态/配置/标注/发令历史持久化、抓帧助手、工具与路由（含 screen-state、TTS 流式）、本机秒办指令解析/执行与回退（含 System Events 白名单按键）、macOS 原生输入助手与 Vision OCR 助手（参数校验/结果解析/临时文件清理/真实编译与截图 OCR；授权后读取窗口状态）、DeepSeek 流式服务（增量/错误/中止/懒查服务/推理强度/看屏附件/OCR 状态卡/截图内容去重复用/tool-call 组装/单动作与批量本机动作/原生桌面动作多轮闭环/禁用桌面动作整轮预拒绝/超量与非法参数拒绝/遥测聚合/token 预算/交接判定）、提示词、快捷键规范化与热键服务、语音 WAV/字典/错误映射、VAD 分段、包卫生；
+- **66 项单元 / 契约测试**：状态/配置/标注/发令历史持久化、抓帧助手、工具与路由（含 screen-state、TTS 流式）、本机秒办指令解析/执行与回退（含 System Events 白名单按键）、macOS 原生输入助手与 Vision OCR 助手（参数校验/结果解析/临时文件清理/真实编译与截图 OCR；授权后读取窗口状态）、DeepSeek 流式服务（增量/错误/中止/懒查服务/推理强度/看屏附件/OCR 状态卡/截图内容去重复用/tool-call 组装/单动作与批量本机动作/原生桌面动作多轮闭环/禁用桌面动作整轮预拒绝/超量与非法参数拒绝/遥测聚合/token 预算/交接判定）、提示词、快捷键规范化与热键服务、语音 WAV/字典/错误映射、VAD 分段、包卫生；
 - **31 项无头 UI 检查**：真实 React + `src/client.jsx` 挂载、预览/标注/发令/转舵/接管、假麦克风单次与持续跟航、单次语音默认直连快引擎并自动朗读、自定义热键录制/冲突拒绝、隐私模式锁定与恢复、最近发令回填与清除、本机秒办即时气泡、DeepSeek 快答 NDJSON 流式面板与耗时指标、快答面板「执行」动作模式结果流、流式 TTS 朗读与完成提示、语音直连快引擎自动执行并朗读（不产生 DSH prompt）、复杂请求「交给 DSH 执行」交接、快速上手指引、头像加载与回退、无第三方图片请求；
 - **实机验证**：在 macOS 26.6.2 + DSH Desktop `0.3.0-rc.2` 中完成发令、转舵、`skydive_say/annotate/clear`、预览开关、接管/双 Esc/停止、语音往返、持续跟航后台热键唤醒、原创头像显示。详细记录见 [docs/TESTING.md](docs/TESTING.md)。
 
