@@ -1456,6 +1456,7 @@ function WhaleSkydive(props) {
   const [pilotText, setPilotText] = useState('')
   const [pilotError, setPilotError] = useState('')
   const [pilotMeta, setPilotMeta] = useState(null)
+  const [pilotWithScreen, setPilotWithScreen] = useState(true)
 
   const cardRef = useRef(null)
   const textareaRef = useRef(null)
@@ -1956,7 +1957,7 @@ function WhaleSkydive(props) {
       const response = await fetch('/api/skydive/pilot/stream', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text: question }),
+        body: JSON.stringify({ text: question, withScreen: pilotWithScreen }),
         signal: controller.signal,
       })
       if (!response.ok || !response.body) {
@@ -2000,7 +2001,7 @@ function WhaleSkydive(props) {
       pilotAbortRef.current = null
       setPilotBusy(false)
     }
-  }, [pilotDraft, say])
+  }, [pilotDraft, pilotWithScreen, say])
 
   useEffect(() => {
     historyOpenRef.current = showHistory
@@ -3058,7 +3059,7 @@ function WhaleSkydive(props) {
         h('div', { className: 'sd-settings-title' }, 'DeepSeek 快答 · 流式', h('span')),
         h('div', { className: 'sd-pilot-meta', 'data-testid': 'skydive-pilot-meta' },
           pilotMeta
-            ? `${pilotMeta.model || 'deepseek-flash'} · 推理 ${pilotMeta.reasoningEffort || 'low'} · 首字 ${pilotMeta.firstTokenMs ?? '…'}ms · 完成 ${pilotMeta.elapsedMs ?? '…'}ms${pilotMeta.usage?.outputTokens !== undefined ? ` · ${pilotMeta.usage.outputTokens} 输出 tokens` : ''}`
+            ? `${pilotMeta.model || 'deepseek-flash'} · 推理 ${pilotMeta.reasoningEffort || 'low'} · 首字 ${pilotMeta.firstTokenMs ?? '…'}ms · 完成 ${pilotMeta.elapsedMs ?? '…'}ms${pilotMeta.usage?.outputTokens !== undefined ? ` · ${pilotMeta.usage.outputTokens} 输出 tokens` : ''}${pilotMeta.screen ? ` · 看屏 ${pilotMeta.screen.width}×${pilotMeta.screen.height}` : ''}`
             : '直连 ctx.llm.stream（DeepSeek，低推理强度），逐字返回，不经过 DSH Agent 回合。',
         ),
         h('div', { className: 'sd-pilot-output', 'data-testid': 'skydive-pilot-output' },
@@ -3079,6 +3080,15 @@ function WhaleSkydive(props) {
             disabled: !pilotBusy && !pilotDraft.trim(),
             onClick: () => void askPilot(),
           }, pilotBusy ? '停止' : '快问'),
+        ),
+        h('label', { className: 'sd-check' },
+          h('input', {
+            type: 'checkbox',
+            'data-testid': 'skydive-pilot-screen',
+            checked: pilotWithScreen,
+            onChange: e => setPilotWithScreen(e.target.checked),
+          }),
+          '看屏截图：把当前屏幕画面（不含 DSH 自身窗口）作为图片附件一起发给 DeepSeek 分析',
         ),
         pilotError ? h('div', { className: 'sd-history-error', role: 'status' }, `快答未完成：${pilotError}`) : null,
         h('div', { className: 'sd-settings-actions' },

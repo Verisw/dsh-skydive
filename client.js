@@ -1910,6 +1910,7 @@ function WhaleSkydive(props) {
   const [pilotText, setPilotText] = (0, import_react.useState)("");
   const [pilotError, setPilotError] = (0, import_react.useState)("");
   const [pilotMeta, setPilotMeta] = (0, import_react.useState)(null);
+  const [pilotWithScreen, setPilotWithScreen] = (0, import_react.useState)(true);
   const cardRef = (0, import_react.useRef)(null);
   const textareaRef = (0, import_react.useRef)(null);
   const dragRef = (0, import_react.useRef)(null);
@@ -2430,7 +2431,7 @@ function WhaleSkydive(props) {
       const response = await fetch("/api/skydive/pilot/stream", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: question }),
+        body: JSON.stringify({ text: question, withScreen: pilotWithScreen }),
         signal: controller.signal
       });
       if (!response.ok || !response.body) {
@@ -2481,7 +2482,7 @@ function WhaleSkydive(props) {
       pilotAbortRef.current = null;
       setPilotBusy(false);
     }
-  }, [pilotDraft, say]);
+  }, [pilotDraft, pilotWithScreen, say]);
   (0, import_react.useEffect)(() => {
     historyOpenRef.current = showHistory;
     if (showHistory) void loadHistory();
@@ -3637,7 +3638,7 @@ function WhaleSkydive(props) {
         h(
           "div",
           { className: "sd-pilot-meta", "data-testid": "skydive-pilot-meta" },
-          pilotMeta ? `${pilotMeta.model || "deepseek-flash"} · 推理 ${pilotMeta.reasoningEffort || "low"} · 首字 ${pilotMeta.firstTokenMs ?? "…"}ms · 完成 ${pilotMeta.elapsedMs ?? "…"}ms${pilotMeta.usage?.outputTokens !== void 0 ? ` · ${pilotMeta.usage.outputTokens} 输出 tokens` : ""}` : "直连 ctx.llm.stream（DeepSeek，低推理强度），逐字返回，不经过 DSH Agent 回合。"
+          pilotMeta ? `${pilotMeta.model || "deepseek-flash"} · 推理 ${pilotMeta.reasoningEffort || "low"} · 首字 ${pilotMeta.firstTokenMs ?? "…"}ms · 完成 ${pilotMeta.elapsedMs ?? "…"}ms${pilotMeta.usage?.outputTokens !== void 0 ? ` · ${pilotMeta.usage.outputTokens} 输出 tokens` : ""}${pilotMeta.screen ? ` · 看屏 ${pilotMeta.screen.width}×${pilotMeta.screen.height}` : ""}` : "直连 ctx.llm.stream（DeepSeek，低推理强度），逐字返回，不经过 DSH Agent 回合。"
         ),
         h(
           "div",
@@ -3661,6 +3662,17 @@ function WhaleSkydive(props) {
             disabled: !pilotBusy && !pilotDraft.trim(),
             onClick: () => void askPilot()
           }, pilotBusy ? "停止" : "快问")
+        ),
+        h(
+          "label",
+          { className: "sd-check" },
+          h("input", {
+            type: "checkbox",
+            "data-testid": "skydive-pilot-screen",
+            checked: pilotWithScreen,
+            onChange: (e) => setPilotWithScreen(e.target.checked)
+          }),
+          "看屏截图：把当前屏幕画面（不含 DSH 自身窗口）作为图片附件一起发给 DeepSeek 分析"
         ),
         pilotError ? h("div", { className: "sd-history-error", role: "status" }, `快答未完成：${pilotError}`) : null,
         h(

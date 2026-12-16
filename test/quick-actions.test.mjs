@@ -29,6 +29,9 @@ test('quick-action parser strictly recognizes local instant desktop commands', (
   })
   assert.deepEqual(parseQuickAction('现在几点'), { kind: 'local-time', field: 'time' })
   assert.deepEqual(parseQuickAction('今天星期几'), { kind: 'local-time', field: 'weekday' })
+  assert.deepEqual(parseQuickAction('复制'), { kind: 'key-action', action: '复制', key: 'c', mods: ['command'], message: '已复制～' })
+  assert.deepEqual(parseQuickAction('最小化窗口'), { kind: 'key-action', action: '最小化窗口', key: 'm', mods: ['command'], message: '已最小化窗口～' })
+  assert.deepEqual(parseQuickAction('回车'), { kind: 'key-action', action: '回车', keyCode: 36, message: '已按下回车～' })
 })
 
 test('quick-action parser rejects ambiguous, unsafe or long utterances so they stay in the agent path', () => {
@@ -101,4 +104,25 @@ test('macOS folder, search and relative volume quick actions use safe local exec
     now: () => new Date(2026, 11, 16, 9, 5).getTime(),
   })
   assert.deepEqual(time, { ok: true, kind: 'local-time', message: '现在是 09:05～' })
+})
+
+test('macOS key-action quick commands build allowlisted System Events keystrokes', async () => {
+  const calls = []
+  const execImpl = async (file, args) => { calls.push({ file, args }); return { stdout: '', stderr: '' } }
+  const copy = await runQuickAction(parseQuickAction('复制'), { execImpl })
+  assert.deepEqual(copy, { ok: true, kind: 'key-action', message: '已复制～' })
+  assert.equal(calls[0].file, '/usr/bin/osascript')
+  assert.deepEqual(calls[0].args, ['-e', 'tell application "System Events" to keystroke "c" using {command down}'])
+
+  const enter = await runQuickAction(parseQuickAction('回车'), { execImpl })
+  assert.deepEqual(enter, { ok: true, kind: 'key-action', message: '已按下回车～' })
+  assert.deepEqual(calls[1].args, ['-e', 'tell application "System Events" to key code 36'])
+
+  const redo = await runQuickAction(parseQuickAction('重做'), { execImpl })
+  assert.deepEqual(calls[2].args, ['-e', 'tell application "System Events" to keystroke "z" using {command down, shift down}'])
+  assert.equal(redo.ok, true)
+
+  assert.equal(await runQuickAction({ kind: 'key-action', key: 'c"; do shell script "evil', mods: ['command'] }, { execImpl }), null)
+  assert.equal(await runQuickAction({ kind: 'key-action', key: 'c', mods: ['command; evil'] }, { execImpl }), null)
+  assert.equal(calls.length, 3)
 })

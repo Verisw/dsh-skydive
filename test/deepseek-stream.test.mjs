@@ -116,3 +116,57 @@ test('DeepSeek streaming service supports lazy DSH service lookup and effort ove
   const invalid = await service.stream('ping', { reasoningEffort: 'turbo' })
   assert.equal(invalid.reasoningEffort, 'low')
 })
+
+test('DeepSeek vision stream captures the screen, saves a durable attachment and attaches the image', async () => {
+  let captured = null
+  let saved = null
+  const ref = { id: 'att-screen-1', mediaType: 'image/jpeg', bytes: 4, width: 1280, height: 800 }
+  const service = createDeepSeekStreamService({
+    getLlm: () => ({
+      stream(options) {
+        captured = options
+        return (async function* () {
+          yield { type: 'text-delta', index: 0, text: '看到桌面。' }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+        })()
+      },
+    }),
+    capture: {
+      capture: async () => ({
+        buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
+        mediaType: 'image/jpeg', width: 1280, height: 800, bytes: 4, capturedAt: 42,
+      }),
+    },
+    getAttachments: () => ({
+      async saveImage(input) {
+        saved = input
+        return ref
+      },
+    }),
+  })
+  assert.equal(service.visionAvailable(), true)
+  const result = await service.streamWithScreen('屏幕上是什么？')
+  assert.equal(result.ok, true)
+  assert.equal(result.text, '看到桌面。')
+  assert.deepEqual(result.screen, { width: 1280, height: 800, bytes: 4, capturedAt: 42 })
+  assert.equal(saved.mediaType, 'image/jpeg')
+  assert.equal(saved.name, 'skydive-screen.jpg')
+  assert.equal(Buffer.from(saved.data).toString('hex'), 'ffd8ffd9')
+  assert.deepEqual(captured.messages[0].content, [
+    { type: 'text', text: '屏幕上是什么？' },
+    { type: 'image', attachment: ref },
+  ])
+
+  const noVision = createDeepSeekStreamService({ llm: { stream() {} } })
+  assert.equal(noVision.visionAvailable(), false)
+  const unavailable = await noVision.streamWithScreen('看看屏幕')
+  assert.deepEqual([unavailable.ok, unavailable.code], [false, 'vision-unavailable'])
+
+  const captureFailure = createDeepSeekStreamService({
+    llm: { stream() {} },
+    capture: { capture: async () => { throw Object.assign(new Error('no screen'), { code: 'capture-failed' }) } },
+    getAttachments: () => ({ async saveImage() { return ref } }),
+  })
+  const failed = await captureFailure.streamWithScreen('看看屏幕')
+  assert.deepEqual([failed.ok, failed.code, failed.message], [false, 'capture-failed', 'no screen'])
+})

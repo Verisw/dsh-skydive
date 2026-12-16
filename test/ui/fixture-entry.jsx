@@ -273,12 +273,12 @@ async function boot() {
         })
       }
       const body = JSON.parse(init.body || '{}')
-      events.push({ type: 'pilot', text: body.text })
+      events.push({ type: 'pilot', text: body.text, withScreen: body.withScreen === true })
       const chunks = [
-        { type: 'start', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low' },
+        { type: 'start', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', vision: body.withScreen === true },
         { type: 'delta', delta: '你好，', length: 4 },
         { type: 'delta', delta: '船长！', length: 7 },
-        { type: 'done', text: '你好，船长！', elapsedMs: 42, firstTokenMs: 9, reasoningChars: 0, usage: { inputTokens: 12, outputTokens: 6, totalTokens: 18 }, provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', finish: 'stop' },
+        { type: 'done', text: '你好，船长！', elapsedMs: 42, firstTokenMs: 9, reasoningChars: 0, usage: { inputTokens: 12, outputTokens: 6, totalTokens: 18 }, provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', finish: 'stop', screen: body.withScreen === true ? { width: 1920, height: 1080, bytes: 12345, capturedAt: 1 } : null },
       ]
       const encoder = new TextEncoder()
       const stream = new ReadableStream({

@@ -37,6 +37,10 @@ export function apply(ctx, _config = {}) {
           getLlm: () => {
             try { return typeof ctx.get === 'function' ? ctx.get('llm') : ctx.llm } catch { return null }
           },
+          capture: runtime.capture,
+          getAttachments: () => {
+            try { return typeof ctx.get === 'function' ? ctx.get('attachments') : ctx.attachments } catch { return null }
+          },
           logger: ctx.logger,
         })
         const disposeRoutes = registerRoutes(scope.webServer, runtime, ctx.logger, hotkey, pilot)

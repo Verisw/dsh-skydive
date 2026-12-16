@@ -308,6 +308,7 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
     defaultReasoningEffort: 'low',
     snapshot: () => ({ ok: true, elapsedMs: 12, firstTokenMs: 4 }),
     available: () => available,
+    visionAvailable: () => true,
     async stream(text, { onDelta, signal }) {
       sawSignal = Boolean(signal)
       onDelta('你', '你')
@@ -318,6 +319,11 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
         provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', finish: 'stop',
       }
     },
+    async streamWithScreen(text, { onDelta, signal }) {
+      const result = await this.stream(text, { onDelta, signal })
+      result.screen = { width: 1920, height: 1080, bytes: 999, capturedAt: 77 }
+      return result
+    },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, null, fakePilot)
   assert.equal(web.routes.size, 7)
@@ -325,6 +331,7 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
   const status = await web.call('/api/skydive/pilot/stream')
   assert.equal(status.statusCode, 200)
   assert.equal(status.json().available, true)
+  assert.equal(status.json().vision, true)
   assert.equal(status.json().provider, 'deepseek-official')
   assert.equal(status.json().model, 'deepseek-flash')
   assert.equal(status.json().reasoningEffort, 'low')
@@ -340,6 +347,13 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
   assert.equal(events.at(-1).firstTokenMs, 4)
   assert.equal(events.at(-1).usage.outputTokens, 2)
   assert.equal(sawSignal, true, 'route must pass an AbortSignal to the stream service')
+
+  const visionStreamed = await web.call('/api/skydive/pilot/stream', { method: 'POST', body: { text: '屏幕上是什么', withScreen: true } })
+  assert.equal(visionStreamed.statusCode, 200)
+  const visionEvents = visionStreamed.text.trim().split('\n').map(line => JSON.parse(line))
+  assert.equal(visionEvents[0].vision, true)
+  assert.equal(visionEvents.at(-1).type, 'done')
+  assert.deepEqual(visionEvents.at(-1).screen, { width: 1920, height: 1080, bytes: 999, capturedAt: 77 })
 
   const guest = await web.call('/api/skydive/pilot/stream', { peer: { principal: { kind: 'guest' } } })
   assert.equal(guest.statusCode, 403)
