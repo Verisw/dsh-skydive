@@ -199,6 +199,9 @@ case "scroll":
     let deltaY = intArg(args, 1, "deltaY")
     let deltaX = args.count > 2 ? intArg(args, 2, "deltaX") : 0
     if let event = CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .hidSystemState), units: .pixel, wheelCount: 2, wheel1: Int32(deltaY), wheel2: Int32(deltaX), wheel3: 0) {
+        if let cursor = CGEvent(source: nil)?.location {
+            event.location = cursor
+        }
         event.post(tap: .cghidEventTap)
     }
     emit(["ok": true, "command": "scroll", "deltaY": deltaY, "deltaX": deltaX])

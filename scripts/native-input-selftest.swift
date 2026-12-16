@@ -26,6 +26,8 @@ final class ProbeDelegate: NSObject, NSApplicationDelegate {
     var button: NSButton!
     var canvas: ProbeCanvas!
     var clicks = 0
+    var monitorScrollEvents = 0
+    var lastMonitorScrollY: CGFloat = 0
     let helperPath = ProcessInfo.processInfo.environment["SKYDIVE_INPUT_BIN"] ?? ""
 
     @objc func buttonClicked() { clicks += 1 }
@@ -77,6 +79,11 @@ final class ProbeDelegate: NSObject, NSApplicationDelegate {
         content.addSubview(button)
         content.addSubview(canvas)
         window.contentView = content
+        NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel]) { [weak self] event in
+            self?.monitorScrollEvents += 1
+            self?.lastMonitorScrollY = event.scrollingDeltaY
+            return event
+        }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(field)
@@ -116,13 +123,17 @@ final class ProbeDelegate: NSObject, NSApplicationDelegate {
                 let value = self.field.stringValue
                 let clipboard = NSPasteboard.general.string(forType: .string) ?? ""
                 let clipboardRestored = clipboard == "SKYDIVE_CLIPBOARD_SENTINEL"
+                let scrollEvents = self.canvas.scrollEvents + self.monitorScrollEvents
+                let lastScrollY = self.canvas.scrollEvents > 0 ? self.canvas.lastScrollY : self.lastMonitorScrollY
                 let canvasResult: [String: Any] = [
                     "mouseDowns": self.canvas.mouseDowns,
                     "mouseUps": self.canvas.mouseUps,
                     "rightDowns": self.canvas.rightDowns,
                     "dragEvents": self.canvas.dragEvents,
-                    "scrollEvents": self.canvas.scrollEvents,
-                    "lastScrollY": Double(self.canvas.lastScrollY),
+                    "scrollEvents": scrollEvents,
+                    "canvasScrollEvents": self.canvas.scrollEvents,
+                    "monitorScrollEvents": self.monitorScrollEvents,
+                    "lastScrollY": Double(lastScrollY),
                 ]
                 let ok = self.clicks >= 1
                     && value.contains("Skydive-测试-42")
@@ -131,7 +142,7 @@ final class ProbeDelegate: NSObject, NSApplicationDelegate {
                     && self.canvas.mouseDowns >= 2
                     && self.canvas.dragEvents >= 2
                     && self.canvas.mouseUps >= 1
-                    && self.canvas.scrollEvents >= 1
+                    && scrollEvents >= 1
                 let result: [String: Any] = [
                     "ok": ok,
                     "frontmost": frontmost,

@@ -29,7 +29,7 @@ npm run verify
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v0.5.27）：
+已记录结果（v0.5.28）：
 
 - 标准验证：单元/契约 65 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **31 项全过**，包卫生检查通过。
 - 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 66 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
@@ -151,6 +151,7 @@ npm run verify
 38. **快引擎累计遥测只在接口里，HUD 不可见**：v0.5.25 在快答面板增加 `skydive-pilot-stats` 遥测行（调用/成功/错误、平均首字、输入输出 tokens、截图缓存命中、最近错误），打开面板与每次快答完成自动请求 GET `/api/skydive/pilot/stream` 刷新；UI 测试断言夹具累计统计渲染。
 39. **TTS 要等整段回答结束才开始朗读**：v0.5.26 在 askPilot 解析 NDJSON delta 时实时切句（中文句末/换行/英文句末标点），每句 ≤160 字符立即入队；共享 AudioContext 的队列 worker 顺序拉取 /api/skydive/pilot/speak PCM 片段并无缝调度，避免句间音频上下文重启；语音自动朗读不再等 done 整段，barge-in/新请求会清空队列并中止当前合成。UI 测试断言两句话场景首次 TTS 请求只含首个完整句 `已帮船长打开计算器！`，不发送整段拼接文本。
 40. **重复未变化屏幕仍每轮上传整图消耗视觉 token**：v0.5.27 在动作循环中仅对「帧缓存命中（画面字节完全相同）+ 本地文本上下文丰富（AX 交互控件≥3 或 OCR≥6 行）+ 非首轮」省略图片附件，提示词说明屏幕未变化并依赖 OCR/控件状态卡+执行步骤；文本稀疏的画布/游戏场景继续附整图；遥测新增 `imageOmittedRounds`。测试覆盖富/贫上下文两条分支。
+41. **原生滚动偶发未送达（依赖默认事件 location）**：v0.5.28 的 `skydive-input scroll` 显式将滚动事件 location 设为当前鼠标位置；自测探针增加应用级 `.scrollWheel` local monitor（与 canvas 命中计数合并），连续 3 轮 native+web 真机自测全过（native scrollEvents 2–4、lastScrollY 120）。
 - [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（66 项单元/契约全过 + 31 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
