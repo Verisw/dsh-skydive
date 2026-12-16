@@ -216,7 +216,13 @@ test('command routes validate owner/session and call agent followup, steer and c
       }
     },
   }
-  const dispose = registerCommandRoutes(web, runtime, agents, { info() {}, warn() {} })
+  const quickActions = []
+  const quickRunner = async (action) => {
+    quickActions.push(action)
+    if (action.target === 'MissingApp') return { ok: false, kind: action.kind, message: 'not found' }
+    return { ok: true, kind: action.kind, message: `秒办 ${action.target || action.kind}` }
+  }
+  const dispose = registerCommandRoutes(web, runtime, agents, { info() {}, warn() {} }, quickRunner)
   assert.equal(web.routes.size, 2)
 
   const queued = await web.call('/api/skydive/command', { method: 'POST', body: { sessionId: 'demo-session', text: '  把窗口切到深色  ', displayText: '把窗口切到深色', mode: 'queue' } })
@@ -246,6 +252,28 @@ test('command routes validate owner/session and call agent followup, steer and c
   assert.deepEqual(cancelled.json(), { ok: true, accepted: true, cancelled: true })
   assert.deepEqual(calls[2], { op: 'cancel', cause: { kind: 'user' } })
   assert.equal(runtime.store.historySnapshot().commands[1].status, 'cancelled')
+
+  const callsBeforeQuick = calls.length
+  const quick = await web.call('/api/skydive/command', {
+    method: 'POST',
+    body: { sessionId: 'demo-session', text: 'Skydive 实时桌面协作 完整提示词', displayText: '打开计算器', mode: 'queue' },
+  })
+  assert.equal(quick.statusCode, 200)
+  assert.deepEqual(quick.json(), { ok: true, accepted: true, mode: 'queue', quick: { kind: 'open-app', message: '秒办 Calculator' } })
+  assert.equal(calls.length, callsBeforeQuick, 'quick action must not wake the agent')
+  assert.deepEqual(quickActions.at(-1), { kind: 'open-app', target: 'Calculator', message: '秒开 计算器 啦～' })
+  assert.equal(runtime.store.historySnapshot().commands.at(-1).text, '打开计算器')
+  assert.equal(runtime.store.historySnapshot().commands.at(-1).status, 'sent')
+
+  const fallback = await web.call('/api/skydive/command', {
+    method: 'POST',
+    body: { sessionId: 'demo-session', text: '完整提示词回退', displayText: '打开 MissingApp', mode: 'queue' },
+  })
+  assert.equal(fallback.statusCode, 200)
+  assert.equal(fallback.json().quick, undefined)
+  assert.equal(calls.at(-1).op, 'followup')
+  assert.equal(calls.at(-1).message.content[0].text, '完整提示词回退')
+  assert.equal(runtime.store.historySnapshot().commands.at(-1).text, '打开 MissingApp')
 
   const missing = await web.call('/api/skydive/cancel', { method: 'POST', body: { sessionId: 'unknown-session' } })
   assert.deepEqual(missing.json(), { ok: true, accepted: true, cancelled: false })

@@ -544,6 +544,15 @@ async function main() {
     await historyPanel.waitFor({ state: 'detached' })
     pass('recent-command history persists local text, marks cancelled steers, restores draft and clears')
 
+    const promptsBeforeQuick = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length)
+    await input.fill('打开计算器')
+    await input.press('Enter')
+    await page.waitForFunction(() => document.querySelector('.sd-bubble')?.textContent.includes('秒开'), null, { timeout: 4000 })
+    assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length), promptsBeforeQuick)
+    assert.equal(await input.inputValue(), '')
+    assert.equal(await page.evaluate(() => window.__fixture.running), false)
+    pass('local quick command shows an instant done bubble without waking the agent')
+
     // Model output is always plain text; no innerHTML is used for model copy.
     const htmlSource = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
     assert.equal(htmlSource.includes('dangerouslySetInnerHTML'), false)

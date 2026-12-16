@@ -204,6 +204,20 @@ async function boot() {
     if (path === '/api/skydive/command') {
       const body = JSON.parse(init.body || '{}')
       const mode = body.mode === 'steer' ? 'steer' : 'queue'
+      if (body.displayText === '打开计算器') {
+        const stamp = Date.now()
+        historyCommands.push({
+          id: `cmd-${historySeq++}`,
+          sessionId: body.sessionId,
+          text: '打开计算器',
+          mode,
+          status: 'sent',
+          createdAt: stamp,
+          updatedAt: stamp,
+        })
+        if (historyCommands.length > 40) historyCommands.shift()
+        return json({ accepted: true, mode, quick: { kind: 'open-app', message: '秒开 计算器 啦～' } })
+      }
       events.push({ type: 'prompt', sessionId: body.sessionId, mode, text: body.text })
       const displayText = typeof body.displayText === 'string' && body.displayText.trim() ? body.displayText.trim() : body.text
       const stamp = Date.now()

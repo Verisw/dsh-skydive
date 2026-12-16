@@ -467,7 +467,10 @@ function createFace(ctx) {
       if (!response.ok || !data.ok) {
         return { ok: false, message: data.message || `发送失败（HTTP ${response.status}）` }
       }
-      return { ok: true, value: { accepted: true } }
+      const quick = data.quick && typeof data.quick === 'object'
+        ? { kind: String(data.quick.kind || ''), message: String(data.quick.message || '') }
+        : null
+      return { ok: true, value: { accepted: true, quick } }
     } catch (error) {
       const message = error?.name === 'AbortError' ? '发送超时，请稍后再试一次。' : String(error?.message || error)
       return { ok: false, message }
@@ -1972,6 +1975,20 @@ function WhaleSkydive(props) {
       say(`指令没送到：${result?.message || '会话没有接受'}`, 'error')
       return false
     }
+    if (result.value?.quick?.message) {
+      // Local instant commands (open app / URL, mute, volume) already ran in
+      // the host without waking the model or DSH Computer Use.
+      sentAtRef.current = Date.now()
+      doneByWhaleRef.current = true
+      setTaskActiveState(false)
+      if (options.keepDraft !== true) {
+        setDraft('')
+        if (textareaRef.current) textareaRef.current.style.height = '37px'
+      }
+      if (historyOpenRef.current) void loadHistory()
+      say(result.value.quick.message, 'done')
+      return true
+    }
     sentAtRef.current = Date.now()
     if (historyOpenRef.current) void loadHistory()
     lastWhaleSeenRef.current = hostRef.current?.whale?.updatedAt || 0
@@ -2732,6 +2749,7 @@ function WhaleSkydive(props) {
             h('li', null, '打字/语音发令后，运行中补充会自动转舵；持续跟航仅首句带完整提示词，之后只发识别原文。'),
             h('li', null, '随时接管：点预览、双击 Esc、红色停止键，或在全局任意位置按停止快捷键（默认 ⇧⌘.）。'),
             h('li', null, '隐私模式关闭看屏、预览与麦克风；最近发令只在本机保存用户文本、模式与时间，不保存截图或音频。'),
+            h('li', null, '「快」模式让模型在同一轮 cua_run_code 里批量完成连续可预测动作、减少播报/标注回合；打开 App/网址、静音、调音量等简单指令由本机秒办通道直接执行，不经过模型或 DSH CUA。'),
           ),
         ),
         h('div', { className: 'sd-cua-speed', 'data-testid': 'skydive-cua-speed' },
