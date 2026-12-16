@@ -119,7 +119,7 @@ case "move":
     let x = doubleArg(args, 1, "x")
     let y = doubleArg(args, 2, "y")
     let point = CGPoint(x: x, y: y)
-    if let event = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left) {
+    if let event = CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left) {
         event.post(tap: .cghidEventTap)
     }
     emit(["ok": true, "command": "move", "x": x, "y": y])
@@ -131,26 +131,29 @@ case "click":
     let mode = args.count > 3 ? args[3].lowercased() : "left"
     let count = args.count > 4 ? intArg(args, 4, "count") : 1
     let point = CGPoint(x: x, y: y)
-    if let move = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: mode == "right" ? .right : .left) {
+    let source = CGEventSource(stateID: .hidSystemState)
+    if let move = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: mode == "right" ? .right : .left) {
         move.post(tap: .cghidEventTap)
     }
     if mode == "right" {
         for _ in 0..<max(1, count) {
-            if let down = CGEvent(mouseEventSource: nil, mouseType: .rightMouseDown, mouseCursorPosition: point, mouseButton: .right) {
+            if let down = CGEvent(mouseEventSource: source, mouseType: .rightMouseDown, mouseCursorPosition: point, mouseButton: .right) {
                 down.post(tap: .cghidEventTap)
             }
-            if let up = CGEvent(mouseEventSource: nil, mouseType: .rightMouseUp, mouseCursorPosition: point, mouseButton: .right) {
+            usleep(30000)
+            if let up = CGEvent(mouseEventSource: source, mouseType: .rightMouseUp, mouseCursorPosition: point, mouseButton: .right) {
                 up.post(tap: .cghidEventTap)
             }
             usleep(40000)
         }
     } else {
         for clickIndex in 1...max(1, count) {
-            if let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left) {
+            if let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left) {
                 down.setIntegerValueField(.mouseEventClickState, value: Int64(clickIndex))
                 down.post(tap: .cghidEventTap)
             }
-            if let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left) {
+            usleep(30000)
+            if let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left) {
                 up.setIntegerValueField(.mouseEventClickState, value: Int64(clickIndex))
                 up.post(tap: .cghidEventTap)
             }
@@ -169,23 +172,24 @@ case "drag":
     let clamped = max(40, min(5000, durationMs))
     let steps = max(4, min(60, clamped / 15))
     let start = CGPoint(x: fromX, y: fromY)
-    if let move = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: start, mouseButton: .left) {
+    let source = CGEventSource(stateID: .hidSystemState)
+    if let move = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: start, mouseButton: .left) {
         move.post(tap: .cghidEventTap)
     }
-    if let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: start, mouseButton: .left) {
+    if let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: start, mouseButton: .left) {
         down.post(tap: .cghidEventTap)
     }
     usleep(UInt32(Double(clamped) * 1000.0 / Double(steps)))
     for step in 1...steps {
         let progress = Double(step) / Double(steps)
         let point = CGPoint(x: fromX + (toX - fromX) * progress, y: fromY + (toY - fromY) * progress)
-        if let event = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDragged, mouseCursorPosition: point, mouseButton: .left) {
+        if let event = CGEvent(mouseEventSource: source, mouseType: .leftMouseDragged, mouseCursorPosition: point, mouseButton: .left) {
             event.post(tap: .cghidEventTap)
         }
         usleep(UInt32(Double(clamped) * 1000.0 / Double(steps)))
     }
     let end = CGPoint(x: toX, y: toY)
-    if let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: end, mouseButton: .left) {
+    if let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: end, mouseButton: .left) {
         up.post(tap: .cghidEventTap)
     }
     emit(["ok": true, "command": "drag", "fromX": fromX, "fromY": fromY, "toX": toX, "toY": toY, "durationMs": clamped])
@@ -194,7 +198,7 @@ case "scroll":
     requirePostAccess()
     let deltaY = intArg(args, 1, "deltaY")
     let deltaX = args.count > 2 ? intArg(args, 2, "deltaX") : 0
-    if let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(deltaY), wheel2: Int32(deltaX), wheel3: 0) {
+    if let event = CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .hidSystemState), units: .pixel, wheelCount: 2, wheel1: Int32(deltaY), wheel2: Int32(deltaX), wheel3: 0) {
         event.post(tap: .cghidEventTap)
     }
     emit(["ok": true, "command": "scroll", "deltaY": deltaY, "deltaX": deltaX])
@@ -214,11 +218,13 @@ case "key":
         default: fail("invalid-argument", "不支持的修饰键：\(modifier)")
         }
     }
-    if let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(keyCode), keyDown: true) {
+    let source = CGEventSource(stateID: .hidSystemState)
+    if let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(keyCode), keyDown: true) {
         down.flags = flags
         down.post(tap: .cghidEventTap)
     }
-    if let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(keyCode), keyDown: false) {
+    usleep(12000)
+    if let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(keyCode), keyDown: false) {
         up.flags = flags
         up.post(tap: .cghidEventTap)
     }
@@ -229,18 +235,117 @@ case "type":
     guard args.count > 1 else { fail("invalid-argument", "type 需要文本") }
     let text = args[1]
     guard !text.isEmpty, text.count <= 1000 else { fail("invalid-argument", "文本长度需要在 1..1000 之间") }
-    let units = Array(text.utf16)
-    if let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true) {
-        down.flags = []
-        down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+
+    // Primary path: read the focused AX element, splice into its AXValue at the
+    // current selection and verify via AX readback. Works for native AppKit fields
+    // and many Web/Electron inputs without touching the clipboard.
+    var focusedElement: AXUIElement?
+    var readableFocusedValue: String?
+    var axFocusedFound = false
+    var axSetStatus: Int32 = -999
+    var focusedRef: CFTypeRef?
+    let frontPid = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+    let frontApp = AXUIElementCreateApplication(frontPid)
+    var focusedResult = AXUIElementCopyAttributeValue(frontApp, kAXFocusedUIElementAttribute as CFString, &focusedRef)
+    if focusedResult != .success {
+        focusedResult = AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString, &focusedRef)
+    }
+    if focusedResult == .success, let focusedRef {
+        let element = focusedRef as! AXUIElement
+        focusedElement = element
+        axFocusedFound = true
+        var valueRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &valueRef) == .success, let existing = valueRef as? String {
+            readableFocusedValue = existing
+            var editRange = CFRange(location: (existing as NSString).length, length: 0)
+            var rangeRef: CFTypeRef?
+            if AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success, let rangeRef {
+                var parsed = CFRange()
+                if AXValueGetValue(rangeRef as! AXValue, .cfRange, &parsed) {
+                    let length = (existing as NSString).length
+                    let location = max(0, min(parsed.location, length))
+                    let selectedLength = max(0, min(parsed.length, length - location))
+                    editRange = CFRange(location: location, length: selectedLength)
+                }
+            }
+            let nsValue = existing as NSString
+            let newValue = nsValue.replacingCharacters(in: NSRange(location: editRange.location, length: editRange.length), with: text)
+            let setResult = AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, newValue as CFString)
+            axSetStatus = setResult.rawValue
+            if setResult == .success {
+                var cursor = CFRange(location: editRange.location + (text as NSString).length, length: 0)
+                if let cursorValue = AXValueCreate(.cfRange, &cursor) {
+                    AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, cursorValue)
+                }
+                usleep(30000)
+                var verifyRef: CFTypeRef?
+                if AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &verifyRef) == .success, let verified = verifyRef as? String, verified.contains(text) {
+                    emit(["ok": true, "command": "type", "length": text.count, "method": "ax-value"])
+                    exit(0)
+                }
+            }
+        }
+    }
+
+    // Fallback: pasteboard paste with full multi-type clipboard snapshot/restore.
+    let pasteboard = NSPasteboard.general
+    let savedItems = pasteboard.pasteboardItems ?? []
+    var snapshot: [[(NSPasteboard.PasteboardType, Data)]] = []
+    for item in savedItems {
+        var pairs: [(NSPasteboard.PasteboardType, Data)] = []
+        for type in item.types {
+            if let data = item.data(forType: type) { pairs.append((type, data)) }
+        }
+        snapshot.append(pairs)
+    }
+    pasteboard.clearContents()
+    let wrotePasteboard = pasteboard.setString(text, forType: .string)
+    let writeCount = pasteboard.changeCount
+    let source = CGEventSource(stateID: .hidSystemState)
+    if let commandDown = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: true) {
+        commandDown.flags = .maskCommand
+        commandDown.post(tap: .cghidEventTap)
+    }
+    usleep(15000)
+    if let down = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true) {
+        down.flags = .maskCommand
         down.post(tap: .cghidEventTap)
     }
-    usleep(8000)
-    if let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) {
-        up.flags = []
+    usleep(30000)
+    if let up = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false) {
+        up.flags = .maskCommand
         up.post(tap: .cghidEventTap)
     }
-    emit(["ok": true, "command": "type", "length": text.count])
+    usleep(15000)
+    if let commandUp = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: false) {
+        commandUp.flags = []
+        commandUp.post(tap: .cghidEventTap)
+    }
+    usleep(180000)
+    var verifiedByReadback = false
+    var readbackMismatch = false
+    if let element = focusedElement {
+        var verifyRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &verifyRef) == .success, let verified = verifyRef as? String {
+            if verified.contains(text) { verifiedByReadback = true }
+            else if readableFocusedValue != nil { readbackMismatch = true }
+        }
+    }
+    if pasteboard.changeCount == writeCount {
+        pasteboard.clearContents()
+        if !snapshot.isEmpty {
+            let restored = snapshot.map { pairs -> NSPasteboardItem in
+                let item = NSPasteboardItem()
+                for (type, data) in pairs { item.setData(data, forType: type) }
+                return item
+            }
+            pasteboard.writeObjects(restored)
+        }
+    }
+    if readbackMismatch && !verifiedByReadback {
+        fail("input-failed", "当前焦点控件没有接收输入文本（AX 写入与粘贴回读均未生效）")
+    }
+    emit(["ok": true, "command": "type", "length": text.count, "method": "pasteboard-paste", "verified": verifiedByReadback, "pasteboard": wrotePasteboard, "axFocused": axFocusedFound, "axSet": axSetStatus])
 
 case "windows":
     // Read-only window list for local state cards; needs no AX permission for app names.

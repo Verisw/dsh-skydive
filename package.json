@@ -1,6 +1,6 @@
 {
   "name": "dsh-skydive",
-  "version": "0.5.21",
+  "version": "0.5.22",
   "description": "Skydive 风格的 DSH 实时桌面领航插件：鲸鱼娘帮你干活，支持连续看屏、steer 转向、预览标注、语音/打字输入、随时接管与停止。",
   "type": "module",
   "main": "index.js",
@@ -35,7 +35,8 @@
     "test": "node --test --test-reporter=spec test/*.test.mjs",
     "test:ui": "node test/ui/run-ui-test.mjs",
     "screenshot": "SKYDIVE_UPDATE_SCREENSHOT=1 node test/ui/run-ui-test.mjs",
-    "verify": "npm run build && npm test && node scripts/check-package.mjs && node test/ui/run-ui-test.mjs"
+    "verify": "npm run build && npm test && node scripts/check-package.mjs && node test/ui/run-ui-test.mjs",
+    "test:native-live": "node scripts/native-input-selftest.mjs"
   },
   "dsh": {
     "bundle": {
