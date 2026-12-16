@@ -1,0 +1,93 @@
+# 测试与验收记录
+
+环境：macOS 26.6.2（arm64），Node v23.11.0，DSH Desktop `0.3.0-rc.2`，profile `desktop`。
+
+## 一、单元 / 契约测试
+
+```bash
+npm test
+SKYDIVE_LIVE_CAPTURE=1 npm test
+npm run verify
+```
+
+当前 `node:test` 覆盖 20 项：
+
+- `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）。
+- `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
+- `host.test.mjs`：状态/配置/抓帧/清理 4 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
+- `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入、敏感操作确认、空输入与长度上限。
+- `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
+
+已记录结果（2026-12-16，最终版）：
+
+- `SKYDIVE_LIVE_CAPTURE=1 npm test`：**20 pass / 0 fail**。
+- 真实抓屏测试首次编译 Swift 助手并返回 1920×1080 JPEG；临时文件在读取后删除。
+- 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
+
+## 二、无头 Chrome UI 夹具
+
+```bash
+npm run test:ui
+# 或连同单元测试与包检查：
+npm run verify
+```
+
+`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable，以及 `/api/skydive/*`（含 `command`/`cancel`）的响应；屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。测试在无头 Chrome 中运行 **18 项检查**：
+
+1. React + client.jsx 夹具可启动，没有 boot error。
+2. 折叠态鲸鱼娘胶囊可见，含「鲸鱼娘领航」「Skydive」。
+3. 展开后卡片宽度/高度在视口内，原创鲸鱼娘 SVG（含尾鳍）与欢迎气泡渲染。
+4. 1920×1080 预览按 16:9 显示，带「看屏中 / 本机内存中转」标签。
+5. Enter 通过 `/api/skydive/command` 发出 `mode:'queue'` 指令，进入当前 demo 会话，正文含完整鲸鱼娘领航指令。
+6. `skydive_say` 对应的播报进入气泡；3 个 SVG 标注（圈/箭头/带字气泡）出现在预览上，页脚显示「鲸鱼娘标了 3 处」。
+7. 运行中再次 Enter 以 `mode:'steer'` 发送并包含「实时转舵」，气泡切到「收到转舵」。
+8. `done` 播报和会话 settle 后切到完成姿态，鲸鱼娘跳一下、出现星星。
+9. 设置抽屉保存鼠标速度、刷新间隔、语音语言、自定义规则、语音自动发令；顶部速度 chip 同步。
+10. 关闭「看屏」后图片卸载并显示闭眼占位，再开恢复预览。
+11. 当前无头环境没有可用语音接口时的提示路径（有 WebSpeech 的实机另测）。
+12. 「清标注」清空 SVG 标注并更新气泡。
+13. 点预览画面触发 `cancel`，卡片进入 `paused`，气泡显示「船长接管」。
+14. 输入框内连按两次 Esc：第一次失焦，第二次取消任务。
+15. 红色停止键取消当前任务但不关闭面板。
+16. 按住顶栏拖动卡片，位置变化并写入 `localStorage`。
+17. 收起按钮与 `Ctrl+Space` 可折叠/展开（真实窗口另有 `Cmd+Shift+Space` 兜底）。
+18. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`，且整个流程无未捕获页面异常 / 控制台错误。
+
+生成的合成截图在 [screenshot.png](screenshot.png)（由 `SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui` 更新）。它使用假会话与合成桌面，不含用户真实数据，可安全公开。
+
+## 三、实机端到端验收（DSH Desktop）
+
+状态：**已执行（2026-12-16）**。安装期间桌面曾自动锁屏，Computer Use 返回 `SESSION_LOCKED`，`screencapture` 与 ScreenCaptureKit 也因显示器休眠失败；用户解锁后重新验收。锁屏期间界面会显示结构化错误与「再试一次」，画面恢复后自动清除错误并继续轮询，这一恢复路径在实机出现过一次并自动恢复。
+
+| 项目 | 预期 | 结果 |
+|---|---|---|
+| 插件加载 | host 通过 desktop profile 热重载成功；模型工具清单实时出现 `skydive_say` / `skydive_annotate` / `skydive_clear`；DSH 顶栏出现鲸鱼娘胶囊（真实截图确认） | 通过 |
+| 展开/收起 | 点击胶囊展开；点击右上箭头收起；`Cmd+Shift+Space` 在真实 DSH 中收起并再次展开。`Ctrl+Space` 经 CUA 注入时被 macOS 输入法快捷键占用，未触发插件；已保留为默认并新增兜底快捷键 | 通过（兜底键实测；Ctrl+Space 实机路径未验证） |
+| 实时预览 | ScreenCaptureKit 单帧助手成功抓取 1920×1080 桌面壁纸；排除 DSH 自身窗口与浮层后预览无递归镜像；「看屏中/看屏已关」切换后占位出现/画面恢复 | 通过 |
+| 鲸鱼娘状态 | 待命（蓝白常态）、领航（流汗+扫描线）、完成（闭眼笑+星星）、已停舵（叉叉眼）四种姿态在真实 DSH 中切换；客户端重载后旧的 working 播报不再误复活任务状态 | 通过 |
+| 指令发送 | 在真实 HUD 输入任务并回车；主会话出现完整 `[Skydive 实时桌面协作 · 鲸鱼娘领航]` 消息；HUD 切到「领航中」，按钮变「转舵」，出现停止键与扫描线 | 通过 |
+| 工具链 | 当前会话 Agent 收到 steer 后实际调用 `skydive_say`（开始计时）与 `skydive_annotate`（中央青色圆圈）；HUD 气泡实时显示播报，预览出现圆圈，页脚显示「鲸鱼娘标了 1 处」；「清标注」后圆圈消失 | 通过 |
+| 真正桌面操作 | 测试任务要求打开计算器；用 `/usr/bin/open -a Calculator` 成功拉起（进程存在）并随后退出，`skydive_say(done)` 让 HUD 显示完成。**注意**：`cua.getApp('com.apple.calculator').launch()` 在 CUA/DSH 授权等待中超时 120 秒（未出现用户确认），所以「CUA 启动新应用」本身未完成验证；CUA 的窗口截图、窗口定向点击/输入在同日流程中均实际可用 | 部分通过 |
+| 转舵 | HUD 发令命中当前运行中会话时自动用 `mode:'steer'`；主会话收到 `[实时转舵]` 用户消息，HUD 气泡切「收到转舵！鲸鱼娘马上调整航向～」，按钮为「转舵」 | 通过 |
+| 接管/停止 | 另建空闲会话，从 HUD 发出「计时巡检」任务后点「接管」：新会话主聊天显示「已停止」，HUD 切「已停舵」；新会话再次发令后用 CUA 连按两次 Esc：同样停止并切「已停舵」 | 通过（「接管」与双 Esc；停止按钮与点预览接管由无头 UI 夹具覆盖） |
+| 设置与持久化 | 展开真实设置抽屉，鼠标速度/刷新/语音语言/自定义规则/语音自动发令控件齐全；「看屏」开关多次写入 `/api/skydive/config` 并反映到磁盘设置。其余字段的保存由无头 UI 夹具与状态单元测试覆盖 | 通过 |
+| 语音 | Web Speech API 在无头 Chrome 中存在但未做真实麦克风说话验证；无接口时的提示路径与文字输入路径已测 | 未覆盖真实语音识别 |
+| 控制台/进程 | 通过 CUA 真实截图与主会话文本确认无崩溃；本地 `skydive-capture` 临时目录在抓屏后清理；Node 单测验证无残留 | 通过（无远程 DevTools 控制台检查） |
+
+### 实机过程中发现并修复的问题
+
+1. **浏览器 `ctx.remote.session.prompt` 从 HUD 调用一直 pending**：HUD 改为同源 POST `/api/skydive/command` 与 `/api/skydive/cancel`，Host 侧用 `ctx.agents.get(id).followup/steer/cancel` 直接投递并立即返回回执。修复后在真实 HUD 中发令、转舵、接管、双 Esc 均得到预期结果。
+2. **预览递归镜像**：把 DSH 自身窗口也抓进了预览，造成屏幕套屏幕；Swift 助手现在从 `SCContentFilter` 排除 DSH 自身应用窗口，预览只显示桌面/其他应用。
+3. **当前会话本来就在运行导致 HUD 误判**：最初用 session 的 `running` 作为 HUD active；因为当前聊天正在执行任务时，HUD 会显示转舵与停止键并可能取消无关任务。改为独立的 `taskActive` 状态，并在客户端重载/切换会话时忽略已被取消任务的陈旧 `working` 播报。
+4. **`Ctrl+Space` 被 macOS 输入法占用**：新增 `Cmd+Shift+Space`（Windows/Linux 为 `Ctrl+Shift+Space`），真实 DSH 中验证可收起/展开。
+5. **休眠/锁屏时 `screencapture` 卡住**：引入 ScreenCaptureKit 单帧助手与 `SIGKILL` 硬超时；无可用显示器时快速返回结构化错误而非永久挂起。
+6. **跨会话/重载的旧鲸鱼娘播报误恢复领航状态**：HUD 初始挂载现在把已有 `host.whale` 只作为已读水位而不应用；切换当前 DSH 会话时重置 `taskActive`、阶段与气泡。实测客户端热重载后胶囊回到「鲸鱼娘随叫随到，点我开合～」而不再显示旧测试播报。
+
+## 四、发布前检查
+
+- [x] 解锁桌面后回填实机结果
+- [x] `SKYDIVE_LIVE_CAPTURE=1 npm run verify` 全部通过（20 单元/契约 + 18 无头 UI 检查 + 包卫生）
+- [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
+- [x] 合成截图可公开（假会话 + Canvas 合成桌面）
+- [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致
+- [ ] GitHub 仓库创建并推送，远端仓库公开可读（执行发布后回填）

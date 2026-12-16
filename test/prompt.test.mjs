@@ -1,0 +1,37 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { buildSkydivePrompt, SKYDIVE_TAG } from '../lib/prompt.js'
+
+test('full Skydive prompt includes persona, tools, task and preferences', () => {
+  const prompt = buildSkydivePrompt('把 Finder 切成列表视图', {
+    mouseSpeed: 'slow', customInstructions: '先告诉我再点',
+  })
+  assert.match(prompt, new RegExp(SKYDIVE_TAG))
+  assert.match(prompt, /鲸鱼娘领航员/)
+  assert.match(prompt, /把 Finder 切成列表视图/)
+  assert.match(prompt, /skydive_annotate/)
+  assert.match(prompt, /skydive_say/)
+  assert.match(prompt, /0\.\.1/)
+  assert.match(prompt, /慢/)
+  assert.match(prompt, /先告诉我再点/)
+  assert.match(prompt, /密码、验证码、支付信息只由船长本人输入/)
+  assert.match(prompt, /cua_run_code/)
+})
+
+test('steer prompt is concise and asks the agent to drop stale plans', () => {
+  const prompt = buildSkydivePrompt('改成用 Safari 打开', { mouseSpeed: 'fast', customInstructions: '别动书签' }, { running: true })
+  assert.match(prompt, /实时转舵/)
+  assert.match(prompt, /改成用 Safari 打开/)
+  assert.match(prompt, /停止已经不相关的旧计划/)
+  assert.match(prompt, /快/)
+  assert.match(prompt, /别动书签/)
+  assert.doesNotMatch(prompt, /工作方式：/)
+})
+
+test('prompt builder trims, caps, and returns empty for blank input', () => {
+  assert.equal(buildSkydivePrompt('   '), '')
+  assert.equal(buildSkydivePrompt('', {}, { running: true }), '')
+  const long = buildSkydivePrompt('甲'.repeat(5000), { customInstructions: '乙'.repeat(1000) })
+  assert.ok(long.length < 6000)
+  assert.ok(long.includes('…') === false)
+})

@@ -1,0 +1,335 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const here = path.dirname(fileURLToPath(import.meta.url))
+const outdir = path.join(os.tmpdir(), 'dsh-skydive-ui-fixture')
+const artifacts = path.join(here, '.artifacts')
+
+function findBrowser() {
+  const candidates = [
+    process.env.SKYDIVE_UI_BROWSER,
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ].filter(Boolean)
+  return candidates.find(file => fs.existsSync(file)) || null
+}
+
+async function buildFixture() {
+  fs.rmSync(outdir, { recursive: true, force: true })
+  fs.mkdirSync(outdir, { recursive: true })
+  fs.mkdirSync(artifacts, { recursive: true })
+  await build({
+    entryPoints: [path.join(here, 'fixture-entry.jsx')],
+    outfile: path.join(outdir, 'app.js'),
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    target: ['es2020'],
+    jsxFactory: 'h',
+    jsxFragment: 'React.Fragment',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    legalComments: 'none',
+    logLevel: 'warning',
+  })
+  fs.copyFileSync(path.join(here, 'index.html'), path.join(outdir, 'index.html'))
+}
+
+function serve(dir) {
+  const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' }
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url, 'http://127.0.0.1').pathname
+    const relative = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '')
+    const file = path.join(dir, relative)
+    if (!file.startsWith(dir) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      res.statusCode = 404
+      res.end('not found')
+      return
+    }
+    res.statusCode = 200
+    res.setHeader('content-type', mime[path.extname(file)] || 'application/octet-stream')
+    res.end(fs.readFileSync(file))
+  })
+  return new Promise(resolve => {
+    server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}/` }))
+  })
+}
+
+const checks = []
+function pass(name) {
+  checks.push(name)
+  process.stdout.write(`  ✓ ${name}\n`)
+}
+
+async function main() {
+  const executablePath = findBrowser()
+  if (!executablePath) {
+    process.stdout.write('UI fixture skipped: no Chrome/Chromium executable found (set SKYDIVE_UI_BROWSER to run it).\n')
+    return
+  }
+  const { chromium } = await import('playwright-core')
+  await buildFixture()
+  const { server, url } = await serve(outdir)
+  let browser
+  try {
+    browser = await chromium.launch({
+      executablePath,
+      headless: true,
+      args: ['--no-sandbox', '--disable-dev-shm-usage', '--force-color-profile=srgb'],
+    })
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 1.5,
+      locale: 'zh-CN',
+      colorScheme: 'dark',
+    })
+    const page = await context.newPage()
+    const pageErrors = []
+    const consoleErrors = []
+    page.on('pageerror', error => pageErrors.push(String(error?.stack || error)))
+    page.on('console', message => {
+      if (message.type() === 'error') consoleErrors.push(message.text())
+    })
+
+    await page.goto(url, { waitUntil: 'load' })
+    await page.waitForFunction(() => window.__fixtureReady === true || Boolean(window.__fixtureError), { timeout: 10000 })
+    const fixtureError = await page.evaluate(() => window.__fixtureError || null)
+    assert.equal(fixtureError, null, `fixture boot failed: ${fixtureError}`)
+    pass('fixture boots with real React + client.jsx')
+
+    const pill = page.getByTestId('skydive-pill')
+    await pill.waitFor({ state: 'visible' })
+    assert.match(await pill.innerText(), /鲸鱼娘领航/)
+    assert.match(await pill.innerText(), /Skydive/)
+    assert.equal(await pill.evaluate(el => el.classList.contains('sd-pill')), true)
+    await page.screenshot({ path: path.join(artifacts, 'collapsed.png') })
+    pass('collapsed whale-girl pill is visible and labelled')
+
+    await pill.click()
+    const card = page.getByTestId('skydive-card')
+    await card.waitFor({ state: 'visible' })
+    const box = await card.boundingBox()
+    assert.ok(box && box.width >= 680 && box.width <= 780, `unexpected card width ${box?.width}`)
+    assert.ok(box.height < 900, `card taller than viewport: ${box.height}`)
+    assert.equal(await page.locator('.sd-whale').count(), 1)
+    assert.equal(await page.locator('.sd-whale .sd-tail').count(), 1)
+    assert.match(await page.locator('.sd-brand-title').innerText(), /Skydive/)
+    assert.match(await page.locator('.sd-bubble').innerText(), /船长/)
+    pass('expanded whale HUD renders original mascot, speech bubble and brand')
+
+    await page.waitForFunction(() => {
+      const img = document.querySelector('.sd-preview img')
+      return Boolean(img && img.complete && img.naturalWidth > 0)
+    }, { timeout: 10000 })
+    const previewMetrics = await page.evaluate(() => {
+      const img = document.querySelector('.sd-preview img')
+      const p = document.querySelector('.sd-preview')
+      return { naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight, width: p.clientWidth, height: p.clientHeight }
+    })
+    assert.equal(previewMetrics.naturalWidth, 1920)
+    assert.equal(previewMetrics.naturalHeight, 1080)
+    assert.ok(Math.abs(previewMetrics.width / previewMetrics.height - 16 / 9) < 0.04, 'preview must preserve screen aspect ratio')
+    assert.equal(await page.locator('.sd-preview-label').innerText().then(t => /看屏中/.test(t)), true)
+    pass('mocked ScreenCaptureKit frame displays at 16:9 with live label')
+
+    await page.evaluate(() => window.__fixture.setAutoRunMs(0))
+    const input = page.getByTestId('skydive-input')
+    await input.fill('把演示窗口切到深色模式')
+    await input.press('Enter')
+    await page.waitForFunction(() => window.__fixture.events.length === 1)
+    let events = await page.evaluate(() => window.__fixture.events)
+    assert.equal(events[0].type, 'prompt')
+    assert.equal(events[0].mode, 'queue')
+    assert.equal(events[0].sessionId, 'demo-session')
+    assert.match(events[0].text, /Skydive 实时桌面协作 · 鲸鱼娘领航/)
+    assert.match(events[0].text, /把演示窗口切到深色模式/)
+    assert.match(events[0].text, /skydive_annotate/)
+    assert.match(events[0].text, /skydive_say/)
+    assert.equal(await page.evaluate(() => window.__fixture.running), true)
+    await page.waitForFunction(() => document.querySelector('.sd-bubble')?.textContent.includes('好嘞船长'), { timeout: 3000 })
+    assert.equal(await card.evaluate(el => el.classList.contains('is-working')), true)
+    assert.match(await page.locator('.sd-bubble').innerText(), /好嘞船长/)
+    assert.match(await page.getByTestId('skydive-send').innerText(), /转舵/)
+    pass('Enter sends a queue-mode Skydive prompt into the active session')
+
+    await page.evaluate(() => {
+      window.__fixture.addWhale('找到“切换为深色”啦，船长点这里～', 'working')
+      window.__fixture.setAnnotations([
+        { id: 'sd-1', kind: 'circle', x: 0.62, y: 0.43, radius: 0.052, color: 'amber', createdAt: 1 },
+        { id: 'sd-2', kind: 'arrow', x: 0.84, y: 0.24, x2: 0.635, y2: 0.405, color: 'cyan', createdAt: 2 },
+        { id: 'sd-3', kind: 'note', x: 0.62, y: 0.43, radius: 0.04, text: '这里切换深色模式', color: 'pink', createdAt: 3 },
+      ])
+    })
+    await page.waitForFunction(() => document.querySelector('.sd-bubble')?.textContent.includes('切换为深色'), { timeout: 5000 })
+    await page.waitForFunction(() => document.querySelectorAll('.sd-annotation').length === 3, { timeout: 5000 })
+    assert.match(await page.locator('.sd-annotation.sd-ann-note text').textContent(), /这里切换深色模式/)
+    assert.match(await page.locator('.sd-preview-foot').innerText(), /鲸鱼娘标了 3 处/)
+    assert.match(await page.locator('.sd-whale').getAttribute('class'), /sd-mood-working/)
+    await page.screenshot({ path: path.join(artifacts, 'working.png') })
+    pass('agent whale speech and SVG annotations render in the live preview')
+
+    await input.fill('改成只用键盘，别动鼠标')
+    await input.press('Enter')
+    await page.waitForFunction(() => window.__fixture.events.length === 2)
+    events = await page.evaluate(() => window.__fixture.events)
+    assert.equal(events[1].mode, 'steer')
+    assert.match(events[1].text, /实时转舵/)
+    assert.match(events[1].text, /改成只用键盘，别动鼠标/)
+    await page.waitForFunction(() => document.querySelector('.sd-bubble')?.textContent.includes('收到转舵'), { timeout: 3000 })
+    assert.match(await page.locator('.sd-bubble').innerText(), /收到转舵/)
+    pass('running task receives follow-up as steer mode')
+
+    await page.evaluate(() => {
+      window.__fixture.addWhale('全部办妥啦，船长！', 'done')
+      window.__fixture.setRunning(false)
+    })
+    await page.waitForFunction(() => document.querySelector('[data-testid="skydive-card"]')?.classList.contains('sd-phase-done'), { timeout: 5000 })
+    await page.waitForFunction(() => document.querySelector('.sd-bubble')?.textContent.includes('全部办妥'), { timeout: 5000 })
+    assert.match(await page.locator('.sd-bubble').innerText(), /全部办妥/)
+    assert.match(await page.locator('.sd-status').innerText(), /已完成/)
+    assert.equal(await page.locator('.sd-mood-done .sd-sparkles').count(), 1)
+    pass('done speech and settled session produce the happy whale pose')
+
+    await page.getByTestId('skydive-settings-toggle').click()
+    await page.getByTestId('skydive-settings').waitFor({ state: 'visible' })
+    const selects = page.locator('.sd-settings select')
+    await selects.nth(0).selectOption('fast')
+    await selects.nth(1).selectOption('1500')
+    await selects.nth(2).selectOption('en-US')
+    await page.locator('.sd-settings textarea').fill('先说明再点击，别碰浏览器标签页')
+    await page.locator('.sd-check input').check()
+    await page.getByTestId('skydive-save-settings').click()
+    await page.getByTestId('skydive-settings').waitFor({ state: 'detached' })
+    const saved = await page.evaluate(() => window.__fixture.state.settings)
+    assert.deepEqual({
+      mouseSpeed: saved.mouseSpeed, frameIntervalMs: saved.frameIntervalMs, voiceLang: saved.voiceLang,
+      customInstructions: saved.customInstructions, voiceAutoSend: saved.voiceAutoSend,
+    }, {
+      mouseSpeed: 'fast', frameIntervalMs: 1500, voiceLang: 'en-US',
+      customInstructions: '先说明再点击，别碰浏览器标签页', voiceAutoSend: true,
+    })
+    assert.match(await page.getByTestId('skydive-speed-fast').getAttribute('class'), /is-active/)
+    assert.match(await page.locator('.sd-bubble').innerText(), /记住啦/)
+    pass('settings drawer saves speed, cadence, language, custom rules and voice auto-send')
+
+    await page.getByTestId('skydive-capture-toggle').click()
+    await page.locator('.sd-placeholder.is-disabled').waitFor({ state: 'visible' })
+    assert.equal(await page.evaluate(() => window.__fixture.state.settings.captureEnabled), false)
+    assert.equal(await page.locator('.sd-preview img').count(), 0)
+    assert.match(await page.locator('.sd-placeholder.is-disabled').innerText(), /看屏已关/)
+    await page.getByTestId('skydive-capture-toggle').click()
+    await page.waitForFunction(() => {
+      const img = document.querySelector('.sd-preview img')
+      return Boolean(img && img.complete && img.naturalWidth > 0)
+    }, { timeout: 10000 })
+    assert.equal(await page.evaluate(() => window.__fixture.state.settings.captureEnabled), true)
+    pass('capture toggle stops frame fetches and renders the closed-eye placeholder')
+
+    const speechAvailable = await page.evaluate(() => Boolean(window.SpeechRecognition || window.webkitSpeechRecognition))
+    if (!speechAvailable) {
+      await page.getByTestId('skydive-mic').click()
+      await page.waitForFunction(() => document.querySelector('.sd-bubble')?.textContent.includes('没有语音识别接口'), { timeout: 3000 })
+      pass('voice button gives a clear fallback when Web Speech is unavailable')
+    } else {
+      process.stdout.write('  · Web Speech API exists in this headless Chrome; microphone path left for real-window verification\n')
+    }
+
+    await page.getByTestId('skydive-clear-annotations').click()
+    await page.waitForFunction(() => document.querySelectorAll('.sd-annotation').length === 0, { timeout: 4000 })
+    assert.match(await page.locator('.sd-bubble').innerText(), /擦干净/)
+    pass('clear-annotations removes overlay marks')
+
+    // Takeover by clicking the preview.
+    await input.fill('打开访达的演示文件夹')
+    await input.press('Enter')
+    await page.waitForFunction(() => window.__fixture.events.filter(e => e.type === 'prompt').length === 3)
+    assert.equal(await page.evaluate(() => window.__fixture.running), true)
+    const cancelsBefore = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'cancel').length)
+    await page.getByTestId('skydive-preview').click({ position: { x: 120, y: 100 } })
+    await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'cancel').length > n, cancelsBefore)
+    assert.equal(await page.evaluate(() => window.__fixture.running), false)
+    await page.waitForFunction(() => document.querySelector('[data-testid="skydive-card"]')?.classList.contains('sd-phase-paused'), { timeout: 3000 })
+    assert.match(await page.locator('.sd-bubble').innerText(), /船长接管/)
+    pass('clicking the preview takes over and cancels the active turn')
+
+    // Double Esc while typing: first Esc blurs, second cancels.
+    await input.fill('再打开备忘录')
+    await input.press('Enter')
+    await page.waitForFunction(() => window.__fixture.events.filter(e => e.type === 'prompt').length === 4)
+    const cancelsBeforeEsc = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'cancel').length)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(120)
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'cancel').length > n, cancelsBeforeEsc)
+    assert.equal(await page.evaluate(() => window.__fixture.running), false)
+    await page.waitForFunction(() => document.querySelector('.sd-bubble')?.textContent.includes('船长接管'), { timeout: 3000 })
+    pass('two Esc presses within one second stop the task and pause')
+
+    // Explicit Stop button.
+    await input.fill('再检查一下设置')
+    await input.press('Enter')
+    await page.waitForFunction(() => window.__fixture.events.filter(e => e.type === 'prompt').length === 5)
+    const cancelsBeforeStop = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'cancel').length)
+    await page.getByTestId('skydive-stop').click()
+    await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'cancel').length > n, cancelsBeforeStop)
+    await page.waitForFunction(() => document.querySelector('.sd-bubble')?.textContent.includes('已停舵'), { timeout: 3000 })
+    assert.equal(await page.evaluate(() => window.__fixture.running), false)
+    pass('the red stop button cancels the task without closing the panel')
+
+    // Drag by the header and persist the position.
+    const cardBox = await card.boundingBox()
+    const headerBox = await page.locator('.sd-head').boundingBox()
+    assert.ok(cardBox && headerBox)
+    const startX = headerBox.x + 120
+    const startY = headerBox.y + 18
+    await page.mouse.move(startX, startY)
+    await page.mouse.down()
+    await page.mouse.move(startX - 56, startY + 44, { steps: 6 })
+    await page.mouse.up()
+    await page.waitForTimeout(100)
+    const movedBox = await card.boundingBox()
+    assert.ok(movedBox && Math.abs(movedBox.x - cardBox.x) > 20 && Math.abs(movedBox.y - cardBox.y) > 15, 'header drag did not move card')
+    const storedPosition = await page.evaluate(() => localStorage.getItem('dsh.skydive.position'))
+    assert.ok(storedPosition && storedPosition.includes('x'), 'position was not persisted')
+    pass('dragging the whale card moves it and persists its position')
+
+    // Collapse, then toggle via Ctrl+Space.
+    await page.getByTestId('skydive-collapse').click()
+    await pill.waitFor({ state: 'visible' })
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('dsh.skydive.expanded'))), false)
+    await page.screenshot({ path: path.join(artifacts, 'collapsed-working.png') })
+    await page.keyboard.press('Control+Space')
+    await card.waitFor({ state: 'visible' })
+    await page.keyboard.press('Control+Space')
+    await pill.waitFor({ state: 'visible' })
+    pass('collapse button and Ctrl+Space toggle the HUD')
+
+    // Model output is always plain text; no innerHTML is used for model copy.
+    const htmlSource = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
+    assert.equal(htmlSource.includes('dangerouslySetInnerHTML'), false)
+    pass('client bundle never renders model text as raw HTML')
+
+    assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join('\n')}`)
+    assert.deepEqual(consoleErrors, [], `console errors: ${consoleErrors.join('\n')}`)
+    pass('no uncaught page errors or console errors')
+
+    if (process.env.SKYDIVE_UPDATE_SCREENSHOT === '1') {
+      fs.copyFileSync(path.join(artifacts, 'working.png'), path.join(root, 'docs', 'screenshot.png'))
+      process.stdout.write('  · copied working screenshot to docs/screenshot.png\n')
+    }
+    process.stdout.write(`\nUI fixture passed: ${checks.length} checks. Artifacts: ${artifacts}\n`)
+  } finally {
+    if (browser) await browser.close().catch(() => {})
+    await new Promise(resolve => server.close(resolve))
+  }
+}
+
+await main()

@@ -1,0 +1,264 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import {
+  createSkydiveRuntime, registerCommandRoutes, registerRoutes, registerTools,
+} from '../lib/host.js'
+import { CaptureError } from '../lib/capture.js'
+
+function tempDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-skydive-host-test-'))
+}
+
+class MockResponse {
+  constructor() {
+    this.statusCode = 200
+    this.headers = {}
+    this.chunks = []
+    this.writableEnded = false
+    this.destroyed = false
+  }
+  setHeader(name, value) { this.headers[String(name).toLowerCase()] = value }
+  end(chunk) {
+    if (chunk !== undefined) this.chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
+    this.writableEnded = true
+  }
+  get buffer() { return Buffer.concat(this.chunks) }
+  get text() { return this.buffer.toString('utf8') }
+  json() { return JSON.parse(this.text) }
+}
+
+function mockRequest(method, body) {
+  const payload = body === undefined ? [] : [Buffer.from(JSON.stringify(body))]
+  return {
+    method,
+    headers: { 'content-type': 'application/json' },
+    async *[Symbol.asyncIterator]() { for (const chunk of payload) yield chunk },
+  }
+}
+
+function fakeWebServer() {
+  const routes = new Map()
+  return {
+    routes,
+    register(route) {
+      const key = `${route.kind}:${route.path}`
+      assert.equal(routes.has(key), false, `duplicate route ${key}`)
+      routes.set(key, route)
+      return () => routes.delete(key)
+    },
+    async call(pathname, { method = 'GET', body, peer = { principal: { kind: 'owner' } } } = {}) {
+      const route = routes.get(`exact:${pathname}`)
+      assert.ok(route, `no route for ${pathname}`)
+      const res = new MockResponse()
+      await route.handler(mockRequest(method, body), res, peer)
+      return res
+    },
+  }
+}
+
+function fakeTools() {
+  const map = new Map()
+  return {
+    map,
+    register(tool) {
+      assert.equal(map.has(tool.name), false, `duplicate tool ${tool.name}`)
+      map.set(tool.name, tool)
+      return () => map.delete(tool.name)
+    },
+  }
+}
+
+function makeRuntime(overrides = {}) {
+  let clock = 1000
+  const fakeCapture = {
+    capture: async () => ({ buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]), mimeType: 'image/jpeg', width: 1920, height: 1080, bytes: 4, capturedAt: 777 }),
+  }
+  const runtime = createSkydiveRuntime({
+    dataDir: overrides.dataDir || tempDir(),
+    platform: 'darwin',
+    now: () => ++clock,
+    captureFactory: () => overrides.capture || fakeCapture,
+  })
+  return runtime
+}
+
+test('routes are owner-only and cover state, config, frame and clear', async () => {
+  const web = fakeWebServer()
+  const runtime = makeRuntime()
+  const dispose = registerRoutes(web, runtime, { info() {}, warn() {} })
+  assert.equal(web.routes.size, 4)
+
+  const state = await web.call('/api/skydive/state')
+  assert.equal(state.statusCode, 200)
+  assert.equal(state.json().ok, true)
+  assert.equal(state.headers['cache-control'], 'no-store')
+  assert.equal(state.json().settings.captureEnabled, true)
+
+  const denied = await web.call('/api/skydive/state', { peer: { principal: { kind: 'guest' } } })
+  assert.equal(denied.statusCode, 403)
+  assert.equal(denied.json().code, 'owner-required')
+
+  const notAllowed = await web.call('/api/skydive/state', { method: 'POST' })
+  assert.equal(notAllowed.statusCode, 405)
+  assert.equal(notAllowed.headers.allow, 'GET, HEAD')
+
+  const head = await web.call('/api/skydive/state', { method: 'HEAD' })
+  assert.equal(head.statusCode, 200)
+  assert.equal(head.buffer.length, 0)
+
+  const config = await web.call('/api/skydive/config', { method: 'POST', body: { mouseSpeed: 'slow', customInstructions: '先问再做', frameIntervalMs: 1200 } })
+  assert.equal(config.statusCode, 200)
+  assert.equal(config.json().settings.mouseSpeed, 'slow')
+  assert.equal(config.json().settings.customInstructions, '先问再做')
+  assert.equal(config.json().settings.frameIntervalMs, 1200)
+  assert.equal(runtime.store.settings.frameIntervalMs, 1200)
+
+  const invalid = await web.call('/api/skydive/config', { method: 'POST', body: { mouseSpeed: 'ludicrous' } })
+  assert.equal(invalid.statusCode, 400)
+  assert.equal(invalid.json().code, 'invalid-config')
+  assert.equal(runtime.store.settings.mouseSpeed, 'slow')
+
+  const frame = await web.call('/api/skydive/frame')
+  assert.equal(frame.statusCode, 200)
+  assert.equal(frame.headers['content-type'], 'image/jpeg')
+  assert.equal(frame.headers['cache-control'], 'no-store, max-age=0')
+  assert.equal(frame.headers['x-skydive-width'], '1920')
+  assert.equal(frame.headers['x-skydive-height'], '1080')
+  assert.equal(frame.headers['x-content-type-options'], 'nosniff')
+  assert.deepEqual([...frame.buffer], [0xff, 0xd8, 0xff, 0xd9])
+  assert.equal(runtime.store.snapshot().capture.ok, true)
+  assert.equal(runtime.store.snapshot().capture.width, 1920)
+
+  await web.call('/api/skydive/config', { method: 'POST', body: { captureEnabled: false } })
+  const disabled = await web.call('/api/skydive/frame')
+  assert.equal(disabled.statusCode, 409)
+  assert.equal(disabled.json().code, 'capture-disabled')
+
+  runtime.store.addAnnotation({ kind: 'dot', x: 0.5, y: 0.5 })
+  runtime.store.say('鲸鱼娘在干活', 'working')
+  const cleared = await web.call('/api/skydive/clear', { method: 'POST', body: {} })
+  assert.equal(cleared.statusCode, 200)
+  assert.equal(cleared.json().annotations.length, 0)
+  assert.equal(cleared.json().whale.updatedAt, 0)
+
+  runtime.store.addAnnotation({ kind: 'dot', x: 0.5, y: 0.5 })
+  const onlyAnnotations = await web.call('/api/skydive/clear', { method: 'POST', body: { annotationsOnly: true } })
+  assert.equal(onlyAnnotations.json().annotations.length, 0)
+
+  dispose()
+  assert.equal(web.routes.size, 0)
+})
+
+test('capture failures become a structured 503 and do not throw from the route', async () => {
+  const web = fakeWebServer()
+  const runtime = makeRuntime({
+    capture: { capture: async () => { throw new CaptureError('capture-failed', 'screen recording permission denied') } },
+  })
+  const dispose = registerRoutes(web, runtime, { info() {}, warn() {} })
+  const response = await web.call('/api/skydive/frame')
+  assert.equal(response.statusCode, 503)
+  assert.equal(response.json().ok, false)
+  assert.equal(response.json().code, 'capture-failed')
+  assert.match(response.json().message, /permission denied/)
+  assert.equal(runtime.store.snapshot().capture.ok, false)
+  assert.equal(runtime.store.snapshot().capture.error, 'capture-failed')
+  dispose()
+})
+
+test('command routes validate owner/session and call agent followup, steer and cancel', async () => {
+  const web = fakeWebServer()
+  const runtime = makeRuntime()
+  const calls = []
+  const agents = {
+    get(id) {
+      if (id !== 'demo-session') return undefined
+      return {
+        status: 'running',
+        followup(message) { calls.push({ op: 'followup', message }) },
+        steer(message) { calls.push({ op: 'steer', message }) },
+        cancel(cause) { calls.push({ op: 'cancel', cause }) },
+      }
+    },
+  }
+  const dispose = registerCommandRoutes(web, runtime, agents, { info() {}, warn() {} })
+  assert.equal(web.routes.size, 2)
+
+  const queued = await web.call('/api/skydive/command', { method: 'POST', body: { sessionId: 'demo-session', text: '  把窗口切到深色  ', mode: 'queue' } })
+  assert.equal(queued.statusCode, 200)
+  assert.deepEqual(queued.json(), { ok: true, accepted: true, mode: 'queue' })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].op, 'followup')
+  assert.equal(calls[0].message.role, 'user')
+  assert.equal(calls[0].message.content[0].type, 'text')
+  assert.equal(calls[0].message.content[0].text, '把窗口切到深色')
+  assert.equal(calls[0].message.source.kind, 'user')
+  assert.match(calls[0].message.id, /^[0-9a-f-]{36}$/)
+  assert.equal(Object.isFrozen(calls[0].message), true)
+
+  const steered = await web.call('/api/skydive/command', { method: 'POST', body: { sessionId: 'demo-session', text: '改成只读', mode: 'steer' } })
+  assert.equal(steered.statusCode, 200)
+  assert.equal(steered.json().mode, 'steer')
+  assert.equal(calls[1].op, 'steer')
+  assert.equal(calls[1].message.content[0].text, '改成只读')
+
+  const cancelled = await web.call('/api/skydive/cancel', { method: 'POST', body: { sessionId: 'demo-session' } })
+  assert.equal(cancelled.statusCode, 200)
+  assert.deepEqual(cancelled.json(), { ok: true, accepted: true, cancelled: true })
+  assert.deepEqual(calls[2], { op: 'cancel', cause: { kind: 'user' } })
+
+  const missing = await web.call('/api/skydive/cancel', { method: 'POST', body: { sessionId: 'unknown-session' } })
+  assert.deepEqual(missing.json(), { ok: true, accepted: true, cancelled: false })
+  const missingCommand = await web.call('/api/skydive/command', { method: 'POST', body: { sessionId: 'unknown-session', text: 'hi' } })
+  assert.equal(missingCommand.statusCode, 409)
+  assert.equal(missingCommand.json().code, 'session-not-found')
+  const empty = await web.call('/api/skydive/command', { method: 'POST', body: { sessionId: 'demo-session', text: '   ' } })
+  assert.equal(empty.statusCode, 400)
+  assert.equal(empty.json().code, 'empty-command')
+  const noSession = await web.call('/api/skydive/command', { method: 'POST', body: { text: 'hi' } })
+  assert.equal(noSession.statusCode, 400)
+  const denied = await web.call('/api/skydive/command', { method: 'POST', body: { sessionId: 'demo-session', text: 'hi' }, peer: { principal: { kind: 'guest' } } })
+  assert.equal(denied.statusCode, 403)
+  const wrongMethod = await web.call('/api/skydive/command')
+  assert.equal(wrongMethod.statusCode, 405)
+  dispose()
+  assert.equal(web.routes.size, 0)
+})
+
+test('tools register, expose JSON schemas and execute against the shared store', async () => {
+  const tools = fakeTools()
+  const runtime = makeRuntime()
+  const dispose = registerTools(tools, runtime, { info() {} })
+  assert.deepEqual([...tools.map.keys()].sort(), ['skydive_annotate', 'skydive_clear', 'skydive_say'])
+  for (const tool of tools.map.values()) {
+    assert.equal(typeof tool.description, 'string')
+    assert.ok(tool.description.length > 20)
+    assert.equal(tool.parameters.type, 'object')
+    assert.equal(tool.output.schema.type, 'object')
+    assert.equal(typeof tool.output.render, 'function')
+    assert.equal(typeof tool.execute, 'function')
+  }
+  const annotate = tools.map.get('skydive_annotate')
+  const result = await annotate.execute({ kind: 'circle', x: 0.25, y: 0.5, radius: 0.05, color: 'pink' }, {})
+  assert.equal(result.ok, true)
+  assert.match(result.result, /circle/)
+  assert.equal(runtime.store.snapshot().annotations.length, 1)
+  assert.deepEqual(annotate.output.render({}, result), [{ type: 'text', text: result.result }])
+
+  const say = tools.map.get('skydive_say')
+  const said = await say.execute({ text: '找到啦～', mood: 'done' }, {})
+  assert.equal(said.ok, true)
+  assert.equal(runtime.store.snapshot().whale.text, '找到啦～')
+  assert.equal(runtime.store.snapshot().whale.mood, 'done')
+
+  const clear = tools.map.get('skydive_clear')
+  const cleared = await clear.execute({}, {})
+  assert.match(cleared.result, /1 条/)
+  assert.equal(runtime.store.snapshot().annotations.length, 0)
+
+  await assert.rejects(() => annotate.execute({ kind: 'spiral', x: 0, y: 0 }, {}), /kind/)
+  dispose()
+  assert.equal(tools.map.size, 0)
+})

@@ -1,0 +1,131 @@
+# dsh-skydive · 鲸鱼娘领航
+
+**[English](README.en.md)**
+
+把 ChatGPT **Skydive** 的核心交互形态带进 DeepSeek Harness：一个会看屏、能听会做、随叫随停的「鲸鱼娘领航员」。
+
+> 不是把 OpenAI 的二进制抄过来，而是先拆解 Skydive 的公开行为，再用 DSH 已有扩展点重建同类体验。取证与边界见 [逆向分析](docs/REVERSE-ENGINEERING.md)。
+
+![鲸鱼娘领航 · 无头浏览器夹具渲染图](docs/screenshot.png)
+
+*上图由仓库内的无头 Chrome UI 夹具渲染，背景与屏幕画面均为合成演示数据，不含真实会话内容。*
+
+**实机状态（2026-12-16）**：已在 macOS 26.6.2 + DSH Desktop `0.3.0-rc.2` 中真实加载；真实 HUD 完成发令、转舵、`skydive_say/annotate/clear`、实时预览开关、完成与接管/双 Esc 停舵；20 项单元/契约 + 18 项无头 UI 检查 + 实机抓屏全部通过。未做真实麦克风说话与 CUA 启动新应用的完整验收，细节和限制见 [测试记录](docs/TESTING.md)。
+
+## 她能做什么
+
+- **鲸鱼娘帮你干活**：顶栏有一只原创矢量鲸鱼娘，会随状态换表情与动画——待命时慢悠悠转舵，听你说话时摇尾鳍、亮声波；领航时认真冒汗、转舵轮；办完事跳一下、冒星星。
+- **实时看屏**：展开面板后，以约 1 fps（可调）抓取主屏幕预览。画面只在本机内存中转，不落盘、不上传第三方；关闭“看屏”立即停止抓取。
+- **说人话就能开工**：HUD 把指令交给插件 Host 的同源 owner-only 接口，再直接写入当前 DSH Agent 的 `followup()` / `steer()`，由现有 Agent 与 Computer Use 工具（`cua_run_code` / `cua`）真正操作 Mac。她会边做边用一句话汇报，例如“找到设置啦，正在点～”。
+- **边做边改 / 转舵**：任务进行中再发一句，会作为 `steer` 插到当前步骤边界，鲸鱼娘立刻采用新方向，不用等整轮结束。
+- **在预览上指指点点**：新增 `skydive_annotate`、`skydive_clear` 工具。模型用 0..1 归一化坐标在预览上画圈、框、箭头、点、带字气泡；最多保留 16 条。
+- **随时接管与停舵**：
+  - 点预览画面；
+  - 点面板里的「接管」；
+  - 输入框外的状态下 1 秒内按两次 `Esc`；
+  - 或点红色停止键。
+  接管会取消当前回合并让鲸鱼娘停手；你再说一句就可以重新出发。
+- **语音或打字**：麦克风走前端 Web Speech API，支持普通话 / English / 日本語；可设为识别完自动发令，或先把文字放进输入框给你改。没有语音接口的环境直接用键盘。
+- **可调习惯**：鼠标速度（慢 / 标准 / 快）、看屏刷新、600 字自定义规则、语音语言、自动发令。
+- **可拖动小船**：按住面板顶栏拖动，位置和展开状态保存在本机浏览器存储里。
+- **开合快捷键**：`Ctrl+Space`（与 Skydive 一致）；如果 macOS 把 `Ctrl+Space` 用作输入法切换，可改用 `Cmd+Shift+Space`（Windows/Linux 为 `Ctrl+Shift+Space`）。
+
+## 安装
+
+要求：DeepSeek Harness `>=0.3.0-rc.2`，macOS（当前实时预览后端只实现 macOS），并启用 DSH 的 Computer Use（`ui-cua`）与 DSH 自身的屏幕录制权限。
+
+### 方式 A：从 GitHub 安装
+
+在 DSH Desktop 的 **插件 → 添加插件** 中粘贴：
+
+```text
+github:Verisw/dsh-skydive
+```
+
+非 Desktop profile 也可以用 CLI：
+
+```bash
+dsh plugin --profile web add github:Verisw/dsh-skydive
+```
+
+安装后确认 `dsh-skydive` 在已启用列表中；在 **内置插件配置 → 自动电脑操作** 里开启 Computer Use。首次抓屏时 macOS 可能要求给 DSH / 其 Computer Use 助手屏幕录制权限。
+
+### 方式 B：本地开发（链接目录）
+
+1. 在 `~/.dsh/profiles/<profile>/package.json` 的 `dependencies` 与 `dsh.profile.bundles` 里加入 `dsh-skydive`（依赖值用 `link:/你的路径/dsh-skydive`）。
+2. 在该 profile 目录执行 `pnpm install --ignore-scripts`，或在 DSH 的插件页添加本地目录。
+3. 重载/重启 DSH，确认插件状态为启用。
+
+或者直接把仓库目录交给 DSH 插件页的本地安装入口。
+
+## 使用
+
+1. 安装后，DSH 窗口顶部中间会出现一条小小的鲸鱼娘胶囊「鲸鱼娘领航 · Skydive」。
+2. 点她或按 **Ctrl+Space** 展开面板；macOS 输入法抢了这个组合时改按 **Cmd+Shift+Space**。
+3. 输入或说出指令，例如：
+   - 「把访达切成列表视图，并按修改时间排序」
+   - 「打开系统设置，指出哪里能开深色模式，别替我点」
+   - 「给当前备忘录加一行：周五下午三点复盘」
+4. 她开始干活后，可以继续说/写补充；底部按钮会从「发令」变成「转舵」。
+5. 想接手时：直接点预览，或点「接管」，或连按两次 `Esc`。
+6. 点齿轮调整鼠标速度、刷新频率与自定义规则；点「看屏」可随时闭眼/睁眼。
+
+## 安全与隐私
+
+- **复用现有权力边界**：本插件不注入键鼠、不绕过 DSH Computer Use 的应用授权、审批与审计；真实操作由已有 `cua_run_code` / `cua` 完成。本插件只注册三个展示型工具（标注、清标注、鲸鱼娘播报）。
+- **本机所有**：`/api/skydive/*` 路由要求 DSH 的 `owner` peer；其他主体得到 403。抓屏帧只在 Owner 同源浏览器请求时返回。
+- **不存画面**：ScreenCaptureKit 单帧助手把 JPEG 写到私有临时目录，读取后立即删除；浏览器用 `blob:` URL 显示，切走或关闭后释放；插件不把截图写进日志、磁盘或第三方服务。模型看到的画面仍来自 DSH 自己授权的 Computer Use 截图。
+- **敏感操作先问**：发给 Agent 的领航指令要求发送消息/邮件、删除文件、付款、提交表单、安装软件、改账号或权限前先暂停并请船长确认；密码、验证码、支付信息只由你本人输入。
+- **配置在本机**：偏好写入 `~/.dsh/skydive/settings.json`（或 `$DSH_HOME/skydive/settings.json`）。展开状态、位置只保存在 DSH 窗口的 `localStorage`。
+
+## 与 ChatGPT Skydive 的关系与差异
+
+相同点：实时看屏预览、打字或语音下指令、边做边改、完成前可打断、屏幕标注、鼠标速度与自定义指令、双击 Esc 停止的交互骨架。
+
+**这不是 OpenAI 客户端的等价移植**，关键差异：
+
+| 维度 | ChatGPT Skydive（公开描述） | 本插件 |
+|---|---|---|
+| 形态 | ChatGPT macOS 独立客户端界面；系统级叠加层 | DSH Web 插件，用 `shell.overlay` 浮在 DSH 窗口之上 |
+| 感知通道 | 官方称向模型连续流式发送桌面视频和语音 token | 浏览器抓屏约 1 fps 供你看；模型通过 DSH CUA 自己按需截图观察 |
+| 语音 | 流式语音直接进入模型 | 浏览器 Web Speech API；环境不提供时退回打字 |
+| 操作 | OpenAI 自研的实时 computer-use 栈与 GPT‑6 系列 | DSH 当前会话的模型 + `cua_run_code` / `cua` |
+| 屏幕绘制 | 官方称可直接叠加在 macOS 桌面上 | 标注画在 HUD 的实时预览上，不覆盖其他 App 原生窗口 |
+| 全局热键/取消 | 有全局快捷键；Esc 两次在系统内生效 | `Ctrl+Space` / `Cmd+Shift+Space` 与双击 Esc 只在 DSH 窗口聚焦时生效 |
+| 平台 | macOS 26+，Pro/Business Premium 等 | 当前 macOS；电脑操作能力取决于 DSH CUA 权限与模型 |
+
+**未知**：OpenAI 客户端内部函数、模型提示词、流式协议、安全分类器实现与闭源推理细节；本仓库没有通过未授权二进制分析获取这些内容。速度倍数、OSWorld 成绩均为 OpenAI 自报，未独立复测。
+
+## 开发与验证
+
+```bash
+npm install
+npm run build       # esbuild 把 src/client.jsx 打成 DSH ModuleLoader bundle
+npm test            # 20 项单元/契约测试（无显示器依赖）
+SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui  # 无头 Chrome 里的 18 项 React UI 交互检查
+SKYDIVE_LIVE_CAPTURE=1 npm test   # 额外跑真实 ScreenCaptureKit 抓屏测试
+npm run verify      # build + tests + 包卫生检查 + UI 夹具检查
+```
+
+测试结果和实机验收清单见 [docs/TESTING.md](docs/TESTING.md)。
+
+## 目录
+
+```text
+dsh-skydive/
+├── index.js                     Host 入口（注册工具与 /api/skydive/*）
+├── client.js                    构建产物：浏览器 ModuleLoader bundle
+├── src/client.jsx               鲸鱼娘 HUD、语音、状态机、设置界面
+├── lib/state.js                 设置/标注/鲸鱼娘播报的共享内存状态
+├── lib/capture.js               ScreenCaptureKit 助手 + screencapture 回退
+├── lib/host.js                  owner-only 路由与模型工具注册
+├── lib/prompt.js                领航 / 转舵指令构造
+├── native/skydive-capture.swift macOS 单帧抓屏助手源码（首次使用自动编译）
+├── test/                        node:test 单元与契约测试
+├── docs/                        逆向分析与测试记录
+└── cordis.patch.yml             DSH bundle patch
+```
+
+## License
+
+MIT。鲸鱼娘角色为本项目原创 SVG/CSS 绘制，不包含第三方美术素材。

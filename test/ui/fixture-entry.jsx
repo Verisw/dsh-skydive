@@ -1,0 +1,313 @@
+import React, { useSyncExternalStore } from 'react'
+import { createRoot } from 'react-dom/client'
+import { apply } from '../../src/client.jsx'
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+const h = React.createElement
+
+async function makeFrameBlob() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1920
+  canvas.height = 1080
+  const c = canvas.getContext('2d')
+  const rr = (x, y, w, h, r) => {
+    c.beginPath()
+    c.roundRect(x, y, w, h, r)
+  }
+  const bg = c.createLinearGradient(0, 0, 1920, 1080)
+  bg.addColorStop(0, '#0b2039')
+  bg.addColorStop(0.55, '#102746')
+  bg.addColorStop(1, '#251b45')
+  c.fillStyle = bg
+  c.fillRect(0, 0, 1920, 1080)
+
+  for (const [x, y, rad, alpha] of [[360, 260, 500, 0.18], [1560, 780, 520, 0.14], [1050, 110, 420, 0.09]]) {
+    const g = c.createRadialGradient(x, y, 0, x, y, rad)
+    g.addColorStop(0, `rgba(86, 193, 255, ${alpha})`)
+    g.addColorStop(1, 'rgba(86, 193, 255, 0)')
+    c.fillStyle = g
+    c.fillRect(0, 0, 1920, 1080)
+  }
+
+  c.fillStyle = 'rgba(4, 12, 28, 0.72)'
+  c.fillRect(0, 0, 1920, 72)
+  c.fillStyle = '#75e7ff'
+  c.beginPath()
+  c.arc(64, 36, 18, 0, Math.PI * 2)
+  c.fill()
+  c.fillStyle = '#e9f8ff'
+  c.font = '600 26px -apple-system, "PingFang SC", sans-serif'
+  c.fillText('演示桌面', 98, 45)
+  c.fillStyle = '#8fb1d8'
+  c.font = '500 23px -apple-system, "PingFang SC", sans-serif'
+  c.fillText('Skydive 演示屏幕 · 没有真实个人数据', 226, 44)
+  c.fillStyle = '#ff9fd4'
+  c.beginPath()
+  c.arc(1830, 36, 12, 0, Math.PI * 2)
+  c.fill()
+
+  function windowCard(x, y, w, h, title, accent) {
+    c.shadowColor = 'rgba(0, 0, 0, 0.4)'
+    c.shadowBlur = 44
+    c.shadowOffsetY = 18
+    c.fillStyle = '#12243f'
+    rr(x, y, w, h, 28)
+    c.fill()
+    c.shadowColor = 'transparent'
+    c.strokeStyle = 'rgba(135, 204, 255, 0.22)'
+    c.lineWidth = 3
+    rr(x, y, w, h, 28)
+    c.stroke()
+    for (let i = 0; i < 3; i += 1) {
+      c.fillStyle = ['#ff8f9f', '#ffd47f', '#84e7ba'][i]
+      c.beginPath()
+      c.arc(x + 38 + i * 30, y + 35, 8, 0, Math.PI * 2)
+      c.fill()
+    }
+    c.fillStyle = '#e9f7ff'
+    c.font = '700 34px -apple-system, "PingFang SC", sans-serif'
+    c.fillText(title, x + 148, y + 47)
+    c.fillStyle = accent
+    rr(x + w - 112, y + 18, 82, 36, 18)
+    c.fill()
+  }
+
+  windowCard(140, 142, 900, 760, '系统设置', '#58d5ff')
+  c.fillStyle = '#8caad1'
+  c.font = '500 27px -apple-system, "PingFang SC", sans-serif'
+  c.fillText('通用', 200, 252)
+  c.fillStyle = 'rgba(90, 192, 255, 0.16)'
+  rr(176, 278, 276, 68, 18)
+  c.fill()
+  c.fillStyle = '#f2fbff'
+  c.fillText('外观', 204, 322)
+  c.fillStyle = '#8caad1'
+  c.fillText('辅助功能', 204, 406)
+  c.fillText('显示器', 204, 482)
+  c.fillText('声音', 204, 558)
+
+  c.strokeStyle = 'rgba(130, 201, 255, 0.16)'
+  c.lineWidth = 2
+  c.beginPath()
+  c.moveTo(496, 168)
+  c.lineTo(496, 862)
+  c.stroke()
+
+  c.fillStyle = '#ecf8ff'
+  c.font = '700 42px -apple-system, "PingFang SC", sans-serif'
+  c.fillText('外观', 550, 232)
+  c.fillStyle = '#8caad1'
+  c.font = '500 25px -apple-system, "PingFang SC", sans-serif'
+  c.fillText('选择浅色或深色界面', 550, 280)
+
+  c.fillStyle = '#6f8fb8'
+  c.font = '600 23px -apple-system, "PingFang SC", sans-serif'
+  c.fillText('外观模式', 550, 356)
+
+  c.fillStyle = '#dcecff'
+  rr(550, 386, 190, 142, 22)
+  c.fill()
+  c.fillStyle = '#4e6d9a'
+  c.font = '600 23px -apple-system, "PingFang SC", sans-serif'
+  c.fillText('浅色', 608, 566)
+
+  c.fillStyle = '#0a1527'
+  rr(762, 386, 190, 142, 22)
+  c.fill()
+  c.strokeStyle = '#63e4ff'
+  c.lineWidth = 5
+  rr(762, 386, 190, 142, 22)
+  c.stroke()
+  c.fillStyle = '#78e9ff'
+  c.font = '700 23px -apple-system, "PingFang SC", sans-serif'
+  c.fillText('深色', 824, 566)
+
+  c.fillStyle = '#4e92ee'
+  rr(1040, 408, 290, 92, 26)
+  c.fill()
+  c.fillStyle = '#ffffff'
+  c.font = '700 30px -apple-system, "PingFang SC", sans-serif'
+  c.fillText('切换为深色', 1090, 465)
+
+  c.fillStyle = '#89a6cb'
+  c.font = '500 24px -apple-system, "PingFang SC", sans-serif'
+  c.fillText('切换到深色外观？鲸鱼娘会先停一下等你点头。', 550, 690)
+
+  windowCard(1110, 250, 640, 470, '备忘录', '#ff9dd4')
+  c.fillStyle = 'rgba(255, 255, 255, 0.055)'
+  rr(1150, 334, 560, 280, 22)
+  c.fill()
+  c.fillStyle = '#d9ecff'
+  c.font = '600 30px -apple-system, "PingFang SC", sans-serif'
+  c.fillText('周五复盘', 1192, 392)
+  c.fillStyle = '#8ea9cd'
+  c.font = '500 25px -apple-system, "PingFang SC", sans-serif'
+  c.fillText('· 把外观切到深色', 1192, 450)
+  c.fillText('· 整理航海日志', 1192, 500)
+  c.fillText('· 给船长汇报结果', 1192, 550)
+
+  return await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.78))
+}
+
+async function boot() {
+  const frameBlob = await makeFrameBlob()
+  let running = false
+  let autoRunMs = 0
+  let runTimer = null
+  let clock = 0
+  const events = []
+  const listeners = new Set()
+  const state = {
+    revision: 1,
+    settings: {
+      captureEnabled: true,
+      frameIntervalMs: 900,
+      mouseSpeed: 'normal',
+      customInstructions: '',
+      voiceAutoSend: false,
+      voiceLang: 'zh-CN',
+    },
+    annotations: [],
+    whale: { text: '', mood: 'idle', updatedAt: 0 },
+    capture: { ok: true, error: '', message: '', width: 1920, height: 1080, capturedAt: 1 },
+    capabilities: { platform: 'darwin', screenCapture: true, maxAnnotations: 16 },
+  }
+  const emit = () => { for (const listener of [...listeners]) listener() }
+
+  const json = (value, status = 200) => new Response(JSON.stringify({ ok: true, ...value }), {
+    status, headers: { 'content-type': 'application/json; charset=utf-8' },
+  })
+
+  window.fetch = async (input, init = {}) => {
+    const path = String(input).split('?')[0]
+    if (path === '/api/skydive/command') {
+      const body = JSON.parse(init.body || '{}')
+      events.push({ type: 'prompt', sessionId: body.sessionId, mode: body.mode === 'steer' ? 'steer' : 'queue', text: body.text })
+      running = true
+      emit()
+      if (autoRunMs > 0) {
+        clearTimeout(runTimer)
+        runTimer = setTimeout(() => {
+          running = false
+          emit()
+        }, autoRunMs)
+      }
+      return json({ accepted: true, mode: body.mode })
+    }
+    if (path === '/api/skydive/cancel') {
+      const body = JSON.parse(init.body || '{}')
+      events.push({ type: 'cancel', sessionId: body.sessionId })
+      running = false
+      clearTimeout(runTimer)
+      emit()
+      return json({ accepted: true, cancelled: true })
+    }
+    if (path === '/api/skydive/state') return json(state)
+    if (path === '/api/skydive/config') {
+      const patch = JSON.parse(init.body || '{}')
+      Object.assign(state.settings, patch)
+      state.revision += 1
+      return json(state)
+    }
+    if (path === '/api/skydive/clear') {
+      let body = {}
+      try { body = JSON.parse(init.body || '{}') } catch { /* empty */ }
+      if (body.annotationsOnly === true) {
+        state.annotations = []
+      } else {
+        state.annotations = []
+        state.whale = { text: '', mood: 'idle', updatedAt: 0 }
+      }
+      state.revision += 1
+      return json(state)
+    }
+    if (path === '/api/skydive/frame') {
+      if (!state.settings.captureEnabled) {
+        return new Response(JSON.stringify({ ok: false, code: 'capture-disabled', message: '看屏已关闭，鲸鱼娘暂时看不到屏幕。' }), {
+          status: 409, headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(frameBlob, {
+        status: 200,
+        headers: {
+          'content-type': 'image/jpeg', 'x-skydive-width': '1920', 'x-skydive-height': '1080',
+        },
+      })
+    }
+    throw new Error(`unexpected fetch: ${path}`)
+  }
+
+  const listStore = {
+    getSnapshot: () => ({ ids: ['demo-session'], byId: { 'demo-session': { id: 'demo-session', displayTitle: '鲸鱼娘演示会话', running } }, phase: 'ready', projectionsBySession: {} }),
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
+  }
+  const bindingStore = {
+    getSnapshot: () => ({ key: 'demo-session', props: { sessionId: 'demo-session' }, hooks: {} }),
+    subscribe() { return () => {} },
+  }
+
+  let capturedDef = null
+  let CapturedComponent = null
+  const ctx = {
+    uiSession: { adapter: { current: bindingStore } },
+    sessions: { list: listStore },
+    slots: {
+      inject(_name, callback) { callback(); return () => {} },
+      register(definition, component) {
+        capturedDef = definition
+        CapturedComponent = component
+        return () => {}
+      },
+    },
+  }
+
+  apply(ctx)
+  const face = capturedDef.inject()
+
+  function useSource(source, selector) {
+    return useSyncExternalStore(source.subscribe, () => {
+      const value = source.getSnapshot()
+      return selector ? selector(value) : value
+    })
+  }
+
+  function Harness() {
+    const props = {
+      ...face,
+      useCurrentId: selector => useSource(face.hooks.currentId, selector),
+      useRunning: selector => useSource(face.hooks.running, selector),
+    }
+    return h(CapturedComponent, props)
+  }
+
+  window.__fixture = {
+    state,
+    events,
+    get running() { return running },
+    setAutoRunMs(value) {
+      autoRunMs = Number(value) || 0
+      if (autoRunMs === 0) clearTimeout(runTimer)
+    },
+    setRunning(value) {
+      running = Boolean(value)
+      emit()
+    },
+    addWhale(text, mood = 'working') {
+      state.whale = { text, mood, updatedAt: ++clock }
+      state.revision += 1
+    },
+    setAnnotations(annotations) {
+      state.annotations = JSON.parse(JSON.stringify(annotations || []))
+      state.revision += 1
+    },
+  }
+
+  createRoot(document.getElementById('root')).render(h(Harness))
+  await sleep(80)
+  window.__fixtureReady = true
+}
+
+boot().catch(error => {
+  console.error(error)
+  window.__fixtureError = String(error?.stack || error)
+})

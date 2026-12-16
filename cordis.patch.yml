@@ -1,0 +1,7 @@
+# dsh-skydive bundle patch.
+# Mounts the host half (tools + owner-only HTTP routes). The browser half is
+# declared by package.json#dsh.client and bound to the bare package name row.
+- insert:
+    - id: dsh-skydive
+      name: dsh-skydive
+      config: {}

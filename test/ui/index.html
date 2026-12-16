@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dsh-skydive UI fixture</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23649cff'/%3E%3C/svg%3E">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+    body {
+      background: #080f1c; color: #e8f2ff;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .demo-app { position: fixed; inset: 0; display: grid; grid-template-columns: 228px minmax(0, 1fr) 318px; background:
+      radial-gradient(90% 70% at 50% 0%, rgba(48, 86, 147, .16), transparent 65%), #090f1b; }
+    .demo-side { border-right: 1px solid rgba(255, 255, 255, .065); background: linear-gradient(180deg, #0c1423, #0a111f); padding: 18px 13px; display: flex; flex-direction: column; gap: 7px; }
+    .demo-logo { display: flex; align-items: center; gap: 8px; padding: 1px 5px 15px; font-weight: 800; font-size: 17px; letter-spacing: -.02em; }
+    .demo-logo b { font-size: 8px; letter-spacing: .13em; background: #dceaff; color: #11203b; border-radius: 4px; padding: 2px 5px; }
+    .demo-new { height: 38px; border-radius: 12px; background: rgba(255, 255, 255, .075); display: flex; align-items: center; justify-content: center; gap: 7px; color: #dfeaf9; font-size: 13px; margin-bottom: 8px; }
+    .demo-nav { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; color: #aebcd0; font-size: 13px; }
+    .demo-nav.active { background: rgba(145, 175, 225, .1); color: #eef5ff; }
+    .demo-cap { padding: 22px 10px 7px; color: #64758f; font-size: 10px; letter-spacing: .08em; }
+    .demo-session { padding: 9px 10px; border-radius: 11px; font-size: 12px; color: #9fb0c9; display: flex; gap: 8px; align-items: center; }
+    .demo-session.active { background: rgba(112, 154, 229, .14); color: #e5f1ff; }
+    .demo-dot { width: 7px; height: 7px; border-radius: 50%; background: #596e8e; flex: none; }
+    .demo-dot.blue { background: #5c9dff; box-shadow: 0 0 9px rgba(88, 158, 255, .6); }
+    .demo-main { position: relative; min-width: 0; display: flex; flex-direction: column; }
+    .demo-top { height: 48px; border-bottom: 1px solid rgba(255, 255, 255, .055); display: flex; align-items: center; gap: 22px; padding: 0 26px; color: #9eafc9; font-size: 12px; }
+    .demo-top b { color: #e1edff; font-weight: 600; position: relative; }
+    .demo-top b::after { content: ""; position: absolute; left: 0; right: 0; bottom: -16px; height: 2px; background: #5f9fff; border-radius: 2px; }
+    .demo-chat { display: none; overflow: hidden; padding: 30px 9%; flex-direction: column; gap: 18px; max-width: 960px; margin: 0 auto; width: 100%; }
+    .demo-day { text-align: center; color: #52647f; font-size: 10px; letter-spacing: .08em; margin-bottom: 16px; }
+    .demo-msg { align-self: flex-end; max-width: 420px; background: #1e2c42; border: 1px solid rgba(166, 190, 230, .09); padding: 11px 16px; border-radius: 16px 16px 4px 16px; font-size: 13px; color: #e5edf9; line-height: 1.5; }
+    .demo-reply { align-self: flex-start; max-width: 560px; display: flex; gap: 11px; color: #c3d0e3; font-size: 13px; line-height: 1.7; }
+    .demo-avatar { width: 25px; height: 25px; border-radius: 8px; flex: none; background: linear-gradient(145deg, #83d8ff, #6988ff); display: grid; place-items: center; color: #0c1a31; font-size: 11px; font-weight: 800; margin-top: 1px; }
+    .demo-reply b { color: #edf6ff; }
+    .demo-card { margin-top: 6px; padding: 13px 15px; background: rgba(23, 38, 62, .6); border: 1px solid rgba(133, 177, 239, .11); border-radius: 13px; color: #93a7c4; font-size: 12px; line-height: 1.65; }
+    .demo-card em { color: #86ddff; font-style: normal; }
+    .demo-composer { position: absolute; left: 50%; transform: translateX(-50%); bottom: 28px; width: min(660px, calc(100% - 64px)); height: 76px; border-radius: 20px; background: #161f2e; border: 1px solid rgba(165, 186, 223, .15); box-shadow: 0 14px 36px rgba(0, 0, 0, .28); padding: 15px 17px; color: #65748a; font-size: 13px; display: flex; flex-direction: column; justify-content: space-between; }
+    .demo-composer footer { display: flex; align-items: center; gap: 9px; }
+    .demo-pill { padding: 4px 9px; background: rgba(117, 158, 228, .13); border-radius: 8px; color: #a9c2e4; font-size: 10px; }
+    .demo-send { margin-left: auto; width: 29px; height: 29px; border-radius: 50%; background: #7a8fa0; opacity: .75; display: grid; place-items: center; color: #0a1321; font-weight: 800; font-size: 12px; }
+    .demo-right { border-left: 1px solid rgba(255, 255, 255, .065); background: #0b1320; padding: 18px 16px; }
+    .demo-right-head { display: flex; gap: 20px; align-items: center; padding: 4px 4px 16px; color: #7e91ad; font-size: 11px; border-bottom: 1px solid rgba(255, 255, 255, .055); }
+    .demo-right-head b { color: #e3efff; position: relative; }
+    .demo-right-head b::after { content: ""; position: absolute; left: 0; right: 0; bottom: -16px; height: 2px; background: #5a99ff; }
+    .demo-right-title { display: flex; justify-content: space-between; align-items: center; margin: 19px 4px 13px; font-size: 13px; font-weight: 650; color: #dbe9fc; }
+    .demo-right-title span { font-weight: 400; color: #617793; font-size: 10px; }
+    .demo-panel { border: 1px solid rgba(139, 177, 235, .13); background: rgba(18, 31, 52, .6); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    .demo-panel small { color: #7589a5; font-size: 10px; }
+    .demo-progress { height: 5px; border-radius: 99px; background: #22344e; margin: 13px 0 7px; overflow: hidden; }
+    .demo-progress i { display: block; width: 38%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #5cc8ff, #8b90ff); }
+    .demo-todo { display: flex; gap: 10px; align-items: center; color: #a0b3cf; font-size: 11px; padding: 8px 3px; }
+    .demo-todo i { width: 8px; height: 8px; border: 1px solid #5e7ca6; border-radius: 50%; flex: none; }
+    .demo-todo.done i { background: #65dfff; border-color: #65dfff; }
+    .demo-foot { position: absolute; right: 14px; bottom: 12px; color: #42516a; font-size: 10px; letter-spacing: .04em; }
+    #root { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <div class="demo-app" aria-hidden="true">
+    <aside class="demo-side">
+      <div class="demo-logo">deepseek <b>HARNESS</b></div>
+      <div class="demo-new">＋　新会话</div>
+      <div class="demo-nav active">◈　插件</div>
+      <div class="demo-nav">◷　自动化任务</div>
+      <div class="demo-nav">⌘　代码评审</div>
+      <div class="demo-nav">⌁　更多</div>
+      <div class="demo-cap">工作区</div>
+      <div class="demo-session"><span class="demo-dot blue"></span> 鲸鱼娘演示沙盒</div>
+      <div class="demo-session active"><span class="demo-dot"></span> 帮我切到深色外观</div>
+      <div class="demo-session"><span class="demo-dot"></span> 把演示屏幕指给我看</div>
+      <div class="demo-session"><span class="demo-dot"></span> 整理这次领航记录</div>
+      <div class="demo-cap">最近</div>
+      <div class="demo-session"><span class="demo-dot"></span> 界面截图与标注</div>
+      <div class="demo-session"><span class="demo-dot"></span> 语音输入测试</div>
+    </aside>
+    <main class="demo-main">
+      <div class="demo-top"><b>对话</b><span>轨迹</span><span>用量</span></div>
+      <div class="demo-chat">
+        <div class="demo-day">演示界面 · 仅用于 dsh-skydive UI 夹具，不含真实会话</div>
+        <div class="demo-msg">鲸鱼娘，帮我把演示窗口切到深色模式，先指给我看再动手。</div>
+        <div class="demo-reply">
+          <div class="demo-avatar">鲸</div>
+          <div>
+            <b>鲸鱼娘领航员</b><br>
+            收到，船长！我先看看屏幕，找到目标后会在预览上圈出来，再替你切过去。
+            <div class="demo-card">这是插件的无头浏览器夹具界面：真实会话中，指令会进入当前 DSH 会话，由已授权的 Computer Use 工具执行。<br><em>右侧的屏幕预览为程序生成的合成画面。</em></div>
+          </div>
+        </div>
+      </div>
+      <div class="demo-composer">给鲸鱼娘发送消息…
+        <footer><span class="demo-pill">⚓ 完全权限</span><span class="demo-pill">演示会话</span><span class="demo-send">↑</span></footer>
+      </div>
+    </main>
+    <aside class="demo-right">
+      <div class="demo-right-head"><b>时间线</b><span>报告</span><span>＋</span></div>
+      <div class="demo-right-title">领航任务 <span>演示中</span></div>
+      <div class="demo-panel"><small>当前进度</small><div class="demo-progress"><i></i></div><small>鲸鱼娘正在替你看着屏幕</small></div>
+      <div class="demo-panel">
+        <div class="demo-todo done"><i></i> 看屏并确认当前界面</div>
+        <div class="demo-todo done"><i></i> 在预览上标出目标</div>
+        <div class="demo-todo"><i></i> 等船长点头后再切换</div>
+        <div class="demo-todo"><i></i> 汇报结果</div>
+      </div>
+      <div class="demo-panel"><small>安全栅栏</small><br><span style="color:#9bb5d7;font-size:11px">敏感操作先问船长 · 随时可接管</span></div>
+    </aside>
+    <div class="demo-foot">dsh-skydive · UI fixture</div>
+  </div>
+  <div id="root"></div>
+  <script src="./app.js"></script>
+</body>
+</html>

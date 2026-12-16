@@ -1,0 +1,106 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import {
+  createSkydiveStore, DEFAULT_SETTINGS, MAX_ANNOTATIONS, normalizeSettings, resolveDshHome,
+} from '../lib/state.js'
+
+function tempDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-skydive-test-'))
+}
+
+test('settings defaults, bounds and persistence', () => {
+  const dir = tempDir()
+  const store = createSkydiveStore({ dataDir: dir, now: () => 1234, platform: 'darwin' })
+  assert.deepEqual(store.snapshot().settings, DEFAULT_SETTINGS)
+  assert.equal(store.snapshot().capabilities.screenCapture, true)
+  assert.equal(store.snapshot().capabilities.platform, 'darwin')
+  const next = store.updateSettings({
+    mouseSpeed: 'slow', frameIntervalMs: 10, customInstructions: '  先问再做  ', voiceAutoSend: true, unknown: 'ignored',
+  })
+  assert.equal(next.mouseSpeed, 'slow')
+  assert.equal(next.frameIntervalMs, 500)
+  assert.equal(next.customInstructions, '先问再做')
+  assert.equal(next.voiceAutoSend, true)
+  assert.equal('unknown' in next, false)
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'))
+  assert.equal(saved.mouseSpeed, 'slow')
+  const reloaded = createSkydiveStore({ dataDir: dir, platform: 'darwin' })
+  assert.equal(reloaded.settings.customInstructions, '先问再做')
+  assert.throws(() => store.updateSettings({ mouseSpeed: 'warp' }), /mouseSpeed/)
+  assert.throws(() => store.updateSettings({ captureEnabled: 'yes' }), /captureEnabled/)
+  assert.throws(() => store.updateSettings({ voiceLang: 'not a language!' }), /voiceLang/)
+  assert.equal(resolveDshHome({ DSH_HOME: '/custom/dsh' }, '/home/x'), '/custom/dsh')
+  assert.equal(resolveDshHome({}, '/home/x'), '/home/x/.dsh')
+})
+
+test('corrupt settings file falls back to defaults and can be repaired', () => {
+  const dir = tempDir()
+  fs.writeFileSync(path.join(dir, 'settings.json'), '{broken json')
+  const store = createSkydiveStore({ dataDir: dir, platform: 'darwin' })
+  assert.deepEqual(store.snapshot().settings, DEFAULT_SETTINGS)
+  store.updateSettings({ voiceLang: 'en-US' })
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).voiceLang, 'en-US')
+})
+
+test('annotation normalization accepts normalized units and percentages', () => {
+  const store = createSkydiveStore({ dataDir: tempDir(), now: () => 100, platform: 'darwin' })
+  const circle = store.addAnnotation({ kind: 'circle', x: 0.25, y: 0.5, radius: 0.045, color: 'amber' })
+  assert.equal(circle.id, 'sd-1')
+  assert.deepEqual({ x: circle.x, y: circle.y, radius: circle.radius, color: circle.color }, { x: 0.25, y: 0.5, radius: 0.045, color: 'amber' })
+  const arrow = store.addAnnotation({ kind: 'arrow', x: 10, y: 20, x2: 30.5, y2: 70, color: 'pink' })
+  assert.deepEqual({ x: arrow.x, y: arrow.y, x2: arrow.x2, y2: arrow.y2 }, { x: 0.1, y: 0.2, x2: 0.305, y2: 0.7 })
+  const note = store.addAnnotation({ kind: 'note', x: 0.5, y: 0.5, radius: 5, text: '  点这里  ', color: 'green' })
+  assert.equal(note.text, '点这里')
+  assert.equal(note.radius, 0.05)
+  const dot = store.addAnnotation({ kind: 'dot', x: 100, y: 100 })
+  assert.equal(dot.radius, 0.022)
+  assert.equal(dot.x, 1)
+  assert.throws(() => store.addAnnotation({ kind: 'circle', x: 101, y: 0.5 }), /x 必须/)
+  assert.throws(() => store.addAnnotation({ kind: 'note', x: 0.5, y: 0.5 }), /非空 text/)
+  assert.throws(() => store.addAnnotation({ kind: 'arrow', x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 }), /不能重合/)
+  assert.throws(() => store.addAnnotation({ kind: 'spiral', x: 0.5, y: 0.5 }), /kind/)
+  assert.throws(() => store.addAnnotation({ kind: 'circle', x: 0.5, y: 0.5, color: 'red' }), /color/)
+  assert.throws(() => store.addAnnotation({ kind: 'circle', x: 0.5, y: 0.5, radius: 0.9 }), /radius/)
+})
+
+test('annotation cap, selective clear, clone isolation and revision changes', () => {
+  const store = createSkydiveStore({ dataDir: tempDir(), now: () => 1, platform: 'darwin' })
+  for (let i = 0; i < MAX_ANNOTATIONS + 3; i += 1) {
+    store.addAnnotation({ kind: 'dot', x: (i % 10) / 10, y: 0.5 })
+  }
+  let snap = store.snapshot()
+  assert.equal(snap.annotations.length, MAX_ANNOTATIONS)
+  assert.equal(snap.annotations[0].id, 'sd-4')
+  const before = snap.revision
+  snap.annotations[0].x = 0.999
+  assert.notEqual(store.snapshot().annotations[0].x, 0.999)
+  assert.equal(store.clearAnnotations('sd-4'), 1)
+  assert.equal(store.snapshot().annotations.length, MAX_ANNOTATIONS - 1)
+  assert.ok(store.snapshot().revision > before)
+  assert.equal(store.clearAnnotations(), MAX_ANNOTATIONS - 1)
+  assert.equal(store.clearAnnotations(), 0)
+})
+
+test('whale speech and transient reset', () => {
+  let tick = 0
+  const store = createSkydiveStore({ dataDir: tempDir(), now: () => ++tick, platform: 'darwin' })
+  const w = store.say('  找到设置啦，正在点～  ', 'working')
+  assert.equal(w.text, '找到设置啦，正在点～')
+  assert.equal(w.mood, 'working')
+  assert.equal(store.snapshot().whale.updatedAt, 1)
+  const long = store.say('字'.repeat(300), 'done')
+  assert.equal(long.text.length, 160)
+  assert.throws(() => store.say('', 'done'), /不能为空/)
+  assert.throws(() => store.say('hi', 'angry'), /mood/)
+  store.noteCapture({ ok: false, error: 'capture-failed', message: 'no permission' })
+  assert.equal(store.snapshot().capture.ok, false)
+  store.addAnnotation({ kind: 'dot', x: 0.1, y: 0.1 })
+  store.clearTransient()
+  assert.equal(store.snapshot().annotations.length, 0)
+  assert.equal(store.snapshot().whale.updatedAt, 0)
+  const normalized = normalizeSettings({ frameIntervalMs: 99999, mouseSpeed: 'fast' }, { frameIntervalMs: 900 })
+  assert.equal(normalized.frameIntervalMs, 5000)
+})

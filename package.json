@@ -1,0 +1,72 @@
+{
+  "name": "dsh-skydive",
+  "version": "0.1.0",
+  "description": "Skydive 风格的 DSH 实时桌面领航插件：鲸鱼娘帮你干活，支持连续看屏、steer 转向、预览标注、语音/打字输入、随时接管与停止。",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "native",
+    "assets",
+    "cordis.patch.yml",
+    "README.md",
+    "README.en.md",
+    "LICENSE",
+    "docs"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "computer-use",
+    "skydive",
+    "whale",
+    "desktop-agent"
+  ],
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "test": "node --test --test-reporter=spec test/*.test.mjs",
+    "test:ui": "node test/ui/run-ui-test.mjs",
+    "screenshot": "SKYDIVE_UPDATE_SCREENSHOT=1 node test/ui/run-ui-test.mjs",
+    "verify": "npm run build && npm test && node scripts/check-package.mjs && node test/ui/run-ui-test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    },
+    "compatibility": {
+      "node": ">=22.18.0",
+      "dsh": ">=0.3.0-rc.2"
+    }
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "playwright-core": "^1.66.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Verisw/dsh-skydive.git"
+  },
+  "homepage": "https://github.com/Verisw/dsh-skydive#readme",
+  "bugs": {
+    "url": "https://github.com/Verisw/dsh-skydive/issues"
+  }
+}
