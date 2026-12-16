@@ -250,6 +250,26 @@ case "type":
     if focusedResult != .success {
         focusedResult = AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString, &focusedRef)
     }
+    if focusedResult != .success {
+        // Some embedded web views do not expose the app-level focused element
+        // immediately; scan the bounded AX tree for a focused text control.
+        var queue: [AXUIElement] = [frontApp]
+        var visited = 0
+        while !queue.isEmpty && visited < 300 {
+            let candidate = queue.removeFirst()
+            visited += 1
+            if axBool(candidate, kAXFocusedAttribute) == true {
+                let role = axString(candidate, kAXRoleAttribute) ?? ""
+                if ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(role) {
+                    focusedRef = candidate
+                    focusedResult = .success
+                    break
+                }
+            }
+            let children = axChildren(candidate)
+            if visited + queue.count + children.count < 600 { queue.append(contentsOf: children) }
+        }
+    }
     if focusedResult == .success, let focusedRef {
         let element = focusedRef as! AXUIElement
         focusedElement = element

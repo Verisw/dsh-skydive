@@ -28,7 +28,7 @@ npm run verify
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v0.5.23）：
+已记录结果（v0.5.24）：
 
 - 标准验证：单元/契约 64 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **31 项全过**，包卫生检查通过。
 - 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 65 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
@@ -140,12 +140,13 @@ npm run verify
 ## 四、发布前检查
 
 - [x] 解锁桌面后回填实机结果
-- [x] 可选真机原生输入自测 `npm run test:native-live`：独立自动关闭的探针 App 内左击按钮计数 1、右击 rightDowns 1、双击+drag 导致 mouseDowns 3/mouseUps 3、拖拽 dragEvents 21、滚轮 scrollEvents 1（lastScrollY 120）、中文 `Skydive-测试-42` 经 AX 焦点插入回读成功、剪贴板恢复；实测修复 CGEvent Unicode/Cmd+V 在 AppKit 文本框不生效问题
+- [x] 可选真机原生输入自测 `npm run test:native-live`：`native` 探针 App 内左击按钮计数 1、右击 rightDowns 1、双击+drag 导致 mouseDowns 3/mouseUps 3、拖拽 dragEvents 21、滚轮 scrollEvents 1（lastScrollY 120）、中文 `Skydive-测试-42` 经 AX 焦点插入回读成功、剪贴板恢复；`web` WKWebView 探针页面按钮点击 JS count 1、`<textarea>` 经 AX 写入并由 JS 读回 `Web-测试-42`、activeElement id 为 t、剪贴板恢复；实测修复 CGEvent Unicode/Cmd+V 在 AppKit 文本框不生效问题
 32. **重复屏幕帧造成重复本地 OCR/附件保存，且朗读不被打断**：v0.5.19 对连续相同截图像节（SHA-256）复用附件引用、截图元数据与 OCR 状态卡，不重复 `saveImage`/OCR（`telemetry().capture:{captures,cacheHits,ocrRuns}`）；开始录音、切换持续跟航或发新请求时立即中止并释放正在播放的 TTS AudioContext。
 33. **模型缺少结构化本地控件树，只能依赖截图/OCR**：v0.5.20 新增 `skydive-input ax`（macOS AXUIElement 遍历最多 120 节点/深度 5，不读取文本值，仅 role/title/description/identifier/像素框/enabled/focused）；辅助功能已授权时 `/api/skydive/pilot/stream` 动作循环的 stateReader 合并 AX 树，提示词附最多 14 个优先交互控件及像素框，未授权自动降级。
 34. **单次语音仍默认只填入草稿**：v0.5.21 让单次按麦克风说话在「语音直连快引擎」默认开启时也直接进入 DeepSeek `act` 并自动 TTS 朗读（不产生 DSH prompt）；关闭开关恢复原草稿/自动发令行为。UI 新增单次语音默认直连快引擎测试。
 35. **原生 `type` 在真实 AppKit 文本框不生效**：真机探针发现 `CGEventKeyboardSetUnicodeString` 被忽略、合成 Cmd+V 退化为字符 `v`；v0.5.22 的 `skydive-input type` 改为优先读取前台 AX 焦点控件、在当前选区插入文本并 AX 回读校验（`method:ax-value`），AX 不可写时回退剪贴板粘贴+多类型快照恢复并回读；点击/按键使用 `hidSystemState` 事件源与按下-抬起间隔。新增 `scripts/native-input-selftest.{swift,mjs}` 与 `npm run test:native-live` 真机验证。
 36. **原生指针高级手势缺乏真机闭环验证**：v0.5.23 扩展 `scripts/native-input-selftest.swift` 探针为自定义 `ProbeCanvas`（记录 mouseDown/mouseUp/rightMouseDown/mouseDragged/scrollWheel）；`npm run test:native-live` 真机验证左击、右击、双击、拖拽、滚动、中文 AX 输入与剪贴板恢复全部生效。
+37. **浏览器/WebView 文本输入与首次聚焦时序未验证**：v0.5.24 增加 WKWebView 离屏探针 `scripts/native-web-selftest.swift`：页面按钮点击 JS 计数 1、`<textarea>` 中文写入 JS 读回 `Web-测试-42`、activeElement 为 t、剪贴板恢复；`skydive-input type` 在直接读取焦点失败时扫描前台应用 AX 树寻找 focused 文本控件（≤300 节点），提升 WebView 首次聚焦稳定性；`npm run test:native-live` 现在同时运行 native 与 web 两个真机探针。
 - [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（65 项单元/契约全过 + 31 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
