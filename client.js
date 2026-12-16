@@ -1808,6 +1808,9 @@ var STYLES = `
 .sd-pilot-row button:disabled { opacity: .45; cursor: default; }
 .sd-pilot-action { font-size: 10.5px; color: #9ce8c8; background: rgba(33, 120, 92, .16); border: 1px solid rgba(100, 225, 172, .24); border-radius: 8px; padding: 5px 8px; line-height: 1.5; word-break: break-word; }
 .sd-pilot-speech { font-size: 10.5px; color: #c4ddff; background: rgba(80, 130, 210, .14); border: 1px solid rgba(126, 190, 255, .22); border-radius: 8px; padding: 5px 8px; line-height: 1.5; }
+.sd-pilot-handoff { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10.5px; color: #ffdfaa; background: rgba(160, 105, 30, .18); border: 1px solid rgba(255, 196, 110, .3); border-radius: 8px; padding: 6px 8px; line-height: 1.5; }
+.sd-pilot-handoff button { flex: none; border: 1px solid rgba(255, 196, 110, .45); background: rgba(255, 196, 110, .16); color: #fff0d2; border-radius: 8px; padding: 4px 9px; font-size: 10px; font-weight: 650; cursor: pointer; white-space: nowrap; }
+.sd-pilot-handoff button:hover { background: rgba(255, 196, 110, .26); }
 .sd-pilot-device-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; line-height: 1.5; }
 .sd-pilot-device { color: #b9cfe9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sd-trust.ok { color: #8fe7c0; }
@@ -1923,7 +1926,8 @@ function WhaleSkydive(props) {
   const [pilotDevice, setPilotDevice] = (0, import_react.useState)(null);
   const [pilotSpeaking, setPilotSpeaking] = (0, import_react.useState)(false);
   const [pilotSpeechNote, setPilotSpeechNote] = (0, import_react.useState)("");
-  const [pilotVoiceMode, setPilotVoiceMode] = (0, import_react.useState)(false);
+  const [pilotVoiceMode, setPilotVoiceMode] = (0, import_react.useState)(true);
+  const [pilotHandoff, setPilotHandoff] = (0, import_react.useState)(false);
   const cardRef = (0, import_react.useRef)(null);
   const textareaRef = (0, import_react.useRef)(null);
   const dragRef = (0, import_react.useRef)(null);
@@ -1936,6 +1940,7 @@ function WhaleSkydive(props) {
   const pilotVoiceModeRef = (0, import_react.useRef)(false);
   const pilotAskRef = (0, import_react.useRef)(null);
   const pilotSpeakRef = (0, import_react.useRef)(null);
+  const pilotHandoffQuestionRef = (0, import_react.useRef)("");
   const phaseRef = (0, import_react.useRef)(phase);
   const runningRef = (0, import_react.useRef)(running);
   const expandedRef = (0, import_react.useRef)(expanded);
@@ -2440,6 +2445,8 @@ function WhaleSkydive(props) {
     const question = String(options.text ?? pilotDraft).trim();
     if (!question) return;
     let finalForSpeech = "";
+    pilotHandoffQuestionRef.current = question;
+    setPilotHandoff(false);
     const controller = new AbortController();
     pilotAbortRef.current = controller;
     pilotBusyRef.current = true;
@@ -2495,6 +2502,7 @@ function WhaleSkydive(props) {
             finalForSpeech = acc;
             setPilotText(acc);
             setPilotMeta(event);
+            setPilotHandoff(event.handoff === true);
             if (Array.isArray(event.actions) && event.actions.length > 0) {
               setPilotAction(`已执行：${event.actions.map((item) => `${item.utterance} → ${item.result || "完成"}`).join("；")}`);
             } else if (event.action?.utterance) {
@@ -2542,6 +2550,19 @@ function WhaleSkydive(props) {
     pilotAudioCtxRef.current = null;
     setPilotSpeaking(false);
   }, []);
+  const handoffPilot = (0, import_react.useCallback)(async () => {
+    const question = pilotHandoffQuestionRef.current.trim();
+    if (!question) return;
+    setPilotHandoff(false);
+    stopPilotSpeech();
+    setShowPilot(false);
+    try {
+      await sendRef.current?.(question, { keepDraft: true, includeSystemPrompt: true });
+    } catch (error) {
+      setPilotError(String(error?.message || error));
+      setShowPilot(true);
+    }
+  }, [stopPilotSpeech]);
   const speakPilot = (0, import_react.useCallback)(async (textOverride = null) => {
     const override = typeof textOverride === "string" ? textOverride.trim() : "";
     if (pilotSpeakAbortRef.current) {
@@ -3898,10 +3919,20 @@ function WhaleSkydive(props) {
             checked: pilotVoiceMode,
             onChange: (e) => setPilotVoiceMode(e.target.checked)
           }),
-          "语音直连快引擎：连续跟航时把识别的每句话交给「执行」动作循环，并自动朗读结果"
+          "语音直连快引擎（默认实时）：连续跟航识别的每句话直接交给「执行」动作循环并自动朗读；关闭则走原 DSH 发令"
         ),
         pilotAction ? h("div", { className: "sd-pilot-action", "data-testid": "skydive-pilot-action" }, pilotAction) : null,
         pilotSpeechNote ? h("div", { className: "sd-pilot-speech", "data-testid": "skydive-pilot-speech" }, pilotSpeechNote) : null,
+        pilotHandoff ? h(
+          "div",
+          { className: "sd-pilot-handoff", "data-testid": "skydive-pilot-handoff-box" },
+          h("span", null, "这次请求需要完整 DSH 桌面领航。"),
+          h("button", {
+            type: "button",
+            "data-testid": "skydive-pilot-handoff",
+            onClick: () => void handoffPilot()
+          }, "交给 DSH 执行")
+        ) : null,
         pilotError ? h("div", { className: "sd-history-error", role: "status" }, `快答未完成：${pilotError}`) : null,
         h(
           "div",

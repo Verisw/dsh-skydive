@@ -279,7 +279,15 @@ async function boot() {
       const mode = body.mode === 'act' ? 'act' : 'answer'
       events.push({ type: 'pilot', text: body.text, withScreen: body.withScreen === true, mode })
       const screen = body.withScreen === true ? { width: 1920, height: 1080, bytes: 12345, capturedAt: 1 } : null
-      const chunks = mode === 'act'
+      const handoffText = '这个动作需要完整桌面领航，请用发送按钮交给 DSH 桌面执行。'
+      const handoff = mode !== 'act' && String(body.text || '').includes('拖拽')
+      const chunks = handoff
+        ? [
+            { type: 'start', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', vision: body.withScreen === true, mode: 'answer' },
+            { type: 'delta', delta: handoffText, length: handoffText.length },
+            { type: 'done', kind: 'reply', handoff: true, handoffReason: 'dsh-agent', text: handoffText, elapsedMs: 20, firstTokenMs: 8, reasoningChars: 0, usage: { inputTokens: 10, outputTokens: 8, totalTokens: 18 }, provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', finish: 'stop', screen },
+          ]
+        : mode === 'act'
         ? [
             { type: 'start', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', vision: body.withScreen === true, mode: 'act' },
             { type: 'action', utterance: '打开计算器' },

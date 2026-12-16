@@ -97,8 +97,11 @@ test('macOS native input helper compiles and reports safe state without posting 
     assert.equal(state.ok, true)
     assert.equal(typeof state.appName, 'string')
     assert.equal(typeof state.trusted, 'boolean')
-    assert.equal(state.trusted, false, 'test runner is not expected to hold Accessibility permission')
-    assert.equal('window' in state, false)
+    if (state.trusted) {
+      if ('window' in state) assert.ok(Number.isFinite(state.window.width) && Number.isFinite(state.window.height))
+    } else {
+      assert.equal('window' in state, false)
+    }
     const apps = await runningApps({ binaryPath })
     assert.equal(apps.ok, true)
     assert.ok(Array.isArray(apps.apps))

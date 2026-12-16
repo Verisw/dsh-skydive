@@ -276,6 +276,8 @@ test('DeepSeek act loop replies without tool calls and rejects unsupported or ma
   const reply = await replyService.act('帮我拖拽窗口', { withScreen: false, onDelta: delta => replyDeltas.push(delta) })
   assert.equal(reply.ok, true)
   assert.equal(reply.kind, 'reply')
+  assert.equal(reply.handoff, true)
+  assert.equal(reply.handoffReason, 'dsh-agent')
   assert.equal(replyDeltas.length, 1)
 
   const toolService = (argsText) => createDeepSeekStreamService({
@@ -489,4 +491,86 @@ test('DeepSeek act loop rejects disallowed desktop actions before executing any 
   assert.equal(localRuns, 0)
   assert.equal(desktopRuns, 0)
   assert.deepEqual(result.executed, [])
+})
+
+test('DeepSeek pilot telemetry aggregates tokens/latency, enforces token budget and detects handoff replies', async () => {
+  let tick = 0
+  const now = () => ++tick
+  let failNext = false
+  const llm = {
+    stream() {
+      if (failNext) {
+        return (async function* () {
+          yield { type: 'finish', reason: { kind: 'error', failure: { code: 'TIMEOUT', message: 'slow' } } }
+        })()
+      }
+      return (async function* () {
+        yield { type: 'text-delta', index: 0, text: 'ok' }
+        yield { type: 'usage', usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150, cacheReadTokens: 10 } }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })()
+    },
+  }
+  const service = createDeepSeekStreamService({ llm, now })
+  await service.stream('one')
+  await service.stream('two')
+  failNext = true
+  const failed = await service.stream('three')
+  assert.equal(failed.ok, false)
+  const stats = service.telemetry()
+  assert.equal(stats.calls, 3)
+  assert.equal(stats.ok, 2)
+  assert.equal(stats.errors, 1)
+  assert.equal(stats.inputTokens, 200)
+  assert.equal(stats.outputTokens, 100)
+  assert.equal(stats.totalTokens, 300)
+  assert.equal(stats.cacheReadTokens, 20)
+  assert.equal(typeof stats.avgFirstTokenMs, 'number')
+  assert.deepEqual(stats.lastError, { code: 'TIMEOUT', message: 'slow' })
+  assert.equal(service.snapshot().stats.calls, 3)
+
+  let budgetRequests = 0
+  const budgetService = createDeepSeekStreamService({
+    llm: {
+      stream() {
+        budgetRequests += 1
+        return (async function* () {
+          yield { type: 'tool-call-delta', index: 0, id: 'call-1', name: LOCAL_ACTION_TOOL.name, argumentsDelta: '{"utterance":"静音"}' }
+          yield { type: 'usage', usage: { inputTokens: 80, outputTokens: 30, totalTokens: 110 } }
+          yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        })()
+      },
+    },
+  })
+  const budgetDeltas = []
+  const budgeted = await budgetService.act('静音', {
+    withScreen: false,
+    maxTotalTokens: 100,
+    quickParser: () => ({ kind: 'set-muted', message: '已静音～' }),
+    quickRunner: async () => ({ ok: true, message: '已静音～' }),
+    onDelta: delta => budgetDeltas.push(delta),
+  })
+  assert.equal(budgeted.ok, true)
+  assert.equal(budgeted.budgetExceeded, true)
+  assert.equal(budgetRequests, 1, 'budget stop must avoid the next model call')
+  assert.match(budgeted.text, /已执行：静音 → 已静音～/)
+  assert.match(budgeted.text, /已达到本次 token 预算 100/)
+  assert.equal(budgeted.actions.length, 1)
+  assert.equal(budgeted.usage.totalTokens, 110)
+  assert.equal(budgetDeltas.length, 1)
+
+  const handoffService = createDeepSeekStreamService({
+    llm: {
+      stream() {
+        return (async function* () {
+          yield { type: 'text-delta', index: 0, text: '这个动作需要完整桌面领航，请用发送按钮交给 DSH 桌面执行。' }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+        })()
+      },
+    },
+  })
+  const handoff = await handoffService.act('拖拽窗口', { withScreen: false })
+  assert.equal(handoff.kind, 'reply')
+  assert.equal(handoff.handoff, true)
+  assert.equal(handoff.handoffReason, 'dsh-agent')
 })

@@ -472,6 +472,11 @@ async function main() {
 
     // Global hotkey toggles continuous follow: VAD segments fake speech with no
     // clicks, auto-sends the first utterance and steers with the next, then stops.
+    await page.getByTestId('skydive-pilot-toggle').click()
+    await page.getByTestId('skydive-pilot-panel').waitFor({ state: 'visible' })
+    await page.getByTestId('skydive-pilot-voice-mode').uncheck()
+    await page.getByTestId('skydive-pilot-toggle').click()
+    await page.getByTestId('skydive-pilot-panel').waitFor({ state: 'detached' })
     const transcribeBeforeContinuous = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'transcribe').length)
     const promptsBeforeContinuous = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length)
     await page.evaluate(() => window.__fixture.emitHotkey('continuous'))
@@ -506,6 +511,11 @@ async function main() {
     await page.waitForTimeout(1600)
     assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'transcribe').length), transcribesAfterStop)
     await page.evaluate(() => window.__fixture.setRunning(false))
+    await page.getByTestId('skydive-pilot-toggle').click()
+    await page.getByTestId('skydive-pilot-panel').waitFor({ state: 'visible' })
+    await page.getByTestId('skydive-pilot-voice-mode').check()
+    await page.getByTestId('skydive-pilot-toggle').click()
+    await page.getByTestId('skydive-pilot-panel').waitFor({ state: 'detached' })
     pass('global hotkeys toggle continuous follow, auto-segment/queue/steer, and the stop hotkey cancels the active task and releases the mic')
 
     // Collapse, then toggle via Ctrl+Space.
@@ -600,8 +610,7 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('[data-testid="skydive-pilot-speech"]')?.textContent.includes('朗读完成'), null, { timeout: 5000 })
     assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'tts').length), 1)
     assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length), pilotPromptsBefore)
-    assert.equal(await page.getByTestId('skydive-pilot-voice-mode').isChecked(), false)
-    await page.getByTestId('skydive-pilot-voice-mode').check()
+    assert.equal(await page.getByTestId('skydive-pilot-voice-mode').isChecked(), true)
     pass('DeepSeek pilot reply speaks through streaming DeepSeek TTS PCM playback')
     await page.getByTestId('skydive-pilot-toggle').click()
     await pilotPanel.waitFor({ state: 'detached' })
@@ -621,6 +630,20 @@ async function main() {
     await page.waitForTimeout(1600)
     assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length), promptsBeforeVoicePilot)
     pass('voice-mode continuous follow routes transcripts to pilot act and auto-speaks without DSH prompts')
+
+    await page.getByTestId('skydive-pilot-toggle').click()
+    await pilotPanel.waitFor({ state: 'visible' })
+    const promptsBeforeHandoff = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length)
+    await page.getByTestId('skydive-pilot-input').fill('帮我拖拽窗口')
+    await page.getByTestId('skydive-pilot-ask').click()
+    await page.getByTestId('skydive-pilot-handoff').waitFor({ state: 'visible', timeout: 4000 })
+    await page.getByTestId('skydive-pilot-handoff').click()
+    await pilotPanel.waitFor({ state: 'detached' })
+    await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'prompt').length > n, promptsBeforeHandoff, { timeout: 4000 })
+    const handoffEvent = await page.evaluate(n => window.__fixture.events.filter(e => e.type === 'prompt').slice(n).at(-1), promptsBeforeHandoff)
+    assert.match(handoffEvent.text, /帮我拖拽窗口/)
+    assert.equal(handoffEvent.mode, 'queue')
+    pass('DeepSeek pilot handoff button escalates complex requests to DSH agent')
 
     // Model output is always plain text; no innerHTML is used for model copy.
     const htmlSource = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
