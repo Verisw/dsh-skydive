@@ -82,14 +82,6 @@ function serve(dir) {
   const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' }
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, 'http://127.0.0.1').pathname
-    if (pathname === '/dsh-whale/image.png') {
-      // Stand-in for the installed dsh-whale-widget role image; the real art
-      // stays in that plugin and is not redistributed with this repository.
-      res.statusCode = 200
-      res.setHeader('content-type', 'image/svg+xml')
-      res.end(fs.readFileSync(path.join(root, 'assets', 'icon.svg')))
-      return
-    }
     const relative = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '')
     const file = path.join(dir, relative)
     if (!file.startsWith(dir) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
@@ -159,11 +151,8 @@ async function main() {
     assert.match(await pill.innerText(), /鲸鱼娘领航/)
     assert.match(await pill.innerText(), /Skydive/)
     assert.equal(await pill.evaluate(el => el.classList.contains('sd-pill')), true)
-    await page.waitForFunction(() => {
-      const img = document.querySelector('[data-testid="skydive-avatar-pill"] .sd-avatar-img')
-      return Boolean(img && img.complete && img.naturalWidth > 0)
-    }, { timeout: 5000 })
-    assert.equal(await page.locator('[data-testid="skydive-avatar-pill"] .sd-avatar-img').getAttribute('src'), '/dsh-whale/image.png')
+    assert.equal(await page.locator('[data-testid="skydive-avatar-pill"] .sd-pilot-art .sd-tail').count(), 1)
+    assert.equal(await page.locator('.sd-pill-avatar img').count(), 0)
     await page.screenshot({ path: path.join(artifacts, 'collapsed.png') })
     pass('collapsed whale-girl pill is visible and labelled')
 
@@ -173,15 +162,12 @@ async function main() {
     const box = await card.boundingBox()
     assert.ok(box && box.width >= 680 && box.width <= 780, `unexpected card width ${box?.width}`)
     assert.ok(box.height < 900, `card taller than viewport: ${box.height}`)
-    await page.waitForFunction(() => {
-      const img = document.querySelector('[data-testid="skydive-avatar-hero"] .sd-avatar-img')
-      return Boolean(img && img.complete && img.naturalWidth > 0)
-    }, { timeout: 5000 })
-    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-avatar-img').count(), 1)
-    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-avatar-img').getAttribute('src'), '/dsh-whale/image.png')
+    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-pilot-art .sd-tail').count(), 1)
+    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-pilot-art .sd-wheel').count(), 1)
+    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] img').count(), 0)
     assert.match(await page.locator('.sd-brand-title').innerText(), /Skydive/)
     assert.match(await page.locator('.sd-bubble').innerText(), /船长/)
-    pass('expanded whale HUD links the installed widget avatar and renders speech bubble and brand')
+    pass('expanded whale HUD renders the bundled original navigator SVG, speech bubble and brand')
 
     await page.waitForFunction(() => {
       const img = document.querySelector('.sd-preview img')
@@ -391,13 +377,10 @@ async function main() {
     assert.ok(storedPosition && storedPosition.includes('x'), 'position was not persisted')
     pass('dragging the whale card moves it and persists its position')
 
-    // If the installed widget's role image disappears, the original SVG remains as a fallback.
-    await page.evaluate(() => {
-      document.querySelector('[data-testid="skydive-avatar-hero"] .sd-avatar-img')?.dispatchEvent(new Event('error'))
-    })
-    await page.waitForFunction(() => Boolean(document.querySelector('[data-testid="skydive-avatar-hero"] .sd-avatar-fallback .sd-whale .sd-tail')), { timeout: 3000 })
-    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-avatar-img').count(), 0)
-    pass('original SVG avatar returns as fallback when widget artwork is unavailable')
+    // The avatar is original inline vector art: no third-party character image is requested.
+    const avatarResourceRequests = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name).filter(name => /dsh-whale|DSniang/i.test(name)))
+    assert.deepEqual(avatarResourceRequests, [])
+    pass('avatar is original inline SVG with no third-party widget asset request')
 
     // Global hotkey toggles continuous follow: VAD segments fake speech with no
     // clicks, auto-sends the first utterance and steers with the next, then stops.
@@ -443,6 +426,8 @@ async function main() {
     // Model output is always plain text; no innerHTML is used for model copy.
     const htmlSource = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
     assert.equal(htmlSource.includes('dangerouslySetInnerHTML'), false)
+    assert.equal(htmlSource.includes('/dsh-whale/image.png'), false)
+    assert.equal(htmlSource.includes('DSniang'), false)
     pass('client bundle never renders model text as raw HTML')
 
     assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join('\n')}`)

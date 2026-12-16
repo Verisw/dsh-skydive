@@ -564,165 +564,239 @@ function WhaleMascot({ mood = 'idle' }) {
   const happy = mood === 'done'
   const error = mood === 'error'
   const working = mood === 'working' || mood === 'thinking'
+  const paused = mood === 'paused'
+  const listening = mood === 'listening'
+  const eye = (cx) => h('g', null,
+    h('ellipse', { cx, cy: 116, rx: 12.4, ry: 15.2, fill: 'url(#sdPilotIris)', stroke: '#172950', strokeWidth: 3 }),
+    h('ellipse', { cx, cy: 124, rx: 8.2, ry: 5.8, fill: '#8ff1ff', opacity: 0.52 }),
+    h('ellipse', { cx: cx - 0.8, cy: 112.5, rx: 5.2, ry: 6.8, fill: '#13255e' }),
+    h('circle', { cx: cx - 4.8, cy: 106.6, r: 4.4, fill: '#ffffff' }),
+    h('circle', { cx: cx + 4.6, cy: 119.6, r: 2.2, fill: '#d8fcff' }),
+    h('path', { d: `M${cx - 15} 109 Q${cx - 8} 96 ${cx + 9} 100`, fill: 'none', stroke: '#152650', strokeWidth: 4.6, strokeLinecap: 'round' }),
+    h('path', { d: `M${cx - 12} 125 Q${cx - 3} 132.5 ${cx + 9} 127`, fill: 'none', stroke: '#254594', strokeWidth: 2, strokeLinecap: 'round', opacity: 0.55 }),
+  )
+  const brow = (side) => {
+    const left = side === 'left'
+    const x = left ? 88 : 136
+    const mirror = left ? 1 : -1
+    if (error) {
+      return h('path', { d: `M${x} ${left ? 93 : 90} Q${x + 9 * mirror} ${left ? 87 : 85} ${x + 20 * mirror} ${left ? 91 : 88}`, fill: 'none', stroke: '#3c4d99', strokeWidth: 2.4, strokeLinecap: 'round' })
+    }
+    if (working) {
+      return h('path', { d: `M${x} ${left ? 91 : 93} Q${x + 10 * mirror} ${left ? 95 : 97} ${x + 20 * mirror} ${left ? 95 : 93}`, fill: 'none', stroke: '#3c4d99', strokeWidth: 2.4, strokeLinecap: 'round' })
+    }
+    return h('path', { d: `M${x} 93 Q${x + 10 * mirror} ${left ? 89 : 91} ${x + 20 * mirror} 92`, fill: 'none', stroke: '#3c4d99', strokeWidth: 2.2, strokeLinecap: 'round' })
+  }
   return h('svg', {
-    className: `sd-whale sd-mood-${mood}`,
+    className: `sd-whale sd-pilot-art sd-mood-${mood}`,
     viewBox: '0 0 240 252',
     role: 'img',
-    'aria-label': `鲸鱼娘（${MOOD_LABEL[mood] || '待命'}）`,
+    'aria-label': `小澜 · 鲸鱼领航员（${MOOD_LABEL[mood] || '待命'}）`,
   },
   h('defs', null,
-    h('linearGradient', { id: 'sdHair', x1: 0, y1: 0, x2: 0, y2: 1 },
-      h('stop', { offset: 0, stopColor: '#8eb7ff' }),
-      h('stop', { offset: 0.55, stopColor: '#547de6' }),
-      h('stop', { offset: 1, stopColor: '#304fae' }),
+    h('linearGradient', { id: 'sdPilotHair', x1: 0, y1: 0, x2: 0.2, y2: 1 },
+      h('stop', { offset: 0, stopColor: '#c4dcff' }),
+      h('stop', { offset: 0.36, stopColor: '#86a5ff' }),
+      h('stop', { offset: 0.76, stopColor: '#5d76e8' }),
+      h('stop', { offset: 1, stopColor: '#4456c8' }),
     ),
-    h('linearGradient', { id: 'sdSkin', x1: 0, y1: 0, x2: 0, y2: 1 },
-      h('stop', { offset: 0, stopColor: '#fff4e9' }),
-      h('stop', { offset: 1, stopColor: '#ffd8c4' }),
+    h('linearGradient', { id: 'sdPilotSkin', x1: 0, y1: 0, x2: 0, y2: 1 },
+      h('stop', { offset: 0, stopColor: '#fff7ee' }),
+      h('stop', { offset: 0.62, stopColor: '#ffecdf' }),
+      h('stop', { offset: 1, stopColor: '#ffd8c8' }),
     ),
-    h('linearGradient', { id: 'sdTail', x1: 0, y1: 0, x2: 1, y2: 1 },
-      h('stop', { offset: 0, stopColor: '#9fe9ff' }),
-      h('stop', { offset: 1, stopColor: '#3d72d9' }),
+    h('linearGradient', { id: 'sdPilotCap', x1: 0, y1: 0, x2: 0.2, y2: 1 },
+      h('stop', { offset: 0, stopColor: '#ffffff' }),
+      h('stop', { offset: 0.6, stopColor: '#eef8ff' }),
+      h('stop', { offset: 1, stopColor: '#c8e4ff' }),
     ),
-    h('linearGradient', { id: 'sdDress', x1: 0, y1: 0, x2: 0, y2: 1 },
-      h('stop', { offset: 0, stopColor: '#314b8d' }),
-      h('stop', { offset: 1, stopColor: '#182954' }),
+    h('linearGradient', { id: 'sdPilotBand', x1: 0, y1: 0, x2: 1, y2: 1 },
+      h('stop', { offset: 0, stopColor: '#3c63bb' }),
+      h('stop', { offset: 1, stopColor: '#1b2f6d' }),
     ),
-    h('linearGradient', { id: 'sdEye', x1: 0, y1: 0, x2: 0, y2: 1 },
-      h('stop', { offset: 0, stopColor: '#bff5ff' }),
-      h('stop', { offset: 0.55, stopColor: '#4d94ff' }),
-      h('stop', { offset: 1, stopColor: '#2646aa' }),
+    h('linearGradient', { id: 'sdPilotIris', x1: 0, y1: 0, x2: 0, y2: 1 },
+      h('stop', { offset: 0, stopColor: '#21357f' }),
+      h('stop', { offset: 0.44, stopColor: '#2c8fe8' }),
+      h('stop', { offset: 0.78, stopColor: '#64dff6' }),
+      h('stop', { offset: 1, stopColor: '#bafcff' }),
+    ),
+    h('linearGradient', { id: 'sdPilotCoat', x1: 0, y1: 0, x2: 0.25, y2: 1 },
+      h('stop', { offset: 0, stopColor: '#3f60ac' }),
+      h('stop', { offset: 0.55, stopColor: '#2c468d' }),
+      h('stop', { offset: 1, stopColor: '#1c2c63' }),
+    ),
+    h('linearGradient', { id: 'sdPilotTail', x1: 0, y1: 0, x2: 1, y2: 1 },
+      h('stop', { offset: 0, stopColor: '#c8fbff' }),
+      h('stop', { offset: 0.42, stopColor: '#7fcbff' }),
+      h('stop', { offset: 1, stopColor: '#456ee0' }),
+    ),
+    h('linearGradient', { id: 'sdPilotGold', x1: 0, y1: 0, x2: 1, y2: 1 },
+      h('stop', { offset: 0, stopColor: '#fff3c4' }),
+      h('stop', { offset: 0.55, stopColor: '#ffd88a' }),
+      h('stop', { offset: 1, stopColor: '#e9ae58' }),
+    ),
+    h('linearGradient', { id: 'sdPilotRibbon', x1: 0, y1: 0, x2: 1, y2: 1 },
+      h('stop', { offset: 0, stopColor: '#96fff2' }),
+      h('stop', { offset: 1, stopColor: '#2fb5cf' }),
+    ),
+    h('linearGradient', { id: 'sdPilotCup', x1: 0, y1: 0, x2: 0, y2: 1 },
+      h('stop', { offset: 0, stopColor: '#ffffff' }),
+      h('stop', { offset: 1, stopColor: '#b8e9ff' }),
     ),
   ),
-  h('ellipse', { cx: 120, cy: 239, rx: 77, ry: 8, fill: '#06142f', opacity: 0.34 }),
+  h('ellipse', { cx: 120, cy: 241, rx: 79, ry: 8, fill: '#06142f', opacity: 0.34 }),
   h('g', { className: 'sd-character' },
-    // whale tail behind the body
+    // Whale fluke tucked behind the shoulder, with a water-droplet marking.
     h('g', { className: 'sd-tail' },
       h('path', {
-        d: 'M157 198c23 2 38-10 48-31 4-9 15-14 22-5 4 6-1 16-9 24 11-5 21-2 19 9-3 15-27 27-55 29-12 1-21 0-29-4Z',
-        fill: 'url(#sdTail)', stroke: '#1a346c', strokeWidth: 3, strokeLinejoin: 'round',
+        d: 'M158 214 C178 220 194 207 200 185 C204 169 216 161 225 170 C231 176 228 185 219 193 C230 190 238 198 233 209 C226 222 207 229 186 232 C174 233 165 230 158 226 Z',
+        fill: 'url(#sdPilotTail)', stroke: '#1a3167', strokeWidth: 3.2, strokeLinejoin: 'round',
       }),
-      h('path', { d: 'M202 177c6-3 14-4 19 1M218 194c5-2 11-6 14-11', fill: 'none', stroke: '#c4f2ff', strokeWidth: 2, strokeLinecap: 'round', opacity: 0.7 }),
+      h('path', { d: 'M199 199 C206 190 213 184 218 186 M208 216 C215 212 221 207 225 201', fill: 'none', stroke: '#e6fcff', strokeWidth: 2.4, strokeLinecap: 'round', opacity: 0.78 }),
+      h('circle', { cx: 192, cy: 215, r: 3.4, fill: '#e9fcff', opacity: 0.72 }),
+      h('circle', { cx: 201, cy: 222, r: 1.8, fill: '#e9fcff', opacity: 0.6 }),
     ),
-    // back hair
+    // Back hair silhouette with wavy ends and side volume.
     h('path', {
-      d: 'M61 111c-16-35 6-71 46-80 42-10 79 15 82 55 1 24-3 46 12 71-8 17-26 25-48 25H86c-18-12-24-43-25-71Z',
-      fill: 'url(#sdHair)', stroke: '#1b3262', strokeWidth: 3.2, strokeLinejoin: 'round',
+      d: 'M77 104 C61 93 65 66 87 51 C101 32 137 26 160 40 C181 47 191 68 180 89 C196 101 190 124 181 141 C176 156 188 170 198 183 C182 190 165 185 157 173 H86 C76 185 62 189 47 181 C59 164 61 146 59 132 C54 119 62 107 77 104 Z',
+      fill: 'url(#sdPilotHair)', stroke: '#1a3065', strokeWidth: 3.2, strokeLinejoin: 'round',
     }),
-    // side fins / little ear fins
-    h('path', { d: 'M83 110c-17-10-29 0-41 15 13 4 27 2 38-7Z', fill: 'url(#sdHair)', stroke: '#1b3262', strokeWidth: 3, strokeLinejoin: 'round' }),
-    h('path', { d: 'M160 110c16-10 28 0 40 15-13 4-26 2-37-7Z', fill: 'url(#sdHair)', stroke: '#1b3262', strokeWidth: 3, strokeLinejoin: 'round' }),
-    // dress / body
-    h('path', { d: 'M87 167c20-11 47-11 68 0l18 60c-33 13-72 13-105 0Z', fill: 'url(#sdDress)', stroke: '#162957', strokeWidth: 3.2, strokeLinejoin: 'round' }),
-    h('path', { d: 'M98 166c7 9 17 15 23 18 7-3 17-9 24-18', fill: '#f7fbff', stroke: '#c7dcff', strokeWidth: 2 }),
-    // bow
-    h('path', { d: 'M112 185c-10-9-20-10-23-2 2 11 13 14 24 7Z', fill: '#6fa4ff', stroke: '#d9efff', strokeWidth: 2 }),
-    h('path', { d: 'M128 185c10-9 20-10 23-2-2 11-13 14-24 7Z', fill: '#6fa4ff', stroke: '#d9efff', strokeWidth: 2 }),
-    h('rect', { x: 114, y: 182, width: 12, height: 12, rx: 4, fill: '#d7f4ff', stroke: '#3c69cb', strokeWidth: 2 }),
-    // little hands holding a compass wheel
+    h('path', { d: 'M74 99 C62 114 68 136 61 156 M170 100 C182 116 176 137 183 155', fill: 'none', stroke: '#d5eaff', strokeWidth: 2.2, strokeLinecap: 'round', opacity: 0.46 }),
+    // Sailor-navigator cape and white blouse.
+    h('path', { d: 'M111 151 L111 166 Q122 174 133 166 L133 151 Z', fill: 'url(#sdPilotSkin)', stroke: '#1a3065', strokeWidth: 2.6 }),
+    h('path', { d: 'M96 160 C85 164 78 181 72 214 C87 228 107 233 122 233 C139 233 158 228 170 214 C164 181 157 165 148 160 C138 167 106 167 96 160 Z', fill: 'url(#sdPilotCoat)', stroke: '#182b5d', strokeWidth: 3.2, strokeLinejoin: 'round' }),
+    h('path', { d: 'M105 163 Q122 173 139 163 L134 228 Q122 232 110 228 Z', fill: '#f8fcff', stroke: '#2d4a8f', strokeWidth: 2 }),
+    h('path', { d: 'M105 163 L121 186 L101 196 L87 174 Z', fill: '#3156a8', stroke: '#d6efff', strokeWidth: 2.2, strokeLinejoin: 'round' }),
+    h('path', { d: 'M139 163 L123 186 L143 196 L157 174 Z', fill: '#3156a8', stroke: '#d6efff', strokeWidth: 2.2, strokeLinejoin: 'round' }),
+    h('path', { d: 'M80 216 Q122 234 164 216', fill: 'none', stroke: '#c9ebff', strokeWidth: 2.8, strokeLinecap: 'round', opacity: 0.9 }),
+    h('circle', { cx: 92, cy: 204, r: 3, fill: 'url(#sdPilotGold)', stroke: '#173066', strokeWidth: 1.5 }),
+    h('circle', { cx: 152, cy: 204, r: 3, fill: 'url(#sdPilotGold)', stroke: '#173066', strokeWidth: 1.5 }),
+    // Sea-glass ascot ribbon and gold clasp.
+    h('path', { d: 'M122 185 C113 178 105 178 104 185 C106 193 114 194 122 189 Z', fill: 'url(#sdPilotRibbon)', stroke: '#1c3f76', strokeWidth: 2 }),
+    h('path', { d: 'M122 185 C131 178 139 178 140 185 C138 193 130 194 122 189 Z', fill: 'url(#sdPilotRibbon)', stroke: '#1c3f76', strokeWidth: 2 }),
+    h('circle', { cx: 122, cy: 186, r: 4.4, fill: 'url(#sdPilotGold)', stroke: '#173066', strokeWidth: 1.8 }),
+    // Puffed sleeves, forearms and hands holding a small compass wheel.
+    h('ellipse', { cx: 85, cy: 199, rx: 13, ry: 12, fill: '#f8fcff', stroke: '#1a3065', strokeWidth: 2.8 }),
+    h('ellipse', { cx: 159, cy: 199, rx: 13, ry: 12, fill: '#f8fcff', stroke: '#1a3065', strokeWidth: 2.8 }),
+    h('path', { d: 'M80 209 Q85 214 92 212 M164 209 Q158 214 152 212', fill: 'none', stroke: '#5576c2', strokeWidth: 2.4, strokeLinecap: 'round' }),
     h('g', { className: 'sd-wheel' },
-      h('circle', { cx: 121, cy: 222, r: 19, fill: '#0e2350', stroke: '#9be8ff', strokeWidth: 3 }),
-      h('circle', { cx: 121, cy: 222, r: 11, fill: '#f4fbff', stroke: '#4575db', strokeWidth: 2 }),
-      h('path', { d: 'M121 203v38M102 222h38M108 209l26 26M134 209l-26 26', stroke: '#a9d4ff', strokeWidth: 2.2, strokeLinecap: 'round' }),
-      h('path', { d: 'm121 215 4 7-4 7-4-7Z', fill: '#ff8fcb' }),
+      h('circle', { cx: 122, cy: 214, r: 20, fill: 'url(#sdPilotGold)', stroke: '#162b60', strokeWidth: 3 }),
+      h('circle', { cx: 122, cy: 214, r: 14, fill: '#f8fdff', stroke: '#3e61b5', strokeWidth: 2 }),
+      h('path', { d: 'M122 201v26M109 214h26', stroke: '#5c8bdd', strokeWidth: 1.8, strokeLinecap: 'round', opacity: 0.75 }),
+      h('path', { d: 'M122 206 L127 214 L122 223 L117 214 Z', fill: '#ff88bd', stroke: '#8e3d70', strokeWidth: 1.3 }),
+      h('circle', { cx: 122, cy: 214, r: 2.6, fill: '#fff6cc', stroke: '#f0ae55', strokeWidth: 1.2 }),
     ),
-    h('circle', { cx: 93, cy: 212, r: 8, fill: 'url(#sdSkin)', stroke: '#1b3262', strokeWidth: 2.5 }),
-    h('circle', { cx: 149, cy: 212, r: 8, fill: 'url(#sdSkin)', stroke: '#1b3262', strokeWidth: 2.5 }),
-    // head / face
-    h('ellipse', { cx: 122, cy: 101, rx: 45, ry: 41, fill: 'url(#sdSkin)', stroke: '#1b3262', strokeWidth: 3.2 }),
-    // cheeks
-    h('ellipse', { cx: 88, cy: 121, rx: 9, ry: 5, fill: '#ff9fb5', opacity: 0.5 }),
-    h('ellipse', { cx: 156, cy: 121, rx: 9, ry: 5, fill: '#ff9fb5', opacity: 0.5 }),
-    // bangs
-    h('path', {
-      d: 'M74 100c-3-35 20-56 51-56 33 0 54 22 49 57-8-14-19-22-31-24-8 15-24 18-37 6-9 13-21 18-32 17Z',
-      fill: 'url(#sdHair)', stroke: '#1b3262', strokeWidth: 3.2, strokeLinejoin: 'round',
-    }),
-    h('path', { d: 'M80 95c-8 17-7 38-2 55 5-12 7-27 6-41M167 95c8 18 7 40 1 56-5-13-6-28-5-42', fill: 'url(#sdHair)', stroke: '#1b3262', strokeWidth: 3, strokeLinecap: 'round' }),
-    // white sailor cap with tiny tail emblem
-    h('path', { d: 'M78 65c15-25 71-30 89-1-22-11-65-12-89 1Z', fill: '#f9fcff', stroke: '#1b3262', strokeWidth: 3, strokeLinejoin: 'round' }),
-    h('path', { d: 'M89 51c4-19 43-26 64-6-22-5-46-2-64 6Z', fill: '#5b86ef', stroke: '#1b3262', strokeWidth: 3, strokeLinejoin: 'round' }),
-    h('path', { d: 'M111 39c3-6 9-7 13-2 3-5 10-4 11 2-5 4-13 5-24 0Z', fill: '#aef1ff', stroke: '#1b3262', strokeWidth: 1.8, strokeLinejoin: 'round' }),
-    // headset band and cups
-    h('path', { d: 'M69 94c2-31 24-50 53-50 30 0 50 19 53 50', fill: 'none', stroke: '#b9f1ff', strokeWidth: 4.5, strokeLinecap: 'round', opacity: 0.95 }),
-    h('rect', { x: 57, y: 91, width: 15, height: 25, rx: 7.5, fill: '#f4fbff', stroke: '#3158aa', strokeWidth: 2.5 }),
-    h('rect', { x: 172, y: 91, width: 15, height: 25, rx: 7.5, fill: '#f4fbff', stroke: '#3158aa', strokeWidth: 2.5 }),
-    h('path', { d: 'M180 115c0 11-7 17-17 20', fill: 'none', stroke: '#b9f1ff', strokeWidth: 3, strokeLinecap: 'round' }),
-    h('circle', { className: 'sd-mic-dot', cx: 161, cy: 136, r: 5, fill: '#55e7ff', stroke: '#1b3262', strokeWidth: 2 }),
-    // listening rings
-    h('g', { className: 'sd-voice' },
-      h('circle', { className: 'sd-voice-ring sd-ring-a', cx: 55, cy: 105, r: 23, fill: 'none', stroke: '#74ecff', strokeWidth: 2 }),
-      h('circle', { className: 'sd-voice-ring sd-ring-b', cx: 55, cy: 105, r: 23, fill: 'none', stroke: '#74ecff', strokeWidth: 2 }),
-    ),
-    // eyes
+    h('circle', { cx: 99, cy: 214, r: 8, fill: 'url(#sdPilotSkin)', stroke: '#1a3065', strokeWidth: 2.5 }),
+    h('circle', { cx: 145, cy: 214, r: 8, fill: 'url(#sdPilotSkin)', stroke: '#1a3065', strokeWidth: 2.5 }),
+    h('path', { d: 'M94 212 Q98 217 103 214 M140 214 Q145 217 149 212', fill: 'none', stroke: '#d39d92', strokeWidth: 1.4, strokeLinecap: 'round', opacity: 0.75 }),
+    // Face and ears.
+    h('circle', { cx: 76, cy: 115, r: 9, fill: 'url(#sdPilotSkin)', stroke: '#1a3065', strokeWidth: 2.6 }),
+    h('circle', { cx: 168, cy: 115, r: 9, fill: 'url(#sdPilotSkin)', stroke: '#1a3065', strokeWidth: 2.6 }),
+    h('ellipse', { cx: 122, cy: 110, rx: 46, ry: 43, fill: 'url(#sdPilotSkin)', stroke: '#1a3065', strokeWidth: 3.2 }),
+    // Cheeks: soft peach-pink blush plus tiny highlight strokes.
+    h('ellipse', { cx: 89, cy: 131, rx: 10, ry: 5.2, fill: '#ff8fb1', opacity: 0.48 }),
+    h('ellipse', { cx: 155, cy: 131, rx: 10, ry: 5.2, fill: '#ff8fb1', opacity: 0.48 }),
+    h('path', { d: 'M85 130 l2 3 M90 129 l2 3 M152 129 l2 3 M157 130 l2 3', stroke: '#fff8f4', strokeWidth: 1.4, strokeLinecap: 'round', opacity: 0.7 }),
+    // Eyebrows (mood-aware).
+    brow('left'), brow('right'),
+    // Eyes (mood-aware).
     happy
-      ? h('g', { fill: 'none', stroke: '#152b5a', strokeWidth: 4, strokeLinecap: 'round' },
-        h('path', { d: 'M87 111c6-10 16-10 22 0' }),
-        h('path', { d: 'M135 111c6-10 16-10 22 0' }),
+      ? h('g', { fill: 'none', stroke: '#162650', strokeWidth: 4.6, strokeLinecap: 'round' },
+        h('path', { d: 'M86 118 Q100 103 114 117' }),
+        h('path', { d: 'M130 117 Q144 103 158 118' }),
+        h('path', { d: 'M86 118 l-3 2 M158 118 l3 2', strokeWidth: 3 }),
       )
-      : error
-        ? h('g', { fill: 'none', stroke: '#152b5a', strokeWidth: 4, strokeLinecap: 'round' },
-          h('path', { d: 'm88 101 20 20m0-20-20 20' }),
-          h('path', { d: 'm136 101 20 20m0-20-20 20' }),
+      : paused
+        ? h('g', { fill: 'none', stroke: '#162650', strokeWidth: 4.4, strokeLinecap: 'round' },
+          h('path', { d: 'M88 114 Q100 122 113 114' }),
+          h('path', { d: 'M131 114 Q144 122 157 114' }),
+          h('path', { d: 'M88 114 l-3 1 M157 114 l3 1', strokeWidth: 2.8 }),
         )
-        : h('g', null,
-          h('ellipse', { cx: 99, cy: 108, rx: 11.5, ry: 14, fill: 'url(#sdEye)', stroke: '#152b5a', strokeWidth: 3 }),
-          h('ellipse', { cx: 145, cy: 108, rx: 11.5, ry: 14, fill: 'url(#sdEye)', stroke: '#152b5a', strokeWidth: 3 }),
-          h('circle', { cx: 95, cy: 102, r: 4.2, fill: '#fff' }),
-          h('circle', { cx: 141, cy: 102, r: 4.2, fill: '#fff' }),
-          h('circle', { cx: 103, cy: 114, r: 2.1, fill: '#c9f8ff' }),
-          h('circle', { cx: 149, cy: 114, r: 2.1, fill: '#c9f8ff' }),
-          working ? h('g', { fill: 'none', stroke: '#152b5a', strokeWidth: 2.8, strokeLinecap: 'round' },
-            h('path', { d: 'M87 88c7-4 14-4 20 0' }),
-            h('path', { d: 'M137 88c7-4 14-4 20 0' }),
-          ) : null,
-        ),
-    // mouth
-    mood === 'listening'
-      ? h('circle', { cx: 122, cy: 128, r: 4.4, fill: '#d76a83', stroke: '#a44b68', strokeWidth: 1.5 })
-      : happy
-        ? h('path', { d: 'M109 124c7 16 20 16 27 0Z', fill: '#ff829e', stroke: '#8f3d56', strokeWidth: 2, strokeLinejoin: 'round' })
+        : h('g', null, eye(100), eye(144)),
+    // Listening adds a tiny star glint to the eyes.
+    listening
+      ? h('g', { fill: '#fff8c9' },
+        h('path', { d: 'M93 104 l1.4 3 3 1.4-3 1.4-1.4 3-1.4-3-3-1.4 3-1.4 Z' }),
+        h('path', { d: 'M137 104 l1.4 3 3 1.4-3 1.4-1.4 3-1.4-3-3-1.4 3-1.4 Z' }),
+      )
+      : null,
+    // Tears for the error state.
+    error
+      ? h('g', { fill: '#8feaff', stroke: '#277dcc', strokeWidth: 1.3 },
+        h('path', { d: 'M85 124 C80 132 81 137 86 137 C91 137 91 131 85 124 Z' }),
+        h('path', { d: 'M159 124 C154 132 155 137 160 137 C165 137 165 131 159 124 Z' }),
+      )
+      : null,
+    // Mouth (mood-aware).
+    happy
+      ? h('path', { d: 'M110 133 Q122 149 134 133 Q122 137 110 133 Z', fill: '#ff8ea9', stroke: '#8f3c57', strokeWidth: 2.2, strokeLinejoin: 'round' })
+      : listening
+        ? h('ellipse', { cx: 122, cy: 136, rx: 4.3, ry: 5.4, fill: '#e87993', stroke: '#8f3c57', strokeWidth: 1.8 })
         : error
-          ? h('path', { d: 'M111 130c4-5 8 5 12 0s8 5 12 0', fill: 'none', stroke: '#8f3d56', strokeWidth: 2.4, strokeLinecap: 'round' })
-          : h('path', { d: 'M114 127c5 6 11 6 17 0', fill: 'none', stroke: '#8f3d56', strokeWidth: 2.6, strokeLinecap: 'round' }),
-    // sweat droplet while working, sparkles when done
-    h('path', { className: 'sd-sweat', d: 'M190 70c5 8 7 11 2 15-6 3-10-3-2-15Z', fill: '#9fefff', opacity: 0.95 }),
-  ),
-  h('g', { className: 'sd-sparkles' },
-    h('path', { className: 'sd-sparkle sd-sp1', d: 'M37 55c1 8 5 12 13 13-8 1-12 5-13 13-1-8-5-12-13-13 8-1 12-5 13-13Z', fill: '#ffe58a' }),
-    h('path', { className: 'sd-sparkle sd-sp2', d: 'M208 48c1 7 4 10 11 11-7 1-10 4-11 11-1-7-4-10-11-11 7-1 10-4 11-11Z', fill: '#9ef3ff' }),
-    h('path', { className: 'sd-sparkle sd-sp3', d: 'M29 166c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10Z', fill: '#ffa4d9' }),
+          ? h('path', { d: 'M114 137 Q118 132 122 137 Q126 142 130 137', fill: 'none', stroke: '#8f3c57', strokeWidth: 2.5, strokeLinecap: 'round' })
+          : paused
+            ? h('path', { d: 'M117 136 Q122 133 127 136', fill: 'none', stroke: '#8f3c57', strokeWidth: 2.5, strokeLinecap: 'round' })
+            : working
+              ? h('path', { d: 'M116 135 Q122 140 128 135', fill: 'none', stroke: '#8f3c57', strokeWidth: 2.6, strokeLinecap: 'round' })
+              : h('path', { d: 'M115 134 Q122 142 129 134', fill: 'none', stroke: '#8f3c57', strokeWidth: 2.7, strokeLinecap: 'round' }),
+    // Front bangs with a soft central highlight.
+    h('path', {
+      d: 'M77 105 C71 76 92 51 122 50 C153 50 175 75 168 105 C165 92 158 82 150 77 C146 88 138 95 127 98 C126 86 120 79 113 76 C110 87 101 94 88 99 C85 95 81 99 77 105 Z',
+      fill: 'url(#sdPilotHair)', stroke: '#1a3065', strokeWidth: 3.2, strokeLinejoin: 'round',
+    }),
+    h('path', { d: 'M97 78 C104 68 114 64 126 64 M138 70 C148 76 155 86 158 94 M89 89 C92 86 96 84 100 84', fill: 'none', stroke: '#e4f4ff', strokeWidth: 2.2, strokeLinecap: 'round', opacity: 0.62 }),
+    // Long face-framing locks curling at the ends.
+    h('path', { d: 'M78 99 C65 119 73 147 61 176 C65 186 80 187 89 176 C82 156 86 132 94 113 Z', fill: 'url(#sdPilotHair)', stroke: '#1a3065', strokeWidth: 3, strokeLinejoin: 'round' }),
+    h('path', { d: 'M167 99 C180 119 173 147 183 176 C179 186 164 187 156 176 C163 156 159 132 151 113 Z', fill: 'url(#sdPilotHair)', stroke: '#1a3065', strokeWidth: 3, strokeLinejoin: 'round' }),
+    h('path', { d: 'M74 126 C72 140 75 152 69 166 M172 127 C174 141 171 153 177 166', fill: 'none', stroke: '#d6ebff', strokeWidth: 2, strokeLinecap: 'round', opacity: 0.55 }),
+    // Little water-spout ahoge above the cap.
+    h('path', { d: 'M126 24 C119 14 128 7 136 12 C142 16 137 22 132 19', fill: 'none', stroke: '#243c86', strokeWidth: 6.4, strokeLinecap: 'round' }),
+    h('path', { d: 'M126 24 C119 14 128 7 136 12 C142 16 137 22 132 19', fill: 'none', stroke: '#bfe8ff', strokeWidth: 3.2, strokeLinecap: 'round' }),
+    // Original white sailor beret with navy band, gold compass-star badge, and ribbon tails.
+    h('path', { d: 'M76 65 C72 58 62 68 57 82 C64 78 70 77 78 78 Z', fill: 'url(#sdPilotRibbon)', stroke: '#1a3065', strokeWidth: 2.4, strokeLinejoin: 'round' }),
+    h('path', { d: 'M80 70 C72 72 65 82 60 94 C68 89 75 88 84 88 Z', fill: 'url(#sdPilotRibbon)', stroke: '#1a3065', strokeWidth: 2.4, strokeLinejoin: 'round' }),
+    h('path', { d: 'M74 65 C78 38 99 22 127 22 C157 21 178 40 180 63 C160 54 100 54 74 65 Z', fill: 'url(#sdPilotCap)', stroke: '#1a3065', strokeWidth: 3.2, strokeLinejoin: 'round' }),
+    h('path', { d: 'M79 62 C103 51 153 51 177 62 L172 75 C150 65 104 65 86 77 Z', fill: 'url(#sdPilotBand)', stroke: '#162b5b', strokeWidth: 3, strokeLinejoin: 'round' }),
+    h('path', { d: 'M93 64 C113 58 143 58 165 64', fill: 'none', stroke: '#ffe39a', strokeWidth: 2.2, strokeLinecap: 'round', opacity: 0.9 }),
+    h('g', { transform: 'translate(127 65)' },
+      h('path', { d: 'M0 -10 L2.8 -2.8 L10 0 L2.8 2.8 L0 10 L-2.8 2.8 L-10 0 L-2.8 -2.8 Z', fill: '#ffe39a', stroke: '#1a2f63', strokeWidth: 1.9, strokeLinejoin: 'round' }),
+      h('circle', { r: 2, fill: '#72edff', stroke: '#1a2f63', strokeWidth: 1.2 }),
+    ),
+    h('path', { d: 'M91 44 C104 32 125 28 144 33', fill: 'none', stroke: '#ffffff', strokeWidth: 3.2, strokeLinecap: 'round', opacity: 0.78 }),
+    // Navigator headset: white/cyan earcups, boom mic, and little signal rings.
+    h('path', { d: 'M72 104 C72 57 97 34 126 34 C156 34 180 56 178 104', fill: 'none', stroke: '#172c60', strokeWidth: 7.4, strokeLinecap: 'round' }),
+    h('path', { d: 'M72 104 C72 57 97 34 126 34 C156 34 180 56 178 104', fill: 'none', stroke: '#dff8ff', strokeWidth: 3.4, strokeLinecap: 'round' }),
+    h('rect', { x: 58, y: 101, width: 17, height: 32, rx: 8.5, fill: 'url(#sdPilotCup)', stroke: '#19306a', strokeWidth: 2.8 }),
+    h('rect', { x: 169, y: 101, width: 17, height: 32, rx: 8.5, fill: 'url(#sdPilotCup)', stroke: '#19306a', strokeWidth: 2.8 }),
+    h('path', { d: 'M65 109 v16 M176 109 v16', stroke: '#4eccf4', strokeWidth: 2.4, strokeLinecap: 'round' }),
+    h('circle', { cx: 66.5, cy: 119, r: 2.4, fill: '#ff9ed8' }),
+    h('circle', { cx: 177.5, cy: 119, r: 2.4, fill: '#7cecff' }),
+    h('path', { d: 'M178 132 C178 150 169 153 158 149', fill: 'none', stroke: '#19306a', strokeWidth: 5.2, strokeLinecap: 'round' }),
+    h('path', { d: 'M178 132 C178 150 169 153 158 149', fill: 'none', stroke: '#c5f4ff', strokeWidth: 2.4, strokeLinecap: 'round' }),
+    h('circle', { className: 'sd-mic-dot', cx: 157, cy: 149, r: 4.8, fill: '#6ceaff', stroke: '#19306a', strokeWidth: 2 }),
+    h('g', { className: 'sd-voice' },
+      h('circle', { className: 'sd-voice-ring sd-ring-a', cx: 157, cy: 149, r: 12, fill: 'none', stroke: '#ff9bd3', strokeWidth: 2 }),
+      h('circle', { className: 'sd-voice-ring sd-ring-b', cx: 157, cy: 149, r: 12, fill: 'none', stroke: '#89f2ff', strokeWidth: 2 }),
+    ),
+    // Working sweat droplet.
+    h('path', { className: 'sd-sweat', d: 'M188 72 C194 81 196 86 190 89 C184 91 182 85 188 72 Z', fill: '#9fefff', stroke: '#3b8bd6', strokeWidth: 1.5 }),
   ),
   )
 }
 
-const WHALE_AVATAR_URL = '/dsh-whale/image.png'
-
 /**
- * Prefer the character already chosen in the installed dsh-whale-widget
- * plugin (its /dsh-whale/image.png endpoint, including user-selected custom
- * roles). The artwork stays inside that plugin and is not copied into this
- * repository. If the widget is absent, fall back to the original built-in SVG.
+ * The HUD character is original, bundled vector artwork ("小澜 · 鲸鱼领航员"):
+ * a blue-haired chibi sailor-navigator with a white beret, headset, sailor
+ * cape, sea-glass ascot and a tiny compass wheel. It is designed for this
+ * repository and never loads or copies third-party widget artwork.
  */
 function WhaleAvatar({ mood = 'idle', variant = 'hero' }) {
-  const [failed, setFailed] = useState(false)
-  const [loaded, setLoaded] = useState(false)
   return h('span', {
-    className: cx('sd-avatar', `sd-avatar-${variant}`, `sd-mood-${mood}`, loaded && 'is-image-ready', failed && 'is-fallback'),
+    className: cx('sd-avatar', `sd-avatar-${variant}`, `sd-mood-${mood}`),
     'data-testid': `skydive-avatar-${variant}`,
   },
   h('span', { className: 'sd-avatar-aura', 'aria-hidden': true }),
-  !failed
-    ? h('img', {
-      className: cx('sd-avatar-img', loaded && 'is-loaded'),
-      src: WHALE_AVATAR_URL,
-      alt: '鲸鱼娘',
-      draggable: false,
-      onLoad: () => setLoaded(true),
-      onError: () => setFailed(true),
-    })
-    : h('span', { className: 'sd-avatar-fallback' }, h(WhaleMascot, { mood })),
-  !failed && !loaded ? h('span', { className: 'sd-avatar-loading', 'aria-hidden': true }) : null,
+  h(WhaleMascot, { mood }),
   h('span', { className: 'sd-avatar-pulse', 'aria-hidden': true }),
   h('span', { className: 'sd-avatar-orbit', 'aria-hidden': true }, h('i')),
   h('span', { className: 'sd-avatar-sparkles sd-sparkles', 'aria-hidden': true },
@@ -849,9 +923,8 @@ const STYLES = `
   box-shadow: 0 0 0 2px rgba(86, 157, 255, .28), 0 4px 12px rgba(2, 12, 40, .35);
 }
 .sd-pill-avatar .sd-avatar { width: 100%; height: 100%; }
-.sd-pill-avatar .sd-avatar-img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 24%; border-radius: 50%; filter: none; }
-.sd-pill-avatar .sd-avatar-aura, .sd-pill-avatar .sd-avatar-pulse, .sd-pill-avatar .sd-avatar-orbit, .sd-pill-avatar .sd-avatar-sparkles, .sd-pill-avatar .sd-avatar-loading { display: none; }
-.sd-pill-avatar .sd-avatar-fallback .sd-whale { width: 52px; height: 52px; margin-top: 5px; filter: none; }
+.sd-pill-avatar .sd-avatar-aura, .sd-pill-avatar .sd-avatar-pulse, .sd-pill-avatar .sd-avatar-orbit, .sd-pill-avatar .sd-avatar-sparkles { display: none; }
+.sd-pill-avatar .sd-whale { width: 52px; height: 52px; margin-top: 2px; overflow: visible; filter: none; }
 .sd-pill-copy { display: flex; flex-direction: column; min-width: 0; }
 .sd-pill-title { font-size: 12.5px; font-weight: 760; letter-spacing: .02em; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .sd-pill-title em { font-style: normal; font-size: 10px; font-weight: 650; color: #80ddff; background: rgba(82, 191, 255, .16); border: 1px solid rgba(113, 212, 255, .22); border-radius: 999px; padding: 1px 6px; }
@@ -922,15 +995,7 @@ const STYLES = `
   box-shadow: inset 0 0 28px rgba(255, 255, 255, .25), 0 0 28px rgba(87, 167, 255, .25);
 }
 .sd-avatar-aura::after { content: ""; position: absolute; inset: 11px; border-radius: 50%; border: 1px dashed rgba(232, 248, 255, .42); }
-.sd-avatar-img { position: relative; z-index: 2; width: 166px; height: 168px; object-fit: contain; object-position: 50% 56%; pointer-events: none; user-select: none; -webkit-user-drag: none;
-  opacity: 0; transform: translateY(6px) scale(.93);
-  transition: opacity .26s ease, transform .38s cubic-bezier(.2, .9, .3, 1.25);
-  filter: drop-shadow(0 10px 14px rgba(3, 13, 44, .45)) drop-shadow(0 0 10px rgba(173, 224, 255, .32));
-}
-.sd-avatar-img.is-loaded { opacity: 1; transform: translateY(0) scale(1); }
-.sd-avatar-loading { position: absolute; z-index: 2; width: 84px; height: 84px; border-radius: 50%; border: 2px solid rgba(223, 246, 255, .26); border-top-color: rgba(229, 248, 255, .9); animation: sd-spin 1.1s linear infinite; }
-.sd-avatar-fallback { position: relative; z-index: 2; width: 160px; height: 164px; display: grid; place-items: center; }
-.sd-avatar-fallback .sd-whale { width: 158px; height: 164px; overflow: visible; filter: drop-shadow(0 10px 18px rgba(4, 14, 42, .36)); }
+.sd-avatar > .sd-whale { position: relative; z-index: 2; width: 160px; height: 168px; overflow: visible; filter: drop-shadow(0 10px 14px rgba(3, 13, 44, .45)) drop-shadow(0 0 10px rgba(173, 224, 255, .32)); }
 .sd-avatar-pulse { position: absolute; z-index: 1; width: 150px; height: 150px; border-radius: 50%; border: 2px solid rgba(255, 163, 220, .78); opacity: 0; pointer-events: none; }
 .sd-avatar-pulse::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 1.5px solid rgba(140, 232, 255, .62); opacity: 0; }
 .sd-avatar-orbit { position: absolute; z-index: 3; width: 164px; height: 164px; top: 2px; left: 1px; border-radius: 50%; border: 1px dashed rgba(137, 233, 255, .52); opacity: 0; pointer-events: none; }
@@ -940,13 +1005,8 @@ const STYLES = `
 .sd-avatar-sp1 { left: 3px; top: 32px; font-size: 20px; color: #fff0a2; }
 .sd-avatar-sp2 { right: 5px; top: 25px; font-size: 17px; color: #b3f5ff; text-shadow: 0 0 9px rgba(127, 232, 255, .95); }
 .sd-avatar-sp3 { right: 15px; bottom: 20px; font-size: 14px; color: #ffb8e3; text-shadow: 0 0 9px rgba(255, 155, 219, .9); }
-.sd-avatar:not(.is-fallback) .sd-avatar-img { animation-fill-mode: both; }
-.sd-mood-idle > .sd-avatar-img.is-loaded { animation: sd-avatar-float 4.2s ease-in-out infinite; }
-.sd-mood-working > .sd-avatar-img.is-loaded, .sd-mood-thinking > .sd-avatar-img.is-loaded { animation: sd-avatar-work .95s ease-in-out infinite; }
-.sd-mood-listening > .sd-avatar-img.is-loaded { animation: sd-avatar-listen 1.15s ease-in-out infinite; }
-.sd-mood-done > .sd-avatar-img.is-loaded { animation: sd-avatar-cheer .8s cubic-bezier(.25, 1.3, .4, 1) 1; }
-.sd-mood-paused > .sd-avatar-img { filter: saturate(.62) brightness(.84) drop-shadow(0 8px 12px rgba(4, 12, 42, .42)); transform: translateY(2px) scale(.97); }
-.sd-mood-error > .sd-avatar-img { filter: saturate(.7) drop-shadow(0 8px 14px rgba(255, 80, 100, .24)); animation: sd-avatar-shake .32s linear 2; }
+.sd-mood-paused > .sd-whale { filter: saturate(.66) brightness(.88) drop-shadow(0 8px 12px rgba(4, 12, 42, .40)); }
+.sd-mood-error > .sd-whale { filter: saturate(.76) drop-shadow(0 8px 14px rgba(255, 80, 100, .24)); animation: sd-avatar-shake .32s linear 2; }
 .sd-mood-done > .sd-avatar-sparkles { opacity: 1; }
 .sd-mood-done .sd-avatar-spark { opacity: 1; animation: sd-avatar-twinkle 1.5s ease-in-out infinite; }
 .sd-mood-done .sd-avatar-sp2 { animation-delay: .22s; }
@@ -1093,10 +1153,8 @@ const STYLES = `
   .sd-stage { grid-template-columns: 1fr; }
   .sd-side { flex-direction: row; min-height: 0; align-items: center; padding: 8px 10px; gap: 9px; }
   .sd-avatar-hero { width: 88px; height: 92px; }
-  .sd-avatar-hero .sd-avatar-img { width: 88px; height: 92px; }
+  .sd-avatar-hero > .sd-whale { width: 88px; height: 92px; }
   .sd-avatar-hero .sd-avatar-aura { width: 80px; height: 80px; top: 5px; left: 4px; }
-  .sd-avatar-hero .sd-avatar-fallback { width: 86px; height: 90px; }
-  .sd-avatar-hero .sd-avatar-fallback .sd-whale { width: 86px; height: 90px; }
   .sd-avatar-sparkles { display: none; }
   .sd-bubble { flex: 1; min-height: 0; font-size: 11.5px; }
   .sd-bubble::before { top: 25px; left: -6px; background: #ffffff; border-left: 1px solid rgba(199, 233, 255, .95); border-top: 1px solid rgba(199, 233, 255, .95); }

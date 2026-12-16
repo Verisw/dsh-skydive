@@ -6,11 +6,11 @@ This is a behavior-first reconstruction inside DSH, not a port of OpenAI's macOS
 
 ![Whale-girl pilot rendered in the headless UI fixture](docs/screenshot.png)
 
-*Screenshot rendered by the repository's headless-Chrome UI fixture with synthetic screen and demo data. Its avatar slot uses this repository's placeholder icon; at runtime, when `dsh-whale-widget` is installed, the HUD loads that widget's currently selected whale-girl role image (`/dsh-whale/image.png`). The widget's artwork is never copied into this repository.*
+*Screenshot rendered by the repository's headless-Chrome UI fixture with synthetic screen and demo data. The avatar is the repository's own bundled original vector character "Xiaolan · Whale Navigator"; no third-party widget artwork is loaded or copied.*
 
 ## Features
 
-- Whale-girl HUD (`shell.overlay`) that reuses the character already installed in `dsh-whale-widget` via `/dsh-whale/image.png` (including custom roles), with mood-aware glow/aura/orbit/sparkle animations and a white speech bubble; falls back to the built-in original SVG when that widget or image is unavailable. Draggable, collapsed by default, toggled with `Ctrl+Space` or `Cmd+Shift+Space` when macOS reserves the former for input-source switching. Third-party widget artwork is referenced only at runtime and is not redistributed in this repository.
+- Whale-girl HUD (`shell.overlay`) drawn as an original bundled vector character ("Xiaolan · Whale Navigator"): blueberry-gradient hair, whale fluke, white sailor beret, navigation headset, navy cape, sea-glass ascot and a tiny compass wheel. It is an original inline SVG with no `/dsh-whale/image.png` request and no third-party character art. Mood-aware glow/aura/orbit/sparkle animations and a white speech bubble accompany it. Draggable, collapsed by default, toggled with `Ctrl+Space` or `Cmd+Shift+Space` when macOS reserves the former for input-source switching.
 - Live main-display preview (~1 fps configurable) via a lazily compiled ScreenCaptureKit helper; frames stay in memory and are deleted after reading.
 - Commands become normal DSH session turns; instructions sent while a turn is running are admitted as `steer` so the agent can change course at the next step boundary.
 - Presentation-only tools: `skydive_annotate` (circle / rectangle / arrow / note / dot in normalized coordinates), `skydive_clear`, `skydive_say` (whale-girl progress lines and moods).
