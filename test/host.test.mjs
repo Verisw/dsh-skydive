@@ -97,7 +97,7 @@ test('routes are owner-only and cover state, config, frame and clear', async () 
     ok: true,
     state: { appName: 'Demo', bundleId: 'com.demo', trusted: false, apps: [] },
   }))
-  assert.equal(web.routes.size, 9)
+  assert.equal(web.routes.size, 10)
 
   const state = await web.call('/api/skydive/state')
   assert.equal(state.statusCode, 200)
@@ -314,10 +314,13 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
   const runtime = makeRuntime()
   let available = true
   let sawSignal = false
+  let historyCleared = false
   const fakePilot = {
     provider: 'deepseek-official',
     model: 'deepseek-flash',
     defaultReasoningEffort: 'low',
+    historyLength: () => (historyCleared ? 0 : 4),
+    clearHistory() { historyCleared = true },
     snapshot: () => ({ ok: true, elapsedMs: 12, firstTokenMs: 4 }),
     available: () => available,
     visionAvailable: () => true,
@@ -350,7 +353,7 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
     },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, null, fakePilot)
-  assert.equal(web.routes.size, 9)
+  assert.equal(web.routes.size, 10)
 
   const status = await web.call('/api/skydive/pilot/stream')
   assert.equal(status.statusCode, 200)
@@ -358,6 +361,17 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
   assert.equal(status.json().vision, true)
   assert.equal(status.json().provider, 'deepseek-official')
   assert.equal(status.json().model, 'deepseek-flash')
+  assert.equal(status.json().historyLength, 4)
+  const historyStatus = await web.call('/api/skydive/pilot/history')
+  assert.equal(historyStatus.statusCode, 200)
+  assert.equal(historyStatus.json().historyLength, 4)
+  const clearedHistory = await web.call('/api/skydive/pilot/history', { method: 'DELETE' })
+  assert.equal(clearedHistory.statusCode, 200)
+  assert.equal(clearedHistory.json().cleared, true)
+  assert.equal(clearedHistory.json().historyLength, 0)
+  assert.equal(historyCleared, true)
+  const guestHistory = await web.call('/api/skydive/pilot/history', { peer: { principal: { kind: 'guest' } } })
+  assert.equal(guestHistory.statusCode, 403)
   assert.equal(status.json().reasoningEffort, 'low')
 
   const streamed = await web.call('/api/skydive/pilot/stream', { method: 'POST', body: { text: '  你是谁  ' } })
@@ -433,7 +447,7 @@ test('pilot speak route streams DeepSeek TTS PCM chunks as NDJSON and reports un
     },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, null, null, null, () => fakeTts)
-  assert.equal(web.routes.size, 9)
+  assert.equal(web.routes.size, 10)
 
   const streamed = await web.call('/api/skydive/pilot/speak', { method: 'POST', body: { text: '  你好船长  ' } })
   assert.equal(streamed.statusCode, 200)
@@ -465,7 +479,7 @@ test('pilot speak route streams DeepSeek TTS PCM chunks as NDJSON and reports un
 
   const offWeb = fakeWebServer()
   const offDispose = registerRoutes(offWeb, runtime, { info() {}, warn() {} }, null, null, null, () => null)
-  assert.equal(offWeb.routes.size, 9)
+  assert.equal(offWeb.routes.size, 10)
   const unavailable = await offWeb.call('/api/skydive/pilot/speak', { method: 'POST', body: { text: '你好' } })
   assert.equal(unavailable.statusCode, 503)
   assert.equal(unavailable.json().code, 'tts-unavailable')
@@ -524,7 +538,7 @@ test('hotkey routes expose status and an owner-only SSE event stream', async () 
     subscribe(fn) { listener = fn; return () => { if (listener === fn) listener = null } },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, fakeHotkey)
-  assert.equal(web.routes.size, 11)
+  assert.equal(web.routes.size, 12)
 
   const status = await web.call('/api/skydive/hotkey')
   assert.equal(status.statusCode, 200)

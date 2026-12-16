@@ -10,7 +10,7 @@ SKYDIVE_LIVE_CAPTURE=1 npm test
 npm run verify
 ```
 
-当前 `node:test` 覆盖 66 项：
+当前 `node:test` 覆盖 67 项：
 
 - `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；自定义热键规范化/去重/持久化；隐私模式强制关闭看屏并持久化；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）；最近发令历史（空白归一化、仅记录用户原文、取消最近一条、40 条上限、0600 持久化与重启恢复）。
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
@@ -24,15 +24,16 @@ npm run verify
 - `DeepSeek 遥测/预算/交接`（同在 `deepseek-stream.test.mjs`）：多次 `stream` 后 `telemetry()` / `snapshot().stats` 聚合 calls/ok/errors、input/output/total/cache tokens、平均首字延迟与 lastError；`act` 超过 `maxTotalTokens`（测试 100）后不再发起下一次模型请求，返回 `budgetExceeded:true`、已执行步骤与 usage；模型回复完整桌面领航/交给 DSH/确认时返回 `handoff:true`、`handoffReason:'dsh-agent'`。
 - `屏幕帧缓存与语音打断`（同在 `deepseek-stream.test.mjs` / `src/client.jsx`）：`streamWithScreen` 对相同截图字节（SHA-256）连续调用时复用附件引用与 OCR 结果，`capture` 统计 captures/cacheHits/ocrRuns 正确；截图字节变化后重新 saveImage/OCR；客户端开始录音、切换持续跟航、发起新请求前调用 `pilotStopSpeechRef` 停止 TTS。
 - `按需截图省略`（同在 `deepseek-stream.test.mjs`）：未变化帧且 AX 交互控件≥3/OCR≥6 行时，act 第 2 轮消息只有 text block（无 image）、提示词注明未重复附截图、`telemetry().imageOmittedRounds=1`、OCR/saveImage 只执行 1 次；文本稀疏的未变化画布场景第 2 轮仍保留 image block，`imageOmittedRounds=0`。
+- `快引擎对话记忆`（同在 `deepseek-stream.test.mjs` 与 `host.test.mjs`）：跨 `stream` 请求携带最近用户/助手对话；显式 `history:[]` 不读写已存记忆；6 轮后历史裁剪为 8 条（起点 q2、末尾回复9）；`clearHistory()` 清空；`act` 两轮工具调用只记录 1 轮用户/最终助手（historyLength=2）；host `/api/skydive/pilot/history` GET/DELETE Owner-only 与 `/pilot/stream` GET status.historyLength 断言；UI 面板显示记忆条数并能点击「清空上下文」触发 DELETE 并把记忆更新为 0 条。
 - `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入（「快」模式包含同一轮 `cua_run_code` 批量执行/优先键盘快捷键/避免同状态重复截图/减少播报与标注回合，同时保留敏感动作确认）、隐私模式说明注入（完整/转舵）、敏感操作确认、只依据最新截图/不猜坐标/不重复过期点击、船长接管与键鼠释放规则、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v0.5.28）：
+已记录结果（v0.5.29）：
 
-- 标准验证：单元/契约 65 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **31 项全过**，包卫生检查通过。
-- 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 66 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
+- 标准验证：单元/契约 66 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **31 项全过**，包卫生检查通过。
+- 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 67 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
 - Carbon 热键助手修复版持续编译/ready 冒烟；真实物理按键由用户在 DSH 中确认。
 - 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
 
@@ -152,7 +153,8 @@ npm run verify
 39. **TTS 要等整段回答结束才开始朗读**：v0.5.26 在 askPilot 解析 NDJSON delta 时实时切句（中文句末/换行/英文句末标点），每句 ≤160 字符立即入队；共享 AudioContext 的队列 worker 顺序拉取 /api/skydive/pilot/speak PCM 片段并无缝调度，避免句间音频上下文重启；语音自动朗读不再等 done 整段，barge-in/新请求会清空队列并中止当前合成。UI 测试断言两句话场景首次 TTS 请求只含首个完整句 `已帮船长打开计算器！`，不发送整段拼接文本。
 40. **重复未变化屏幕仍每轮上传整图消耗视觉 token**：v0.5.27 在动作循环中仅对「帧缓存命中（画面字节完全相同）+ 本地文本上下文丰富（AX 交互控件≥3 或 OCR≥6 行）+ 非首轮」省略图片附件，提示词说明屏幕未变化并依赖 OCR/控件状态卡+执行步骤；文本稀疏的画布/游戏场景继续附整图；遥测新增 `imageOmittedRounds`。测试覆盖富/贫上下文两条分支。
 41. **原生滚动偶发未送达（依赖默认事件 location）**：v0.5.28 的 `skydive-input scroll` 显式将滚动事件 location 设为当前鼠标位置；自测探针增加应用级 `.scrollWheel` local monitor（与 canvas 命中计数合并），连续 3 轮 native+web 真机自测全过（native scrollEvents 2–4、lastScrollY 120）。
-- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（66 项单元/契约全过 + 31 无头 UI 检查 + 包卫生）
+42. **快引擎跨请求无上下文，只会理解当前一句**：v0.5.29 在 `createDeepSeekStreamService` 内维护最近 4 轮（≤8 条、每条 ≤800 字符）对话记忆，附在当前请求文本前的「最近对话上下文」中；单次/连续语音与面板共享记忆，`act` 多轮工具循环只记录最终一轮用户/助手结果；新增 Owner-only `/api/skydive/pilot/history`（GET 长度/DELETE 清空）与 HUD 记忆条数 + 清空按钮，避免隐私残留。测试覆盖跨轮指代上下文、窗口裁剪、显式隔离、act 单轮记录、HTTP 路由与 UI 清空。
+- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（67 项单元/契约全过 + 31 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
 - [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致

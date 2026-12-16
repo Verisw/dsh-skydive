@@ -265,6 +265,10 @@ async function boot() {
       if (init.method === 'POST') historyCommands.length = 0
       return json({ limit: 40, commands: historyCommands.map(entry => ({ ...entry })) })
     }
+    if (path === '/api/skydive/pilot/history') {
+      events.push({ type: 'pilot-history-clear' })
+      return json({ ok: true, cleared: true, historyLength: 0 })
+    }
     if (path === '/api/skydive/pilot/stream') {
       if ((init.method || 'GET') === 'GET') {
         return json({
@@ -272,6 +276,7 @@ async function boot() {
           provider: 'deepseek-official',
           model: 'deepseek-flash',
           reasoningEffort: 'low',
+          historyLength: 2,
           last: {
             ok: true, elapsedMs: 42, firstTokenMs: 9, model: 'deepseek-flash', provider: 'deepseek-official', reasoningEffort: 'low',
             stats: { calls: 3, ok: 3, errors: 0, inputTokens: 100, outputTokens: 40, totalTokens: 140, avgFirstTokenMs: 11, capture: { captures: 3, cacheHits: 1, ocrRuns: 2 }, lastError: null },

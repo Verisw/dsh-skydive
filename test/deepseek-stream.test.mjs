@@ -700,3 +700,68 @@ test('DeepSeek act omits repeated screenshots only when frame is unchanged and l
   assert.equal(poor.requests[1].messages[0].content[1].type, 'image')
   assert.equal(poor.stats.imageOmittedRounds, 0)
 })
+
+test('DeepSeek pilot conversation memory carries prior turns, stays bounded, records act once and clears', async () => {
+  let calls = 0
+  const requests = []
+  const service = createDeepSeekStreamService({
+    llm: {
+      stream(options) {
+        requests.push(options)
+        const n = ++calls
+        return (async function* () {
+          yield { type: 'text-delta', index: 0, text: `回复${n}` }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+        })()
+      },
+    },
+  })
+  await service.stream('打开计算器')
+  await service.stream('把它关掉')
+  const secondText = requests[1].messages[0].content[0].text
+  assert.match(secondText, /最近对话上下文/)
+  assert.match(secondText, /用户：打开计算器/)
+  assert.match(secondText, /助手：回复1/)
+  assert.equal(service.historyLength(), 4)
+  assert.deepEqual(service.history().map(item => item.role), ['user', 'assistant', 'user', 'assistant'])
+
+  await service.stream('独立问题', { history: [] })
+  assert.equal(service.historyLength(), 4, 'explicit history override must not mutate stored memory')
+  assert.equal(requests[2].messages[0].content[0].text.includes('打开计算器'), false)
+
+  service.clearHistory()
+  assert.equal(service.historyLength(), 0)
+  for (let i = 0; i < 6; i += 1) await service.stream(`q${i}`)
+  assert.equal(service.historyLength(), 8)
+  assert.equal(service.history()[0].content, 'q2')
+  assert.equal(service.history().at(-1).content, '回复9')
+
+  let actCalls = 0
+  const actService = createDeepSeekStreamService({
+    llm: {
+      stream() {
+        actCalls += 1
+        if (actCalls === 1) {
+          return (async function* () {
+            yield { type: 'tool-call-delta', index: 0, id: 'call-1', name: LOCAL_ACTION_TOOL.name, argumentsDelta: '{"utterance":"静音"}' }
+            yield { type: 'finish', reason: { kind: 'tool-calls' } }
+          })()
+        }
+        return (async function* () {
+          yield { type: 'text-delta', index: 0, text: '已执行：静音' }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+        })()
+      },
+    },
+  })
+  const acted = await actService.act('静音', {
+    withScreen: false,
+    quickParser: () => ({ kind: 'mute' }),
+    quickRunner: async () => ({ ok: true, message: '已静音' }),
+  })
+  assert.equal(acted.ok, true)
+  assert.equal(actCalls, 2)
+  assert.equal(actService.historyLength(), 2, 'act records one user/assistant turn, not each tool round')
+  assert.equal(actService.history()[0].content, '静音')
+  assert.match(actService.history()[1].content, /已执行：静音/)
+})

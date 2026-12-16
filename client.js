@@ -1923,6 +1923,7 @@ function WhaleSkydive(props) {
   const [pilotError, setPilotError] = (0, import_react.useState)("");
   const [pilotMeta, setPilotMeta] = (0, import_react.useState)(null);
   const [pilotStats, setPilotStats] = (0, import_react.useState)(null);
+  const [pilotHistoryLength, setPilotHistoryLength] = (0, import_react.useState)(0);
   const [pilotWithScreen, setPilotWithScreen] = (0, import_react.useState)(true);
   const [pilotAction, setPilotAction] = (0, import_react.useState)("");
   const [pilotDevice, setPilotDevice] = (0, import_react.useState)(null);
@@ -2448,9 +2449,19 @@ function WhaleSkydive(props) {
       if (!response.ok) return;
       const data = await safeJson(response);
       if (data?.last?.stats) setPilotStats(data.last.stats);
+      if (typeof data?.historyLength === "number") setPilotHistoryLength(data.historyLength);
     } catch {
     }
   }, []);
+  const clearPilotHistory = (0, import_react.useCallback)(async () => {
+    try {
+      const response = await fetch("/api/skydive/pilot/history", { method: "DELETE" });
+      if (!response.ok) return;
+      setPilotHistoryLength(0);
+      say("已清空快引擎对话上下文～", "done");
+    } catch {
+    }
+  }, [say]);
   (0, import_react.useEffect)(() => {
     if (showPilot) void refreshPilotStats();
   }, [showPilot, refreshPilotStats]);
@@ -3973,7 +3984,13 @@ function WhaleSkydive(props) {
         h(
           "div",
           { className: "sd-pilot-stats", "data-testid": "skydive-pilot-stats" },
-          pilotStats ? `累计 ${pilotStats.calls ?? 0} 次 · 成功 ${pilotStats.ok ?? 0} · 错误 ${pilotStats.errors ?? 0} · 平均首字 ${pilotStats.avgFirstTokenMs ?? "…"}ms${pilotStats.inputTokens !== void 0 || pilotStats.outputTokens !== void 0 ? ` · 输入 ${pilotStats.inputTokens ?? 0} / 输出 ${pilotStats.outputTokens ?? 0} tokens` : ""}${pilotStats.capture ? ` · 截图缓存 ${pilotStats.capture.cacheHits ?? 0}/${pilotStats.capture.captures ?? 0}` : ""}${pilotStats.lastError ? ` · 最近错误 ${pilotStats.lastError.code || "failed"}` : ""}` : "累计遥测加载中…"
+          pilotStats ? `累计 ${pilotStats.calls ?? 0} 次 · 成功 ${pilotStats.ok ?? 0} · 错误 ${pilotStats.errors ?? 0} · 平均首字 ${pilotStats.avgFirstTokenMs ?? "…"}ms${pilotStats.inputTokens !== void 0 || pilotStats.outputTokens !== void 0 ? ` · 输入 ${pilotStats.inputTokens ?? 0} / 输出 ${pilotStats.outputTokens ?? 0} tokens` : ""}${pilotStats.capture ? ` · 截图缓存 ${pilotStats.capture.cacheHits ?? 0}/${pilotStats.capture.captures ?? 0}` : ""}${pilotStats.lastError ? ` · 最近错误 ${pilotStats.lastError.code || "failed"}` : ""} · 记忆 ${pilotHistoryLength} 条` : "累计遥测加载中…",
+          h("button", {
+            type: "button",
+            className: "sd-link-btn sd-pilot-clear-history",
+            "data-testid": "skydive-pilot-clear-history",
+            onClick: () => void clearPilotHistory()
+          }, "清空上下文")
         ),
         pilotDevice ? h(
           "div",
