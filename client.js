@@ -1941,6 +1941,7 @@ function WhaleSkydive(props) {
   const pilotAskRef = (0, import_react.useRef)(null);
   const pilotSpeakRef = (0, import_react.useRef)(null);
   const pilotHandoffQuestionRef = (0, import_react.useRef)("");
+  const pilotStopSpeechRef = (0, import_react.useRef)(null);
   const phaseRef = (0, import_react.useRef)(phase);
   const runningRef = (0, import_react.useRef)(running);
   const expandedRef = (0, import_react.useRef)(expanded);
@@ -2444,6 +2445,7 @@ function WhaleSkydive(props) {
     }
     const question = String(options.text ?? pilotDraft).trim();
     if (!question) return;
+    pilotStopSpeechRef.current?.();
     let finalForSpeech = "";
     pilotHandoffQuestionRef.current = question;
     setPilotHandoff(false);
@@ -2550,6 +2552,7 @@ function WhaleSkydive(props) {
     pilotAudioCtxRef.current = null;
     setPilotSpeaking(false);
   }, []);
+  pilotStopSpeechRef.current = stopPilotSpeech;
   const handoffPilot = (0, import_react.useCallback)(async () => {
     const question = pilotHandoffQuestionRef.current.trim();
     if (!question) return;
@@ -2940,6 +2943,7 @@ function WhaleSkydive(props) {
       say("隐私模式已开启，麦克风关着；先在底部关掉隐私模式再说话～", "idle");
       return;
     }
+    pilotStopSpeechRef.current?.();
     if (continuousRef.current) {
       await continuousStopRef.current?.("user");
       return;
@@ -3210,6 +3214,7 @@ function WhaleSkydive(props) {
   }, [say]);
   stopHotkeyRef.current = stopAllFromHotkey;
   const toggleContinuous = (0, import_react.useCallback)(async () => {
+    pilotStopSpeechRef.current?.();
     if (continuousRef.current) await stopContinuous("user");
     else await startContinuous();
   }, [startContinuous, stopContinuous]);

@@ -216,9 +216,10 @@ test('DeepSeek act loop executes an allowlisted local action then streams a scre
   const service = createDeepSeekStreamService({
     llm,
     capture: {
-      capture: async () => ({
-        buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]), mediaType: 'image/jpeg', width: 1440, height: 900, bytes: 4, capturedAt: ++captures,
-      }),
+      capture: async () => {
+        const capturedAt = ++captures
+        return { buffer: Buffer.from([0xff, 0xd8, 0xff, capturedAt & 0xff]), mediaType: 'image/jpeg', width: 1440, height: 900, bytes: 4, capturedAt }
+      },
     },
     getAttachments: () => ({ saveImage: async () => ref }),
     getOcr: () => ({
@@ -405,9 +406,10 @@ test('DeepSeek act loop executes native desktop actions across multiple screensh
   const service = createDeepSeekStreamService({
     llm,
     capture: {
-      capture: async () => ({
-        buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]), mediaType: 'image/jpeg', width: 1440, height: 900, bytes: 4, capturedAt: ++captures,
-      }),
+      capture: async () => {
+        const capturedAt = ++captures
+        return { buffer: Buffer.from([0xff, 0xd8, 0xff, capturedAt & 0xff]), mediaType: 'image/jpeg', width: 1440, height: 900, bytes: 4, capturedAt }
+      },
     },
     getAttachments: () => ({ saveImage: async () => ref }),
   })
@@ -573,4 +575,49 @@ test('DeepSeek pilot telemetry aggregates tokens/latency, enforces token budget 
   assert.equal(handoff.kind, 'reply')
   assert.equal(handoff.handoff, true)
   assert.equal(handoff.handoffReason, 'dsh-agent')
+})
+
+test('DeepSeek vision capture reuses attachment and OCR when screenshot bytes are unchanged', async () => {
+  let buffer = Buffer.from([1, 2, 3, 4])
+  let captureCount = 0
+  let saveCount = 0
+  let ocrCount = 0
+  const service = createDeepSeekStreamService({
+    llm: {
+      stream() {
+        return (async function* () {
+          yield { type: 'text-delta', index: 0, text: 'ok' }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+        })()
+      },
+    },
+    capture: {
+      capture: async () => ({ buffer, mediaType: 'image/jpeg', width: 100, height: 80, bytes: buffer.length, capturedAt: ++captureCount }),
+    },
+    getAttachments: () => ({
+      saveImage: async () => { saveCount += 1; return { id: `att-${saveCount}`, mediaType: 'image/jpeg' } },
+    }),
+    getOcr: () => ({
+      recognizeBuffer: async () => {
+        ocrCount += 1
+        return { ok: true, width: 100, height: 80, count: 1, lines: [{ text: 'hello', pixelX: 1, pixelY: 2, pixelWidth: 3, pixelHeight: 4 }] }
+      },
+    }),
+  })
+  const first = await service.streamWithScreen('one')
+  const second = await service.streamWithScreen('two')
+  assert.equal(first.ok, true)
+  assert.equal(second.ok, true)
+  assert.equal(captureCount, 2)
+  assert.equal(saveCount, 1)
+  assert.equal(ocrCount, 1)
+  assert.deepEqual(service.telemetry().capture, { captures: 2, cacheHits: 1, ocrRuns: 1 })
+
+  buffer = Buffer.from([9, 9, 9, 9])
+  const third = await service.streamWithScreen('three')
+  assert.equal(third.ok, true)
+  assert.equal(captureCount, 3)
+  assert.equal(saveCount, 2)
+  assert.equal(ocrCount, 2)
+  assert.deepEqual(service.telemetry().capture, { captures: 3, cacheHits: 1, ocrRuns: 2 })
 })

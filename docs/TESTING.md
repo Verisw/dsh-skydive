@@ -10,7 +10,7 @@ SKYDIVE_LIVE_CAPTURE=1 npm test
 npm run verify
 ```
 
-当前 `node:test` 覆盖 64 项：
+当前 `node:test` 覆盖 65 项：
 
 - `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；自定义热键规范化/去重/持久化；隐私模式强制关闭看屏并持久化；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）；最近发令历史（空白归一化、仅记录用户原文、取消最近一条、40 条上限、0600 持久化与重启恢复）。
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
@@ -21,15 +21,16 @@ npm run verify
 - `ocr.test.mjs`：macOS Vision OCR 包装器解析 helper 结果/错误/坏 JSON、`formatOcrCard` 行数与字符边界、`recognizeImageBuffer` 临时文件存在后清理、真实编译 Swift OCR 助手并识别 `docs/screenshot.png`（2160×1350、>5 行、像素坐标、包含 deepseek/skydive）。
 - `deepseek-stream.test.mjs`：`ctx.llm.stream` 请求形状（`deepseek-official`/`deepseek-flash`/默认 low reasoning/512 输出上限/紧凑 system/用户消息）、text-delta 增量与首字/完成耗时、usage 透传、终止错误/中止/抛出 TRANSPORT、缺失服务/空输入/空响应、懒查 LLM 服务与推理强度覆盖；看屏流式：真实抓屏返回的 JPEG buffer 经 `attachments.saveImage` 保存为附件、用户消息含 `{type:'image', attachment}`、结果带截图尺寸，缺失看屏服务/capture 失败返回结构化错误；tool schema 透传与 `tool-call-delta` 组装；动作循环：暴露 `skydive_local_action` 与 `skydive_desktop_action` → 白名单 quickRunner 或注入 desktopRunner 执行 → `action`/`desktop-action` 事件 → 重新抓屏并继续多轮决策；最多 4 个有序短语整批预校验后按序执行、原生动作多轮（click → 重新抓屏 → type → 重新抓屏 → 文本汇报）、maxRounds 截断后的结果汇总；禁用桌面 keyCode/修饰键与同一轮中任一非法动作都会在整轮执行前拒绝；注入 stateReader 时提示词带本地状态卡（前台应用/bundleId/窗口）；注入 OCR 时提示词带本地 OCR 状态卡（(x,y,w×h) 文本）与 `result.ocr`；无工具调用直接回复、未知动作 unsupported-action、非法 JSON invalid-action-arguments、超过数量 too-many-actions 均在执行前拒绝。
 - `DeepSeek 遥测/预算/交接`（同在 `deepseek-stream.test.mjs`）：多次 `stream` 后 `telemetry()` / `snapshot().stats` 聚合 calls/ok/errors、input/output/total/cache tokens、平均首字延迟与 lastError；`act` 超过 `maxTotalTokens`（测试 100）后不再发起下一次模型请求，返回 `budgetExceeded:true`、已执行步骤与 usage；模型回复完整桌面领航/交给 DSH/确认时返回 `handoff:true`、`handoffReason:'dsh-agent'`。
+- `屏幕帧缓存与语音打断`（同在 `deepseek-stream.test.mjs` / `src/client.jsx`）：`streamWithScreen` 对相同截图字节（SHA-256）连续调用时复用附件引用与 OCR 结果，`capture` 统计 captures/cacheHits/ocrRuns 正确；截图字节变化后重新 saveImage/OCR；客户端开始录音、切换持续跟航、发起新请求前调用 `pilotStopSpeechRef` 停止 TTS。
 - `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入（「快」模式包含同一轮 `cua_run_code` 批量执行/优先键盘快捷键/避免同状态重复截图/减少播报与标注回合，同时保留敏感动作确认）、隐私模式说明注入（完整/转舵）、敏感操作确认、只依据最新截图/不猜坐标/不重复过期点击、船长接管与键鼠释放规则、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v0.5.18）：
+已记录结果（v0.5.19）：
 
-- 标准验证：单元/契约 63 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **30 项全过**，包卫生检查通过。
-- 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 64 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
+- 标准验证：单元/契约 64 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **30 项全过**，包卫生检查通过。
+- 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 65 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
 - Carbon 热键助手修复版持续编译/ready 冒烟；真实物理按键由用户在 DSH 中确认。
 - 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
 
@@ -137,7 +138,8 @@ npm run verify
 ## 四、发布前检查
 
 - [x] 解锁桌面后回填实机结果
-- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（64 项单元/契约全过 + 30 无头 UI 检查 + 包卫生）
+32. **重复屏幕帧造成重复本地 OCR/附件保存，且朗读不被打断**：v0.5.19 对连续相同截图像节（SHA-256）复用附件引用、截图元数据与 OCR 状态卡，不重复 `saveImage`/OCR（`telemetry().capture:{captures,cacheHits,ocrRuns}`）；开始录音、切换持续跟航或发新请求时立即中止并释放正在播放的 TTS AudioContext。
+- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（65 项单元/契约全过 + 30 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
 - [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致
