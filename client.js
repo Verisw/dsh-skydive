@@ -48,7 +48,7 @@ var SKYDIVE_TAG = "Skydive 实时桌面协作 · 鲸鱼娘领航";
 var SPEED_HINT = {
   slow: "慢（动作之间留出更多跟看时间）",
   normal: "标准（稳妥、清楚）",
-  fast: "快（在确认安全的前提下尽快完成）"
+  fast: "快（在确认安全的前提下尽快完成：一次观察后，对已确认且连续可预测的简单动作直接批量执行，优先用键盘快捷键等低往返方式，避免为确认同一状态重复截图；发送消息、删除文件、付款、提交表单、安装软件、修改账号权限等关键动作仍须先暂停请船长确认并核对结果）"
 };
 function clean(value, max) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -924,6 +924,47 @@ function createFace(ctx) {
     }
     return false;
   }
+  function cuaAnimationForm() {
+    try {
+      const forms = typeof ctx.get === "function" ? ctx.get("configForms") : ctx.configForms;
+      return forms?.get?.("ui-cua") ?? null;
+    } catch {
+      return null;
+    }
+  }
+  function readCuaAnimationBlocked() {
+    try {
+      const value = cuaAnimationForm()?.getSnapshot?.()?.value;
+      return typeof value?.blockAnimations === "boolean" ? value.blockAnimations : null;
+    } catch {
+      return null;
+    }
+  }
+  async function setCuaAnimationBlocked(blocked) {
+    try {
+      const form = cuaAnimationForm();
+      if (!form || typeof form.set !== "function") {
+        return { ok: false, message: "当前 DSH 未提供自动电脑操作偏好" };
+      }
+      await form.set("blockAnimations", Boolean(blocked));
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, message: String(error?.message || error) };
+    }
+  }
+  function subscribeCuaAnimation(listener) {
+    try {
+      const form = cuaAnimationForm();
+      if (!form || typeof form.subscribe !== "function" || typeof listener !== "function") return () => {
+      };
+      const off = form.subscribe(() => listener());
+      return typeof off === "function" ? off : () => {
+      };
+    } catch {
+      return () => {
+      };
+    }
+  }
   const voice = {
     get available() {
       const speech = getSpeechRemote();
@@ -958,6 +999,9 @@ function createFace(ctx) {
     cancel,
     voice,
     openComputerUseSettings,
+    readCuaAnimationBlocked,
+    setCuaAnimationBlocked,
+    subscribeCuaAnimation,
     hooks: { currentId, running }
   };
 }
@@ -1748,6 +1792,9 @@ var STYLES = `
 .sd-guide { margin: 0 0 8px; padding: 7px 9px; border-radius: 11px; border: 1px dashed rgba(127, 201, 255, .22); background: rgba(9, 22, 46, .42); font-size: 10.5px; color: #93add2; line-height: 1.6; }
 .sd-guide summary { cursor: pointer; color: #bfe8ff; font-weight: 650; }
 .sd-guide ol { margin: 6px 0 0 16px; padding: 0; }
+.sd-cua-speed { margin: 0 0 8px; padding: 7px 9px; border-radius: 11px; border: 1px solid rgba(130, 207, 255, .18); background: rgba(11, 29, 58, .5); }
+.sd-cua-speed-title { font-size: 10.5px; font-weight: 700; color: #bfe8ff; margin-bottom: 3px; }
+.sd-cua-speed .sd-check { margin-top: 0; }
 .sd-hotkey-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .sd-hotkey-grid .sd-hotkey-stop { grid-column: 1 / -1; }
 .sd-hotkey-btn { width: 100%; text-align: center; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(127, 201, 255, .24); background: rgba(4, 14, 34, .74); color: #dff5ff; font-size: 12px; font-weight: 650; letter-spacing: .04em; cursor: pointer; }
@@ -1843,6 +1890,9 @@ function WhaleSkydive(props) {
   const [history, setHistory] = (0, import_react.useState)([]);
   const [historyLoading, setHistoryLoading] = (0, import_react.useState)(false);
   const [historyError, setHistoryError] = (0, import_react.useState)("");
+  const [cuaAnimationsBlocked, setCuaAnimationsBlocked] = (0, import_react.useState)(null);
+  const [cuaToggleBusy, setCuaToggleBusy] = (0, import_react.useState)(false);
+  const [cuaToggleError, setCuaToggleError] = (0, import_react.useState)("");
   const cardRef = (0, import_react.useRef)(null);
   const textareaRef = (0, import_react.useRef)(null);
   const dragRef = (0, import_react.useRef)(null);
@@ -2205,6 +2255,31 @@ function WhaleSkydive(props) {
   }, [expanded]);
   (0, import_react.useEffect)(() => {
     if (showSettings && host) setSettingsDraft({ ...DEFAULT_SETTINGS, ...host.settings });
+  }, [showSettings]);
+  (0, import_react.useEffect)(() => {
+    if (!showSettings) return;
+    setCuaToggleError("");
+    const refresh = () => {
+      try {
+        const value = props.readCuaAnimationBlocked?.();
+        setCuaAnimationsBlocked(typeof value === "boolean" ? value : null);
+      } catch {
+        setCuaAnimationsBlocked(null);
+      }
+    };
+    refresh();
+    let off = () => {
+    };
+    try {
+      off = props.subscribeCuaAnimation?.(refresh) || off;
+    } catch {
+    }
+    return () => {
+      try {
+        off?.();
+      } catch {
+      }
+    };
   }, [showSettings]);
   (0, import_react.useEffect)(() => {
     setVoiceSupported(Boolean(props.voice?.available));
@@ -3110,12 +3185,47 @@ function WhaleSkydive(props) {
           h(
             "ol",
             null,
-            h("li", null, "先在 DSH 开启「自动电脑操作」，给常用 App 授权一次；原生指针与窗口高亮由 DSH 的「显示操作动画」提供。"),
+            h("li", null, "先在 DSH 开启「自动电脑操作」，给常用 App 授权一次；原生指针与窗口高亮由 DSH 的「显示操作动画」提供。想提升操作速度可在下方关闭「显示操作动画」，静态指针与窗口边框仍保留。"),
             h("li", null, "语音需要 DSH 官方「语音输入」就绪：点主输入框旁的官方麦克风登录 DeepSeek，或准备本地 SenseVoice。"),
             h("li", null, "打字/语音发令后，运行中补充会自动转舵；持续跟航仅首句带完整提示词，之后只发识别原文。"),
             h("li", null, "随时接管：点预览、双击 Esc、红色停止键，或在全局任意位置按停止快捷键（默认 ⇧⌘.）。"),
             h("li", null, "隐私模式关闭看屏、预览与麦克风；最近发令只在本机保存用户文本、模式与时间，不保存截图或音频。")
           )
+        ),
+        h(
+          "div",
+          { className: "sd-cua-speed", "data-testid": "skydive-cua-speed" },
+          h("div", { className: "sd-cua-speed-title" }, "电脑操作提速"),
+          typeof cuaAnimationsBlocked === "boolean" ? h(
+            "label",
+            { className: "sd-check" },
+            h("input", {
+              type: "checkbox",
+              "data-testid": "skydive-cua-animations-static",
+              checked: cuaAnimationsBlocked,
+              disabled: cuaToggleBusy,
+              onChange: async (event) => {
+                const checked = event.target.checked;
+                setCuaToggleBusy(true);
+                setCuaToggleError("");
+                try {
+                  const result = await props.setCuaAnimationBlocked?.(checked);
+                  if (result?.ok) setCuaAnimationsBlocked(checked);
+                  else setCuaToggleError(result?.message || "修改失败");
+                } catch (error) {
+                  setCuaToggleError(String(error?.message || error));
+                } finally {
+                  setCuaToggleBusy(false);
+                }
+              }
+            }),
+            "关闭 DSH 操作动画（保留静态窗口边框与虚拟指针，减少动画等待与冷却）"
+          ) : h(
+            "div",
+            { className: "sd-settings-note", "data-testid": "skydive-cua-speed-unavailable" },
+            "未检测到 DSH 自动电脑操作偏好；可在 DSH 偏好设置 → 自动电脑操作中关闭「显示操作动画」。"
+          ),
+          cuaToggleError ? h("p", { className: "sd-hotkey-notice", role: "status" }, `切换失败：${cuaToggleError}`) : null
         ),
         h(
           "label",

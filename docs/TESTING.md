@@ -16,7 +16,7 @@ npm run verify
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
 - `host.test.mjs`：状态/配置/抓帧/清理/最近发令 5 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；`/api/skydive/clear` 支持 `annotationId` 只删除指定标注且保留其它标注与播报；`/api/skydive/history` 读取/清除本地历史并拒绝非 Owner；命令成功后记录用户展示原文（不记录完整系统提示词）、取消时把该会话最近一条已发令标为已取消；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；`updateHotkeys` 规范化更新三个组合并拒绝任意重复；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
 - `hotkey-keys.test.mjs`：快捷键别名规范化（ctrl/alt/cmd、字母/数字/Space/Period/F1–F12、修饰键顺序）、非法/不安全组合拒绝（仅 Shift+字母、Enter、未知修饰键）、键盘事件到规范组合的映射与显示格式（⌃⌥Space、⇧⌘.）。
-- `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入、隐私模式说明注入（完整/转舵）、敏感操作确认、只依据最新截图/不猜坐标/不重复过期点击、船长接管与键鼠释放规则、空输入与长度上限。
+- `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入（「快」模式包含已确认简单动作批量执行/优先键盘快捷键/避免同状态重复截图，同时保留敏感动作确认）、隐私模式说明注入（完整/转舵）、敏感操作确认、只依据最新截图/不猜坐标/不重复过期点击、船长接管与键鼠释放规则、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
@@ -48,7 +48,7 @@ npm run verify
 8. `done` 播报和会话 settle 后切到完成姿态，鲸鱼娘跳一下、出现星星。
 9. 点击语音按钮进入 `listening`，从假麦克风录制约 1.9 秒后停止；转写请求带 `providerId: 'deepseek-asr'`、`language: 'auto'`，base64 解码为合法 RIFF/WAVE、16 kHz、单声道、16-bit PCM 且含非零信号；转写文本插入 HUD 输入框，气泡提示已写入。
 10. 语音服务返回 `quota-exceeded` 时，气泡显示「额度或余额不足」的可操作提示，原草稿保持不变。
-11. 设置抽屉的「快速上手与自查」可展开并包含本地历史说明与 DSH 自动电脑操作动画说明；保存鼠标速度、刷新间隔、语音语言、自定义规则、语音自动发令；顶部速度 chip 同步。
+11. 设置抽屉的「快速上手与自查」可展开并包含本地历史说明与 DSH 自动电脑操作动画说明；「电脑操作提速」通过模拟的 DSH `configForms.get('ui-cua')` 切换 `blockAnimations=true` 后复选框保持选中并记录偏好事件（真实 DSH 中同一路径写入官方 `ui-cua` 偏好）；保存鼠标速度、刷新间隔、语音语言、自定义规则、语音自动发令；顶部速度 chip 同步。
 12. 录制/保存自定义热键并验证隐私模式：三个热键录制按钮中，前两个分别录制 `Control+Alt+V` 与 `Control+Shift+F8`，停止键默认显示 `⇧⌘.`；重复组合被拒绝并提示「全局快捷键需要不同的组合」；点击「打开 DSH App 授权页」触发 `pluginNavigation.openItem('ui-cua')`；保存后配置写入示例后端（`Control+Option+V` / `Control+Shift+F8` / `Shift+Command+Period`）并更新底部快捷键提示。点击「隐私模式」后 `privacyMode=true` 且 `captureEnabled=false`，预览出现隐私盾、麦克风/看屏/持续跟航锁定；此时全局 `continuous` 热键事件不产生新转写；关闭隐私后看屏保持关闭，手动点「看屏」恢复为 `captureEnabled=true`。
 13. 关闭「看屏」后图片卸载并显示闭眼占位，再开恢复预览。
 14. 悬停点击某条标注的 × 只移除该条（`sd-1`），其余 `sd-2`/`sd-3` 保留并提示「已移除这条标注」；再点「清标注」清空剩余 SVG 标注并更新气泡。
@@ -107,6 +107,7 @@ npm run verify
 14. **过期画面点击、收起后轮询与跨会话残留标注**：v0.5.1 在领航/转舵提示中明确要求只依据最新截图行动、不凭记忆猜坐标、不重复过期点击，船长接管或输入时立即停下，键鼠可能仍按下时先释放再重新观察；HUD 收起时宿主状态轮询从 1.9s 降到 2.5s、页面隐藏时降到 5s（热键仍走 SSE、会话状态仍走 DSH 订阅）；切换会话时自动清除上一会话的标注。设置中补充说明：DSH 自带的「自动电脑操作动画」已提供原生虚拟指针与窗口高亮（偏好设置 → 显示操作动画）。
 15. **缺少发令回顾与上手路径、缺少自动回归**：v0.5.2 增加本地「最近发令」面板与 `/api/skydive/history` 路由（最多 40 条、只保存用户展示原文/模式/时间/取消状态、0600 权限、点击回填输入框不自动发送、可清除）；设置抽屉加入「快速上手与自查」折叠指引；新增 GitHub Actions CI，在 Ubuntu + Node 22 上执行 `npm ci && npm run verify`（构建、单元测试、包卫生与无头 UI 检查）。
 16. **全局热键显示已就绪但按键没有反应**：v0.5.3 修复 Carbon 热键助手的事件循环：它此前在打印 `ready` 后只运行普通 `CFRunLoopRun()`，进程保活却不会把 `kEventHotKeyPressed` 分发给 `GetApplicationEventTarget()`，所以日志始终为空、HUD 收不到事件。现改为调用 HIToolbox 导出的 `RunApplicationEventLoop()`（通过 `@_silgen_name("RunApplicationEventLoop")` 声明），编译冒烟通过并保持常驻。
+17. **电脑操作速度缺少可控加速**：v0.5.4 在 HUD 设置中增加「电脑操作提速」开关，经 DSH 官方 `configForms` 读写 `ui-cua.blockAnimations`（与 DSH 偏好设置里的「显示操作动画」同源），开启后保留静态边框和虚拟指针、移除动画等待/冷却；同时将鼠标速度「快」的提示词升级为可执行的批量策略（一次观察后对已确认连续简单动作批量执行、优先键盘快捷键等低往返方式、避免同状态重复截图、危险动作仍需确认并核对结果）。
 
 ## 四、发布前检查
 

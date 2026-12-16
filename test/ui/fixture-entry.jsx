@@ -328,6 +328,21 @@ async function boot() {
 
   let capturedDef = null
   let CapturedComponent = null
+  let cuaPreferences = { enabled: true, blockAnimations: false, blockPreview: false, blockSystemInput: false }
+  const cuaPreferenceListeners = new Set()
+  const cuaForm = {
+    getSnapshot() { return { value: { ...cuaPreferences } } },
+    async set(field, value) {
+      cuaPreferences = { ...cuaPreferences, [field]: Boolean(value) }
+      events.push({ type: 'cua-preference', field, value: Boolean(value) })
+      for (const listener of [...cuaPreferenceListeners]) listener()
+      return true
+    },
+    subscribe(listener) {
+      cuaPreferenceListeners.add(listener)
+      return () => cuaPreferenceListeners.delete(listener)
+    },
+  }
   const ctx = {
     uiSession: { adapter: { current: bindingStore } },
     sessions: { list: listStore },
@@ -358,6 +373,9 @@ async function boot() {
     get(name) {
       if (name === 'pluginNavigation') {
         return { openItem(id) { events.push({ type: 'open-cua-settings', id }) } }
+      }
+      if (name === 'configForms') {
+        return { get(id) { return id === 'ui-cua' ? cuaForm : null } }
       }
       return undefined
     },
