@@ -270,6 +270,11 @@ async function boot() {
       events.push({ type: 'pilot-history-clear' })
       return json({ ok: true, cleared: true, historyLength: 0 })
     }
+    if (path === '/api/skydive/pilot/prewarm') {
+      const body = JSON.parse(init.body || '{}')
+      events.push({ type: 'pilot-prewarm', withScreen: body.withScreen !== false })
+      return json({ ok: true, cached: false, stateWarm: true })
+    }
     if (path === '/api/skydive/pilot/stream') {
       if ((init.method || 'GET') === 'GET') {
         return json({

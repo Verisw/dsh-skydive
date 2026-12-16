@@ -97,7 +97,7 @@ test('routes are owner-only and cover state, config, frame and clear', async () 
     ok: true,
     state: { appName: 'Demo', bundleId: 'com.demo', trusted: false, apps: [] },
   }))
-  assert.equal(web.routes.size, 10)
+  assert.equal(web.routes.size, 11)
 
   const state = await web.call('/api/skydive/state')
   assert.equal(state.statusCode, 200)
@@ -321,6 +321,7 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
     defaultReasoningEffort: 'low',
     historyLength: () => (historyCleared ? 0 : 4),
     clearHistory() { historyCleared = true },
+    prewarm: async ({ withScreen }) => ({ ok: true, cached: false, screen: { width: 1920, height: 1080, bytes: 345000, capturedAt: 99, withScreen } }),
     snapshot: () => ({ ok: true, elapsedMs: 12, firstTokenMs: 4 }),
     available: () => available,
     visionAvailable: () => true,
@@ -340,6 +341,7 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
       return result
     },
     async act(text, { onDelta, onEvent }) {
+      if (String(text).includes('fast-label')) return { ok: true, kind: 'action', text: '已执行：AX 触发 Button「任务按钮」 ×2 → 完成', fastPath: 'exact-label', timings: { captureMs: 1, stateMs: 2, modelMs: 0, actionMs: 3, totalMs: 6 }, executed: [{ index: 1, type: 'desktop', utterance: 'AX 触发 Button「任务按钮」 ×2', result: '完成' }], action: { utterance: 'AX 触发 Button「任务按钮」 ×2', result: '完成' }, actions: [{ utterance: 'AX 触发 Button「任务按钮」 ×2', result: '完成' }] }
       if (String(text).includes('max-token')) return { ok: false, code: 'max-tokens', message: '模型推理耗尽最大输出 token', executed: [{ index: 1, type: 'desktop', utterance: 'AX 触发 Button「任务按钮」 ×2', result: '完成' }] }
       onEvent({ type: 'action', utterance: '打开计算器' })
       onDelta('已打开计算器', '已打开计算器')
@@ -354,7 +356,7 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
     },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, null, fakePilot)
-  assert.equal(web.routes.size, 10)
+  assert.equal(web.routes.size, 11)
 
   const status = await web.call('/api/skydive/pilot/stream')
   assert.equal(status.statusCode, 200)
@@ -363,6 +365,18 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
   assert.equal(status.json().provider, 'deepseek-official')
   assert.equal(status.json().model, 'deepseek-flash')
   assert.equal(status.json().historyLength, 4)
+  const prewarmRes = await web.call('/api/skydive/pilot/prewarm', { method: 'POST', body: { withScreen: true, withState: false } })
+  assert.equal(prewarmRes.statusCode, 200)
+  assert.equal(prewarmRes.json().ok, true)
+  assert.equal(prewarmRes.json().cached, false)
+  assert.equal(prewarmRes.json().stateWarm, false)
+  assert.equal(prewarmRes.json().screen.capturedAt, 99)
+  assert.equal(prewarmRes.json().screen.withScreen, true)
+  const prewarmGuest = await web.call('/api/skydive/pilot/prewarm', { method: 'POST', body: { withScreen: true }, peer: { principal: { kind: 'guest' } } })
+  assert.equal(prewarmGuest.statusCode, 403)
+  const prewarmWrongMethod = await web.call('/api/skydive/pilot/prewarm')
+  assert.equal(prewarmWrongMethod.statusCode, 405)
+  assert.equal(prewarmWrongMethod.headers.allow, 'POST')
   const historyStatus = await web.call('/api/skydive/pilot/history')
   assert.equal(historyStatus.statusCode, 200)
   assert.equal(historyStatus.json().historyLength, 4)
@@ -406,6 +420,13 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
   assert.deepEqual(actionEvents.at(-1).actions, [{ utterance: '打开计算器', result: '秒开 计算器 啦～' }])
   assert.equal(actionEvents.at(-1).screen.capturedAt, 88)
 
+  const fastLabelStreamed = await web.call('/api/skydive/pilot/stream', { method: 'POST', body: { text: 'fast-label task', withScreen: false, mode: 'act' } })
+  assert.equal(fastLabelStreamed.statusCode, 200)
+  const fastLabelEvents = fastLabelStreamed.text.trim().split('\n').map(line => JSON.parse(line))
+  assert.equal(fastLabelEvents.at(-1).type, 'done')
+  assert.equal(fastLabelEvents.at(-1).fastPath, 'exact-label')
+  assert.equal(fastLabelEvents.at(-1).timings.totalMs, 6)
+  assert.deepEqual(fastLabelEvents.at(-1).executed, [{ index: 1, type: 'desktop', utterance: 'AX 触发 Button「任务按钮」 ×2', result: '完成' }])
   const handoffErrorStreamed = await web.call('/api/skydive/pilot/stream', { method: 'POST', body: { text: 'max-token complex task', withScreen: false, mode: 'act' } })
   assert.equal(handoffErrorStreamed.statusCode, 200)
   const handoffErrorEvents = handoffErrorStreamed.text.trim().split('\n').map(line => JSON.parse(line))
@@ -457,7 +478,7 @@ test('pilot speak route streams DeepSeek TTS PCM chunks as NDJSON and reports un
     },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, null, null, null, () => fakeTts)
-  assert.equal(web.routes.size, 10)
+  assert.equal(web.routes.size, 11)
 
   const streamed = await web.call('/api/skydive/pilot/speak', { method: 'POST', body: { text: '  你好船长  ' } })
   assert.equal(streamed.statusCode, 200)
@@ -489,7 +510,7 @@ test('pilot speak route streams DeepSeek TTS PCM chunks as NDJSON and reports un
 
   const offWeb = fakeWebServer()
   const offDispose = registerRoutes(offWeb, runtime, { info() {}, warn() {} }, null, null, null, () => null)
-  assert.equal(offWeb.routes.size, 10)
+  assert.equal(offWeb.routes.size, 11)
   const unavailable = await offWeb.call('/api/skydive/pilot/speak', { method: 'POST', body: { text: '你好' } })
   assert.equal(unavailable.statusCode, 503)
   assert.equal(unavailable.json().code, 'tts-unavailable')
@@ -548,7 +569,7 @@ test('hotkey routes expose status and an owner-only SSE event stream', async () 
     subscribe(fn) { listener = fn; return () => { if (listener === fn) listener = null } },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, fakeHotkey)
-  assert.equal(web.routes.size, 12)
+  assert.equal(web.routes.size, 13)
 
   const status = await web.call('/api/skydive/hotkey')
   assert.equal(status.statusCode, 200)

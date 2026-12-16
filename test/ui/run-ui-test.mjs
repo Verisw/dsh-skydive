@@ -678,6 +678,9 @@ async function main() {
     await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'pilot' && e.mode === 'act').length > n, pilotActsBeforeSingle, { timeout: 12000 })
     await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'tts').length > n, ttsBeforeSingle, { timeout: 10000 })
     assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length), promptsBeforeSingleRealtime)
+    await page.waitForFunction(() => window.__fixture.events.some(e => e.type === 'pilot-prewarm'), null, { timeout: 5000 })
+    const prewarmEvent = await page.evaluate(() => window.__fixture.events.find(e => e.type === 'pilot-prewarm'))
+    assert.equal(prewarmEvent.withScreen, true)
     pass('single push-to-talk voice routes to pilot act with auto-speech by default')
 
     // Complex voice tasks that exhaust the pilot must hand off to DSH with progress context.

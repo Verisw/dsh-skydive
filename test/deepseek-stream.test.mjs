@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createDeepSeekStreamService, DESKTOP_ACTION_TOOL, DEEPSEEK_MODEL, DEEPSEEK_PROVIDER, LOCAL_ACTION_TOOL, PILOT_SYSTEM_PROMPT } from '../lib/deepseek-stream.js'
+import { createDeepSeekStreamService, DESKTOP_ACTION_TOOL, DEEPSEEK_MODEL, DEEPSEEK_PROVIDER, LOCAL_ACTION_TOOL, PILOT_SYSTEM_PROMPT, parseExactLabelCommand, resolveExactLabelTarget } from '../lib/deepseek-stream.js'
 
 test('DeepSeek streaming service calls ctx.llm.stream with compact low-reasoning request and emits deltas', async () => {
   let tick = 0
@@ -260,7 +260,7 @@ test('DeepSeek act loop executes an allowlisted local action then streams a scre
   assert.equal(requests[0].tools[0].name, LOCAL_ACTION_TOOL.name)
   assert.equal(requests[0].tools[1].name, DESKTOP_ACTION_TOOL.name)
   assert.match(requests[0].messages[0].content[0].text, /本地状态卡：当前前台：Finder \(com\.apple\.finder\)；窗口：Downloads/)
-  assert.match(requests[0].messages[0].content[0].text, /可交互控件：Button「Send」@\(10,20,80×30\)/)
+  assert.match(requests[0].messages[0].content[0].text, /可交互控件：E1:Button「Send」@\(10,20,80×30\)/)
   assert.equal(requests[0].messages[0].content[0].text.includes('File'), false)
   assert.match(requests[0].messages[0].content[0].text, /本地 OCR 状态卡（坐标 \[x,y,w×h\] 为截图像素）：\n\(20,30,40×16\) 计算器/)
   assert.deepEqual(result.ocr, { width: 1440, height: 900, count: 1 })
@@ -627,7 +627,7 @@ test('DeepSeek vision capture reuses attachment and OCR when screenshot bytes ar
   assert.equal(captureCount, 2)
   assert.equal(saveCount, 1)
   assert.equal(ocrCount, 1)
-  assert.deepEqual(service.telemetry().capture, { captures: 2, cacheHits: 1, ocrRuns: 1 })
+  assert.deepEqual(service.telemetry().capture, { captures: 2, cacheHits: 1, ocrRuns: 1, prewarms: 0 })
 
   buffer = Buffer.from([9, 9, 9, 9])
   const third = await service.streamWithScreen('three')
@@ -635,7 +635,7 @@ test('DeepSeek vision capture reuses attachment and OCR when screenshot bytes ar
   assert.equal(captureCount, 3)
   assert.equal(saveCount, 2)
   assert.equal(ocrCount, 2)
-  assert.deepEqual(service.telemetry().capture, { captures: 3, cacheHits: 1, ocrRuns: 2 })
+  assert.deepEqual(service.telemetry().capture, { captures: 3, cacheHits: 1, ocrRuns: 2, prewarms: 0 })
 })
 
 test('DeepSeek act keeps screenshots by default and omits repeated ones only when explicitly enabled with rich local context', async () => {
@@ -904,4 +904,209 @@ test('DeepSeek stream reports max-tokens when reasoning consumes the whole outpu
   assert.equal(result.ok, false)
   assert.equal(result.code, 'max-tokens')
   assert.match(result.message, /最大输出 token/)
+})
+
+test('Exact-label command parsing and resolution stay deterministic and skip risky labels', () => {
+  assert.deepEqual(parseExactLabelCommand('请帮我点击「任务按钮」两次'), { label: '任务按钮', count: 2, candidates: ['任务按钮', '任务'] })
+  assert.deepEqual(parseExactLabelCommand('点一下计算器'), { label: '计算器', count: 1, candidates: ['计算器'] })
+  assert.deepEqual(parseExactLabelCommand('按下“发送”'), null)
+  assert.deepEqual(parseExactLabelCommand('点击删除按钮'), null)
+  assert.deepEqual(parseExactLabelCommand('打开计算器'), null)
+  assert.deepEqual(parseExactLabelCommand('点一下'), null)
+  const unique = resolveExactLabelTarget(parseExactLabelCommand('点击任务按钮'), [
+    { role: 'AXButton', title: '任务按钮', x: 10, y: 20, width: 80, height: 30, enabled: true },
+    { role: 'AXButton', title: '其他按钮', x: 100, y: 20, width: 80, height: 30, enabled: true },
+  ])
+  assert.equal(unique.source, 'ax')
+  assert.equal(unique.label, '任务按钮')
+  const ambiguous = resolveExactLabelTarget(parseExactLabelCommand('点击任务按钮'), [
+    { role: 'AXButton', title: '任务按钮', x: 10, y: 20, width: 80, height: 30 },
+    { role: 'AXButton', title: '任务按钮', x: 100, y: 20, width: 80, height: 30 },
+  ])
+  assert.equal(ambiguous.ambiguous, true)
+  assert.equal(ambiguous.count, 2)
+})
+
+test('DeepSeek act uses a unique AX label directly with zero model calls and press count', async () => {
+  let llmCalls = 0
+  const desktopRuns = []
+  const events = []
+  const service = createDeepSeekStreamService({
+    llm: { stream() { llmCalls += 1; throw new Error('model should not be called') } },
+  })
+  const state = {
+    ok: true,
+    appName: 'SkydiveTaskProbe',
+    bundleId: 'local.skydive.taskprobe',
+    axElements: [
+      { role: 'AXButton', title: '任务按钮', description: '任务按钮', x: 700, y: 160, width: 180, height: 40, enabled: true },
+      { role: 'AXTextField', description: '任务输入框', x: 740, y: 480, width: 440, height: 36, enabled: true },
+    ],
+  }
+  const result = await service.act('请帮我点击「任务按钮」两次', {
+    withScreen: false,
+    stateReader: async () => state,
+    onEvent: event => events.push(event),
+    desktopRunner: async action => { desktopRuns.push(action); return { ok: true, message: '已触发' } },
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.fastPath, 'exact-label')
+  assert.equal(llmCalls, 0)
+  assert.equal(desktopRuns.length, 1)
+  assert.deepEqual(desktopRuns[0], { kind: 'press', count: 2, role: 'AXButton', title: '任务按钮' })
+  assert.match(result.text, /AX 触发 Button「任务按钮」 ×2/)
+  assert.equal(result.usage.totalTokens, 0)
+  assert.equal(result.target.source, 'ax')
+  assert.equal(result.target.count, 2)
+  assert.equal(events.length, 1)
+  assert.equal(events[0].type, 'desktop-action')
+  assert.equal(events[0].fastPath, 'exact-label')
+  assert.equal(service.telemetry().fastPathHits, 1)
+  assert.equal(service.telemetry().calls, 0)
+  assert.equal(service.historyLength(), 2)
+  assert.equal(typeof result.timings.totalMs, 'number')
+})
+
+test('Ambiguous or risky exact-label requests fall back to the model', async () => {
+  let llmCalls = 0
+  const desktopRuns = []
+  const service = createDeepSeekStreamService({
+    llm: {
+      stream() {
+        llmCalls += 1
+        return (async function* () {
+          yield { type: 'text-delta', index: 0, text: '需要你确认具体目标。' }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+        })()
+      },
+    },
+  })
+  const ambiguousState = {
+    ok: true, appName: 'Demo',
+    axElements: [
+      { role: 'AXButton', title: '同名', x: 10, y: 20, width: 60, height: 24 },
+      { role: 'AXButton', title: '同名', x: 200, y: 20, width: 60, height: 24 },
+    ],
+  }
+  const amb = await service.act('点击同名', { withScreen: false, stateReader: async () => ambiguousState, desktopRunner: async action => { desktopRuns.push(action); return { ok: true, message: '完成' } } })
+  assert.equal(amb.ok, true)
+  assert.equal(amb.fastPath, undefined)
+  assert.equal(llmCalls, 1)
+  assert.equal(desktopRuns.length, 0)
+  const risky = await service.act('点击删除', {
+    withScreen: false,
+    stateReader: async () => ({ ok: true, appName: 'Demo', axElements: [{ role: 'AXButton', title: '删除', x: 10, y: 20, width: 60, height: 24 }] }),
+    desktopRunner: async action => { desktopRuns.push(action); return { ok: true, message: '完成' } },
+  })
+  assert.equal(risky.ok, true)
+  assert.equal(llmCalls, 2)
+  assert.equal(desktopRuns.length, 0)
+})
+
+test('OCR label fallback resolves a unique text coordinate and prewarm reuses the captured frame', async () => {
+  let llmCalls = 0
+  const desktopRuns = []
+  let ocrRuns = 0
+  const buffer = Buffer.from([1, 2, 3, 4])
+  const service = createDeepSeekStreamService({
+    llm: { stream() { llmCalls += 1; throw new Error('model should not be called') } },
+    capture: { capture: async () => ({ buffer, width: 100, height: 80, bytes: buffer.length, capturedAt: 1 }) },
+    getAttachments: () => ({ saveImage: async () => ({ id: 'att-1', mediaType: 'image/jpeg' }) }),
+    getOcr: () => ({
+      recognizeBuffer: async () => {
+        ocrRuns += 1
+        return { ok: true, width: 100, height: 80, count: 2, lines: [
+          { text: '计算器', pixelX: 20, pixelY: 30, pixelWidth: 40, pixelHeight: 16 },
+          { text: '其他文字', pixelX: 0, pixelY: 0, pixelWidth: 20, pixelHeight: 10 },
+        ] }
+      },
+    }),
+  })
+  const warm = await service.prewarm({ withScreen: true })
+  assert.equal(warm.ok, true)
+  assert.equal(warm.cached, false)
+  assert.equal(warm.screen.width, 100)
+  const result = await service.act('点击计算器', {
+    withScreen: true,
+    stateReader: async () => ({ ok: true, appName: 'Demo', axElements: [] }),
+    desktopRunner: async action => { desktopRuns.push(action); return { ok: true, message: '已点击' } },
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.fastPath, 'exact-label')
+  assert.equal(result.target.source, 'ocr')
+  assert.equal(llmCalls, 0)
+  assert.equal(ocrRuns, 1)
+  assert.deepEqual(desktopRuns[0], { kind: 'click', x: 40, y: 38, button: 'left', count: 1 })
+  assert.deepEqual(service.telemetry().capture, { captures: 2, cacheHits: 1, ocrRuns: 1, prewarms: 1 })
+})
+
+test('DeepSeek model can act by semantic E# targetId and receives refreshed state cards', async () => {
+  let requests = 0
+  const prompts = []
+  const actions = []
+  let stateReads = 0
+  const service = createDeepSeekStreamService({
+    llm: {
+      stream(options) {
+        prompts.push(options.messages[0].content[0].text)
+        requests += 1
+        if (requests === 1) {
+          return (async function* () {
+            yield { type: 'tool-call-delta', index: 0, id: 'c1', name: DESKTOP_ACTION_TOOL.name, argumentsDelta: '{"kind":"press","targetId":"E1"}' }
+            yield { type: 'tool-call-delta', index: 1, id: 'c2', name: DESKTOP_ACTION_TOOL.name, argumentsDelta: '{"kind":"click","targetId":"E2"}' }
+            yield { type: 'finish', reason: { kind: 'tool-calls' } }
+          })()
+        }
+        return (async function* () {
+          yield { type: 'text-delta', index: 0, text: '处理好了。' }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+        })()
+      },
+    },
+  })
+  const state = {
+    ok: true, appName: 'SkydiveTaskProbe',
+    axElements: [
+      { role: 'AXButton', title: '任务按钮', description: '任务按钮', x: 700, y: 160, width: 180, height: 40, enabled: true },
+      { role: 'AXTextField', description: '任务输入框', x: 740, y: 480, width: 440, height: 36, enabled: true },
+    ],
+  }
+  const result = await service.act('完成界面任务', {
+    withScreen: false,
+    stateReader: async () => { stateReads += 1; return state },
+    desktopRunner: async action => { actions.push(action); return { ok: true, message: '完成' } },
+  })
+  assert.equal(result.ok, true)
+  assert.equal(requests, 2)
+  assert.equal(stateReads, 2, 'state card is refreshed after each action round')
+  assert.match(prompts[0], /可交互控件：E1:Button「任务按钮」/)
+  assert.match(prompts[0], /E2:TextField「任务输入框」/)
+  assert.match(prompts[0], /语义目标：状态卡中的 E#/)
+  assert.equal(actions.length, 2)
+  assert.deepEqual(actions[0], { kind: 'press', title: '任务按钮', role: 'AXButton' })
+  assert.equal(actions[0].targetId, undefined)
+  assert.deepEqual(actions[1], { kind: 'click', x: 960, y: 498, button: 'left', count: 1 })
+  assert.equal(result.executed[0].action.title, '任务按钮')
+  assert.equal(typeof result.timings.modelMs, 'number')
+
+  let badRuns = 0
+  const badService = createDeepSeekStreamService({
+    llm: {
+      stream() {
+        return (async function* () {
+          yield { type: 'tool-call-delta', index: 0, id: 'c3', name: DESKTOP_ACTION_TOOL.name, argumentsDelta: '{"kind":"click","targetId":"E9"}' }
+          yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        })()
+      },
+    },
+  })
+  const bad = await badService.act('点未知控件', {
+    withScreen: false,
+    stateReader: async () => state,
+    desktopRunner: async () => { badRuns += 1; return { ok: true } },
+  })
+  assert.equal(bad.ok, false)
+  assert.equal(bad.code, 'invalid-desktop-action')
+  assert.match(bad.message, /E9 不在当前状态卡中/)
+  assert.equal(badRuns, 0)
 })

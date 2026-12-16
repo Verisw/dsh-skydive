@@ -2463,6 +2463,18 @@ function WhaleSkydive(props) {
     } catch {
     }
   }, [say]);
+  const warmPilotContext = (0, import_react.useCallback)((withScreen = true) => {
+    if (hostRef.current?.settings?.privacyMode === true) return;
+    try {
+      void fetch("/api/skydive/pilot/prewarm", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ withScreen: withScreen === true, withState: true })
+      }).catch(() => {
+      });
+    } catch {
+    }
+  }, []);
   (0, import_react.useEffect)(() => {
     if (showPilot) void refreshPilotStats();
   }, [showPilot, refreshPilotStats]);
@@ -3064,6 +3076,7 @@ ${steps}
         say("这一段太长了，船长说短一点，鲸鱼娘再听～", "idle");
         return;
       }
+      warmPilotContext(hostRef.current?.settings?.captureEnabled !== false);
       const result = await propsRef.current.voice.transcribe({
         audioBase64: bytesToBase64(bytes),
         providerId: active2.selection.providerId,
@@ -3115,7 +3128,7 @@ ${steps}
       voiceCancelledRef.current = false;
       if (phaseRef.current === "listening") setPhase("idle");
     }
-  }, [say]);
+  }, [say, warmPilotContext]);
   voiceFinishRef.current = finishVoice;
   const startVoice = (0, import_react.useCallback)(async () => {
     if (hostRef.current?.settings?.privacyMode === true) {
@@ -3213,6 +3226,7 @@ ${steps}
         continuousAbortRef.current = abort;
         let result;
         try {
+          warmPilotContext(hostRef.current?.settings?.captureEnabled !== false);
           result = await propsRef.current.voice.transcribe({
             audioBase64: bytesToBase64(job.wav),
             providerId: job.providerId,
@@ -3258,7 +3272,7 @@ ${steps}
       continuousBusyRef.current = false;
       continuousAbortRef.current = null;
     }
-  }, [say]);
+  }, [say, warmPilotContext]);
   continuousPumpRef.current = pumpContinuous;
   const startContinuous = (0, import_react.useCallback)(async () => {
     if (hostRef.current?.settings?.privacyMode === true) {
