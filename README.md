@@ -8,13 +8,13 @@
 
 ![鲸鱼娘领航 · 无头浏览器夹具渲染图](docs/screenshot.png)
 
-*上图由仓库内的无头 Chrome UI 夹具渲染，背景与屏幕画面均为合成演示数据，不含真实会话内容。*
+*上图由仓库内的无头 Chrome UI 夹具渲染，背景与屏幕画面均为合成演示数据，不含真实会话内容。截图中的头像使用本仓库的占位图标；实际安装且启用 `dsh-whale-widget` 时，HUD 会在运行时加载你现有挂件当前选中的鲸鱼娘角色图（`/dsh-whale/image.png`），不会把该插件的美术素材复制进本仓库。*
 
-**实机状态（2026-12-16）**：已在 macOS 26.6.2 + DSH Desktop `0.3.0-rc.2` 中真实加载；真实 HUD 完成发令、转舵、`skydive_say/annotate/clear`、实时预览开关、完成与接管/双 Esc 停舵；语音输入已改接 DSH 官方「语音输入」的 DeepSeek 云端识别，真实麦克风录音/停止与云端转写往返已跑通（静音时返回空文本并提示「没听清」）。**25 项单元/契约 + 20 项无头 UI 检查（含 Chrome 假麦克风完整录音转写）+ 实机抓屏全部通过**。实际说话字准未人工核验，CUA 启动新应用的完整路径也未验收，细节和限制见 [测试记录](docs/TESTING.md)。
+**实机状态（2026-12-16）**：已在 macOS 26.6.2 + DSH Desktop `0.3.0-rc.2` 中真实加载；真实 HUD 完成发令、转舵、`skydive_say/annotate/clear`、实时预览开关、完成与接管/双 Esc 停舵；语音输入已改接 DSH 官方「语音输入」的 DeepSeek 云端识别，真实麦克风录音/停止与云端转写往返已跑通（静音时返回空文本并提示「没听清」）；HUD 与顶栏胶囊已改为运行时加载已安装 `dsh-whale-widget` 的 `/dsh-whale/image.png`，实机显示与右下角挂件一致的蓝发鲸鱼娘。**25 项单元/契约 + 21 项无头 UI 检查（含 Chrome 假麦克风完整录音转写与头像回退）+ 实机抓屏全部通过**。实际说话字准未人工核验，CUA 启动新应用的完整路径也未验收，细节和限制见 [测试记录](docs/TESTING.md)。
 
 ## 她能做什么
 
-- **鲸鱼娘帮你干活**：顶栏有一只原创矢量鲸鱼娘，会随状态换表情与动画——待命时慢悠悠转舵，听你说话时摇尾鳍、亮声波；领航时认真冒汗、转舵轮；办完事跳一下、冒星星。
+- **鲸鱼娘帮你干活**：顶栏胶囊和展开面板优先加载已安装插件 `dsh-whale-widget` 当前角色图（`/dsh-whale/image.png`，也跟随你在挂件里自定义的角色），因此和桌面右下角的小鲸鱼是同一个角色；并配有光晕、描边、白色对话气泡与状态动画——待命轻浮动、倾听光环脉冲、领航环绕轨道、完成跳起撒星、停舵柔化、报错轻抖。若未安装该挂件或角色图加载失败，自动回退到内置的原创 SVG 鲸鱼娘。第三方挂件的美术素材只在运行时引用，不进入本仓库。
 - **实时看屏**：展开面板后，以约 1 fps（可调）抓取主屏幕预览。画面只在本机内存中转，不落盘、不上传第三方；关闭“看屏”立即停止抓取。
 - **说人话就能开工**：HUD 把指令交给插件 Host 的同源 owner-only 接口，再直接写入当前 DSH Agent 的 `followup()` / `steer()`，由现有 Agent 与 Computer Use 工具（`cua_run_code` / `cua`）真正操作 Mac。她会边做边用一句话汇报，例如“找到设置啦，正在点～”。
 - **边做边改 / 转舵**：任务进行中再发一句，会作为 `steer` 插到当前步骤边界，鲸鱼娘立刻采用新方向，不用等整轮结束。
@@ -102,7 +102,7 @@ dsh plugin --profile web add github:Verisw/dsh-skydive
 npm install
 npm run build       # esbuild 把 src/client.jsx 打成 DSH ModuleLoader bundle
 npm test            # 25 项单元/契约测试（无显示器依赖）
-SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui  # 无头 Chrome 里的 20 项 React UI 交互检查（含假麦克风录音）
+SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui  # 无头 Chrome 里的 21 项 React UI 交互检查（含假麦克风录音与头像回退）
 SKYDIVE_LIVE_CAPTURE=1 npm test   # 额外跑真实 ScreenCaptureKit 抓屏测试
 npm run verify      # build + tests + 包卫生检查 + UI 夹具检查
 ```

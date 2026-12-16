@@ -33,11 +33,11 @@ npm run test:ui
 npm run verify
 ```
 
-`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable、`/api/skydive/*`（含 `command`/`cancel`）以及 DSH 语音 Remote（`remote.speech.catalog/transcribe`）；屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。无头 Chrome 以 `--use-fake-device-for-media-stream` 与 `--use-file-for-fake-audio-capture` 提供确定性假麦克风，实际走 `getUserMedia → MediaRecorder → AudioContext.decodeAudioData → OfflineAudioContext → encodeWave`。测试运行 **20 项检查**：
+`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable、`/api/skydive/*`（含 `command`/`cancel`）以及 DSH 语音 Remote（`remote.speech.catalog/transcribe`）；屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。无头 Chrome 以 `--use-fake-device-for-media-stream` 与 `--use-file-for-fake-audio-capture` 提供确定性假麦克风，实际走 `getUserMedia → MediaRecorder → AudioContext.decodeAudioData → OfflineAudioContext → encodeWave`。夹具用仓库自己的 `assets/icon.svg` 充当 `/dsh-whale/image.png` 的占位响应（不复制第三方挂件角色图）。测试运行 **21 项检查**：
 
 1. React + client.jsx 夹具可启动，没有 boot error。
 2. 折叠态鲸鱼娘胶囊可见，含「鲸鱼娘领航」「Skydive」。
-3. 展开后卡片宽度/高度在视口内，原创鲸鱼娘 SVG（含尾鳍）与欢迎气泡渲染。
+3. 胶囊与展开 HUD 的 `<img>` 都指向 `/dsh-whale/image.png` 并实际加载成功（运行时在真实 DSH 中即现有 `dsh-whale-widget` 当前角色）；卡片宽度/高度在视口内，欢迎气泡渲染。
 4. 1920×1080 预览按 16:9 显示，带「看屏中 / 本机内存中转」标签。
 5. Enter 通过 `/api/skydive/command` 发出 `mode:'queue'` 指令，进入当前 demo 会话，正文含完整鲸鱼娘领航指令。
 6. `skydive_say` 对应的播报进入气泡；3 个 SVG 标注（圈/箭头/带字气泡）出现在预览上，页脚显示「鲸鱼娘标了 3 处」。
@@ -52,11 +52,12 @@ npm run verify
 15. 输入框内连按两次 Esc：第一次失焦，第二次取消任务。
 16. 红色停止键取消当前任务但不关闭面板。
 17. 按住顶栏拖动卡片，位置变化并写入 `localStorage`。
-18. 收起按钮与 `Ctrl+Space` 可折叠/展开（真实窗口另有 `Cmd+Shift+Space` 兜底）。
-19. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
-20. 整个流程无未捕获页面异常或控制台错误。
+18. 模拟角色图加载失败后，头像自动回退为内置原创 SVG（`.sd-whale .sd-tail` 重新出现，`img` 被移除）。
+19. 收起按钮与 `Ctrl+Space` 可折叠/展开（真实窗口另有 `Cmd+Shift+Space` 兜底）。
+20. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
+21. 整个流程无未捕获页面异常或控制台错误。
 
-生成的合成截图在 [screenshot.png](screenshot.png)（由 `SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui` 更新）。它使用假会话与合成桌面，不含用户真实数据，可安全公开。
+生成的合成截图在 [screenshot.png](screenshot.png)（由 `SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui` 更新）。它使用假会话、合成桌面和本仓库占位图标代替现有挂件的角色图，不含用户真实数据，可安全公开。
 
 ## 三、实机端到端验收（DSH Desktop）
 
@@ -68,6 +69,7 @@ npm run verify
 | 展开/收起 | 点击胶囊展开；点击右上箭头收起；`Cmd+Shift+Space` 在真实 DSH 中收起并再次展开。`Ctrl+Space` 经 CUA 注入时被 macOS 输入法快捷键占用，未触发插件；已保留为默认并新增兜底快捷键 | 通过（兜底键实测；Ctrl+Space 实机路径未验证） |
 | 实时预览 | ScreenCaptureKit 单帧助手成功抓取 1920×1080 桌面壁纸；排除 DSH 自身窗口与浮层后预览无递归镜像；「看屏中/看屏已关」切换后占位出现/画面恢复 | 通过 |
 | 鲸鱼娘状态 | 待命（蓝白常态）、领航（流汗+扫描线）、完成（闭眼笑+星星）、已停舵（叉叉眼）四种姿态在真实 DSH 中切换；客户端重载后旧的 working 播报不再误复活任务状态 | 通过 |
+| 角色外观 | 顶栏胶囊与展开 HUD 在真实 DSH 中成功加载 `/dsh-whale/image.png`，显示与右下角现有挂件一致的蓝发女仆鲸鱼娘；展开面板使用大尺寸角色图、环形光晕与白色对话气泡；未复制第三方素材进仓库 | 通过（真实截图确认） |
 | 指令发送 | 在真实 HUD 输入任务并回车；主会话出现完整 `[Skydive 实时桌面协作 · 鲸鱼娘领航]` 消息；HUD 切到「领航中」，按钮变「转舵」，出现停止键与扫描线 | 通过 |
 | 工具链 | 当前会话 Agent 收到 steer 后实际调用 `skydive_say`（开始计时）与 `skydive_annotate`（中央青色圆圈）；HUD 气泡实时显示播报，预览出现圆圈，页脚显示「鲸鱼娘标了 1 处」；「清标注」后圆圈消失 | 通过 |
 | 真正桌面操作 | 测试任务要求打开计算器；用 `/usr/bin/open -a Calculator` 成功拉起（进程存在）并随后退出，`skydive_say(done)` 让 HUD 显示完成。**注意**：`cua.getApp('com.apple.calculator').launch()` 在 CUA/DSH 授权等待中超时 120 秒（未出现用户确认），所以「CUA 启动新应用」本身未完成验证；CUA 的窗口截图、窗口定向点击/输入在同日流程中均实际可用 | 部分通过 |

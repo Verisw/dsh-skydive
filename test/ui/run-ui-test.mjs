@@ -74,6 +74,14 @@ function serve(dir) {
   const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' }
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, 'http://127.0.0.1').pathname
+    if (pathname === '/dsh-whale/image.png') {
+      // Stand-in for the installed dsh-whale-widget role image; the real art
+      // stays in that plugin and is not redistributed with this repository.
+      res.statusCode = 200
+      res.setHeader('content-type', 'image/svg+xml')
+      res.end(fs.readFileSync(path.join(root, 'assets', 'icon.svg')))
+      return
+    }
     const relative = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '')
     const file = path.join(dir, relative)
     if (!file.startsWith(dir) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
@@ -143,6 +151,11 @@ async function main() {
     assert.match(await pill.innerText(), /鲸鱼娘领航/)
     assert.match(await pill.innerText(), /Skydive/)
     assert.equal(await pill.evaluate(el => el.classList.contains('sd-pill')), true)
+    await page.waitForFunction(() => {
+      const img = document.querySelector('[data-testid="skydive-avatar-pill"] .sd-avatar-img')
+      return Boolean(img && img.complete && img.naturalWidth > 0)
+    }, { timeout: 5000 })
+    assert.equal(await page.locator('[data-testid="skydive-avatar-pill"] .sd-avatar-img').getAttribute('src'), '/dsh-whale/image.png')
     await page.screenshot({ path: path.join(artifacts, 'collapsed.png') })
     pass('collapsed whale-girl pill is visible and labelled')
 
@@ -152,11 +165,15 @@ async function main() {
     const box = await card.boundingBox()
     assert.ok(box && box.width >= 680 && box.width <= 780, `unexpected card width ${box?.width}`)
     assert.ok(box.height < 900, `card taller than viewport: ${box.height}`)
-    assert.equal(await page.locator('.sd-whale').count(), 1)
-    assert.equal(await page.locator('.sd-whale .sd-tail').count(), 1)
+    await page.waitForFunction(() => {
+      const img = document.querySelector('[data-testid="skydive-avatar-hero"] .sd-avatar-img')
+      return Boolean(img && img.complete && img.naturalWidth > 0)
+    }, { timeout: 5000 })
+    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-avatar-img').count(), 1)
+    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-avatar-img').getAttribute('src'), '/dsh-whale/image.png')
     assert.match(await page.locator('.sd-brand-title').innerText(), /Skydive/)
     assert.match(await page.locator('.sd-bubble').innerText(), /船长/)
-    pass('expanded whale HUD renders original mascot, speech bubble and brand')
+    pass('expanded whale HUD links the installed widget avatar and renders speech bubble and brand')
 
     await page.waitForFunction(() => {
       const img = document.querySelector('.sd-preview img')
@@ -205,7 +222,8 @@ async function main() {
     await page.waitForFunction(() => document.querySelectorAll('.sd-annotation').length === 3, { timeout: 5000 })
     assert.match(await page.locator('.sd-annotation.sd-ann-note text').textContent(), /这里切换深色模式/)
     assert.match(await page.locator('.sd-preview-foot').innerText(), /鲸鱼娘标了 3 处/)
-    assert.match(await page.locator('.sd-whale').getAttribute('class'), /sd-mood-working/)
+    assert.match(await page.locator('[data-testid="skydive-avatar-hero"]').getAttribute('class'), /sd-mood-working/)
+    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-avatar-orbit').count(), 1)
     await page.screenshot({ path: path.join(artifacts, 'working.png') })
     pass('agent whale speech and SVG annotations render in the live preview')
 
@@ -364,6 +382,14 @@ async function main() {
     const storedPosition = await page.evaluate(() => localStorage.getItem('dsh.skydive.position'))
     assert.ok(storedPosition && storedPosition.includes('x'), 'position was not persisted')
     pass('dragging the whale card moves it and persists its position')
+
+    // If the installed widget's role image disappears, the original SVG remains as a fallback.
+    await page.evaluate(() => {
+      document.querySelector('[data-testid="skydive-avatar-hero"] .sd-avatar-img')?.dispatchEvent(new Event('error'))
+    })
+    await page.waitForFunction(() => Boolean(document.querySelector('[data-testid="skydive-avatar-hero"] .sd-avatar-fallback .sd-whale .sd-tail')), { timeout: 3000 })
+    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-avatar-img').count(), 0)
+    pass('original SVG avatar returns as fallback when widget artwork is unavailable')
 
     // Collapse, then toggle via Ctrl+Space.
     await page.getByTestId('skydive-collapse').click()
