@@ -330,11 +330,12 @@ async function boot() {
   let CapturedComponent = null
   let cuaPreferences = { enabled: true, blockAnimations: false, blockPreview: false, blockSystemInput: false }
   const cuaPreferenceListeners = new Set()
+  const cuaPreferenceEvents = []
   const cuaForm = {
     getSnapshot() { return { value: { ...cuaPreferences } } },
     async set(field, value) {
       cuaPreferences = { ...cuaPreferences, [field]: Boolean(value) }
-      events.push({ type: 'cua-preference', field, value: Boolean(value) })
+      cuaPreferenceEvents.push({ type: 'cua-preference', field, value: Boolean(value) })
       for (const listener of [...cuaPreferenceListeners]) listener()
       return true
     },
@@ -421,6 +422,7 @@ async function boot() {
     state,
     events,
     get workletNodes() { return workletNodes },
+    get cuaPreferenceEvents() { return cuaPreferenceEvents },
     get running() { return running },
     setAutoRunMs(value) {
       autoRunMs = Number(value) || 0

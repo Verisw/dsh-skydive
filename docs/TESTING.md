@@ -48,7 +48,7 @@ npm run verify
 8. `done` 播报和会话 settle 后切到完成姿态，鲸鱼娘跳一下、出现星星。
 9. 点击语音按钮进入 `listening`，从假麦克风录制约 1.9 秒后停止；转写请求带 `providerId: 'deepseek-asr'`、`language: 'auto'`，base64 解码为合法 RIFF/WAVE、16 kHz、单声道、16-bit PCM 且含非零信号；转写文本插入 HUD 输入框，气泡提示已写入。
 10. 语音服务返回 `quota-exceeded` 时，气泡显示「额度或余额不足」的可操作提示，原草稿保持不变。
-11. 设置抽屉的「快速上手与自查」可展开并包含本地历史说明与 DSH 自动电脑操作动画说明；「电脑操作提速」通过模拟的 DSH `configForms.get('ui-cua')` 切换 `blockAnimations=true` 后复选框保持选中并记录偏好事件（真实 DSH 中同一路径写入官方 `ui-cua` 偏好）；保存鼠标速度、刷新间隔、语音语言、自定义规则、语音自动发令；顶部速度 chip 同步。
+11. 设置抽屉的「快速上手与自查」可展开并包含本地历史说明与 DSH 自动电脑操作动画说明；首次挂载默认自动把模拟的 DSH `configForms.get('ui-cua')` 中 `blockAnimations` 切为 `true` 并写入本机标记，打开设置时复选框为选中；手动取消后复选框保持关闭（等待 1.7 秒不被默认逻辑重新打开），再次勾选可恢复 `true`；保存鼠标速度、刷新间隔、语音语言、自定义规则、语音自动发令；顶部速度 chip 同步。
 12. 录制/保存自定义热键并验证隐私模式：三个热键录制按钮中，前两个分别录制 `Control+Alt+V` 与 `Control+Shift+F8`，停止键默认显示 `⇧⌘.`；重复组合被拒绝并提示「全局快捷键需要不同的组合」；点击「打开 DSH App 授权页」触发 `pluginNavigation.openItem('ui-cua')`；保存后配置写入示例后端（`Control+Option+V` / `Control+Shift+F8` / `Shift+Command+Period`）并更新底部快捷键提示。点击「隐私模式」后 `privacyMode=true` 且 `captureEnabled=false`，预览出现隐私盾、麦克风/看屏/持续跟航锁定；此时全局 `continuous` 热键事件不产生新转写；关闭隐私后看屏保持关闭，手动点「看屏」恢复为 `captureEnabled=true`。
 13. 关闭「看屏」后图片卸载并显示闭眼占位，再开恢复预览。
 14. 悬停点击某条标注的 × 只移除该条（`sd-1`），其余 `sd-2`/`sd-3` 保留并提示「已移除这条标注」；再点「清标注」清空剩余 SVG 标注并更新气泡。
@@ -108,6 +108,7 @@ npm run verify
 15. **缺少发令回顾与上手路径、缺少自动回归**：v0.5.2 增加本地「最近发令」面板与 `/api/skydive/history` 路由（最多 40 条、只保存用户展示原文/模式/时间/取消状态、0600 权限、点击回填输入框不自动发送、可清除）；设置抽屉加入「快速上手与自查」折叠指引；新增 GitHub Actions CI，在 Ubuntu + Node 22 上执行 `npm ci && npm run verify`（构建、单元测试、包卫生与无头 UI 检查）。
 16. **全局热键显示已就绪但按键没有反应**：v0.5.3 修复 Carbon 热键助手的事件循环：它此前在打印 `ready` 后只运行普通 `CFRunLoopRun()`，进程保活却不会把 `kEventHotKeyPressed` 分发给 `GetApplicationEventTarget()`，所以日志始终为空、HUD 收不到事件。现改为调用 HIToolbox 导出的 `RunApplicationEventLoop()`（通过 `@_silgen_name("RunApplicationEventLoop")` 声明），编译冒烟通过并保持常驻。
 17. **电脑操作速度缺少可控加速**：v0.5.4 在 HUD 设置中增加「电脑操作提速」开关，经 DSH 官方 `configForms` 读写 `ui-cua.blockAnimations`（与 DSH 偏好设置里的「显示操作动画」同源），开启后保留静态边框和虚拟指针、移除动画等待/冷却；同时将鼠标速度「快」的提示词升级为可执行的批量策略（一次观察后对已确认连续简单动作批量执行、优先键盘快捷键等低往返方式、避免同状态重复截图、危险动作仍需确认并核对结果）。
+18. **提速原来需要手动勾选**：v0.5.5 默认开启提速：默认鼠标速度改为「快」；HUD 首次挂载自动将 DSH `ui-cua.blockAnimations` 置为 `true`（静态边框与虚拟指针保留、动画等待/冷却移除），应用后用本机 `dsh.skydive.cuaStaticDefaultApplied` 标记记住；用户手动关闭后该标记阻止再次自动开启。
 
 ## 四、发布前检查
 

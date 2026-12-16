@@ -440,7 +440,7 @@ var inject = ["slots", "uiSession", "sessions"];
 var DEFAULT_SETTINGS = {
   captureEnabled: true,
   frameIntervalMs: 900,
-  mouseSpeed: "normal",
+  mouseSpeed: "fast",
   customInstructions: "",
   voiceAutoSend: false,
   voiceLang: "zh-CN",
@@ -449,6 +449,7 @@ var DEFAULT_SETTINGS = {
   hotkeySingle: DEFAULT_HOTKEYS.single,
   hotkeyStop: DEFAULT_HOTKEYS.stop
 };
+var CUA_STATIC_DEFAULT_KEY = "dsh.skydive.cuaStaticDefaultApplied";
 var SPEED_LABEL = { slow: "慢", normal: "标准", fast: "快" };
 var MOOD_STATUS = {
   idle: "待命中",
@@ -2257,6 +2258,65 @@ function WhaleSkydive(props) {
     if (showSettings && host) setSettingsDraft({ ...DEFAULT_SETTINGS, ...host.settings });
   }, [showSettings]);
   (0, import_react.useEffect)(() => {
+    let cancelled = false;
+    let off = () => {
+    };
+    const hasMarker = () => {
+      try {
+        return localStorage.getItem(CUA_STATIC_DEFAULT_KEY) === "1";
+      } catch {
+        return false;
+      }
+    };
+    const markApplied = () => {
+      try {
+        localStorage.setItem(CUA_STATIC_DEFAULT_KEY, "1");
+      } catch {
+      }
+    };
+    const attempt = () => {
+      if (cancelled || hasMarker()) return;
+      let current = null;
+      try {
+        current = props.readCuaAnimationBlocked?.();
+      } catch {
+        current = null;
+      }
+      if (typeof current !== "boolean") return;
+      if (current === true) {
+        markApplied();
+        setCuaAnimationsBlocked(true);
+        return;
+      }
+      void Promise.resolve(props.setCuaAnimationBlocked?.(true)).then((result) => {
+        if (cancelled || !result?.ok) return;
+        markApplied();
+        setCuaAnimationsBlocked(true);
+      }).catch(() => {
+      });
+    };
+    attempt();
+    try {
+      off = props.subscribeCuaAnimation?.(attempt) || off;
+    } catch {
+    }
+    const timer = setInterval(() => {
+      if (cancelled || hasMarker()) {
+        clearInterval(timer);
+        return;
+      }
+      attempt();
+    }, 1500);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      try {
+        off?.();
+      } catch {
+      }
+    };
+  }, []);
+  (0, import_react.useEffect)(() => {
     if (!showSettings) return;
     setCuaToggleError("");
     const refresh = () => {
@@ -3210,8 +3270,13 @@ function WhaleSkydive(props) {
                 setCuaToggleError("");
                 try {
                   const result = await props.setCuaAnimationBlocked?.(checked);
-                  if (result?.ok) setCuaAnimationsBlocked(checked);
-                  else setCuaToggleError(result?.message || "修改失败");
+                  if (result?.ok) {
+                    try {
+                      localStorage.setItem(CUA_STATIC_DEFAULT_KEY, "1");
+                    } catch {
+                    }
+                    setCuaAnimationsBlocked(checked);
+                  } else setCuaToggleError(result?.message || "修改失败");
                 } catch (error) {
                   setCuaToggleError(String(error?.message || error));
                 } finally {

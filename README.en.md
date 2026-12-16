@@ -62,7 +62,7 @@ In short: **DSH already provides plugins for pets, bookkeeping, voice, and deskt
 - **Automatic steering**: additional input while the current session is running is sent with `steer`.
 - **Annotation tools**: `skydive_annotate` (circle / rectangle / arrow / note / dot; normalized 0..1 coordinates, accepts 0..100 percentages), `skydive_clear` (all marks or one by `id`); hovering a mark on the preview reveals a × for removing only that mark while keeping the rest and the current speech bubble.
 - **Recent commands**: the history button in the HUD header lists the last 40 local commands with your original wording, send/steer mode, time and cancellation state. Click an entry to put it back into the composer for editing or resending; clear all records in one click. Only user-facing text is stored, never the full system prompt, screenshots or audio; the local file is `~/.dsh/skydive/history.json` (0600).
-- **Faster computer use**: Settings has a toggle backed by DSH's official `configForms` (`ui-cua.blockAnimations`). Turning it on uses static window borders and pointer feedback (no animation holds/cooldowns). Mouse speed “fast” tells the model to batch already-verified predictable simple steps after one observation, prefer low-round-trip keyboard shortcuts and skip redundant re-observation of the same state, while still pausing for confirmation on sensitive actions and verifying outcomes. This is prompt policy, not a change to the DSH CUA engine timings.
+- **Faster computer use (on by default)**: Mouse speed defaults to “fast”. On first mount the HUD also sets DSH's official `ui-cua.blockAnimations` to `true` through `configForms` (static window borders and pointer feedback, no animation holds/cooldowns) and remembers that the default was applied locally. The Settings switch can still be turned off manually; that explicit choice is preserved on later mounts. “Fast” tells the model to batch already-verified predictable simple steps after one observation, prefer low-round-trip keyboard shortcuts and skip redundant re-observation of the same state, while still pausing for confirmation on sensitive actions and verifying outcomes. This is prompt policy, not a change to the DSH CUA engine timings.
 - **Takeover and stop**: preview click, “接管”, stop button, or Esc twice within one second.
 
 ### Voice and continuous follow
@@ -229,7 +229,7 @@ SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui   # update docs/screenshot.png
 npm run verify      # build + unit + package hygiene + UI fixture
 ```
 
-Baseline (v0.5.2): **38 unit/contract tests + 24 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
+Baseline (v0.5.5): **38 unit/contract tests + 24 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
 
 ## Project layout
 
