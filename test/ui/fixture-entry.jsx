@@ -314,6 +314,25 @@ async function boot() {
         },
       })
     }
+    if (path === '/api/skydive/pilot/speak') {
+      const body = JSON.parse(init.body || '{}')
+      events.push({ type: 'tts', text: body.text })
+      const pcm = new Uint8Array(480)
+      const data = btoa(String.fromCharCode(...pcm))
+      const chunks = [
+        { type: 'tts-start', providerId: 'deepseek-tts', providerName: 'DeepSeek TTS', voice: 'stella', sampleRate: 24000, encoding: 'pcm-s16le', channels: 1 },
+        { type: 'audio', data },
+        { type: 'tts-done' },
+      ]
+      const encoder = new TextEncoder()
+      const stream = new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(encoder.encode(`${JSON.stringify(chunk)}\n`))
+          controller.close()
+        },
+      })
+      return new Response(stream, { status: 200, headers: { 'content-type': 'application/x-ndjson; charset=utf-8' } })
+    }
     if (path === '/api/skydive/config') {
       const patch = JSON.parse(init.body || '{}')
       Object.assign(state.settings, patch)

@@ -97,7 +97,7 @@ test('routes are owner-only and cover state, config, frame and clear', async () 
     ok: true,
     state: { appName: 'Demo', bundleId: 'com.demo', trusted: false, apps: [] },
   }))
-  assert.equal(web.routes.size, 8)
+  assert.equal(web.routes.size, 9)
 
   const state = await web.call('/api/skydive/state')
   assert.equal(state.statusCode, 200)
@@ -350,7 +350,7 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
     },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, null, fakePilot)
-  assert.equal(web.routes.size, 8)
+  assert.equal(web.routes.size, 9)
 
   const status = await web.call('/api/skydive/pilot/stream')
   assert.equal(status.statusCode, 200)
@@ -412,6 +412,66 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
   assert.equal(web.routes.size, 0)
 })
 
+test('pilot speak route streams DeepSeek TTS PCM chunks as NDJSON and reports unavailable', async () => {
+  const web = fakeWebServer()
+  const runtime = makeRuntime()
+  let resolvedVoice = null
+  const fakeTts = {
+    resolve(request) {
+      resolvedVoice = request.voice || 'stella'
+      return {
+        provider: { info: { id: 'deepseek-tts', name: 'DeepSeek TTS', audio: { encoding: 'pcm-s16le', sampleRate: 16000 } } },
+        text: request.text,
+        voice: resolvedVoice,
+      }
+    },
+    async *synthesize(spec) {
+      assert.equal(spec.text, '你好船长')
+      assert.equal(spec.voice, 'stella')
+      yield new Uint8Array([1, 2, 3])
+      yield new Uint8Array([4, 5])
+    },
+  }
+  const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, null, null, null, () => fakeTts)
+  assert.equal(web.routes.size, 9)
+
+  const streamed = await web.call('/api/skydive/pilot/speak', { method: 'POST', body: { text: '  你好船长  ' } })
+  assert.equal(streamed.statusCode, 200)
+  assert.match(streamed.headers['content-type'], /application\/x-ndjson/)
+  const events = streamed.text.trim().split('\n').map(line => JSON.parse(line))
+  assert.deepEqual(events.map(event => event.type), ['tts-start', 'audio', 'audio', 'tts-done'])
+  assert.equal(events[0].providerId, 'deepseek-tts')
+  assert.equal(events[0].providerName, 'DeepSeek TTS')
+  assert.equal(events[0].voice, 'stella')
+  assert.equal(events[0].sampleRate, 16000)
+  assert.equal(events[0].encoding, 'pcm-s16le')
+  assert.deepEqual([...Buffer.from(events[1].data, 'base64')], [1, 2, 3])
+  assert.deepEqual([...Buffer.from(events[2].data, 'base64')], [4, 5])
+  assert.equal(resolvedVoice, 'stella')
+
+  const guest = await web.call('/api/skydive/pilot/speak', { method: 'POST', body: { text: '你好' }, peer: { principal: { kind: 'guest' } } })
+  assert.equal(guest.statusCode, 403)
+  const wrongMethod = await web.call('/api/skydive/pilot/speak')
+  assert.equal(wrongMethod.statusCode, 405)
+  assert.equal(wrongMethod.headers.allow, 'POST')
+  const empty = await web.call('/api/skydive/pilot/speak', { method: 'POST', body: { text: '   ' } })
+  assert.equal(empty.statusCode, 400)
+  assert.equal(empty.json().code, 'empty-text')
+  const tooLong = await web.call('/api/skydive/pilot/speak', { method: 'POST', body: { text: '字'.repeat(501) } })
+  assert.equal(tooLong.statusCode, 400)
+  assert.equal(tooLong.json().code, 'text-too-long')
+  dispose()
+  assert.equal(web.routes.size, 0)
+
+  const offWeb = fakeWebServer()
+  const offDispose = registerRoutes(offWeb, runtime, { info() {}, warn() {} }, null, null, null, () => null)
+  assert.equal(offWeb.routes.size, 9)
+  const unavailable = await offWeb.call('/api/skydive/pilot/speak', { method: 'POST', body: { text: '你好' } })
+  assert.equal(unavailable.statusCode, 503)
+  assert.equal(unavailable.json().code, 'tts-unavailable')
+  offDispose()
+})
+
 test('tools register, expose JSON schemas and execute against the shared store', async () => {
   const tools = fakeTools()
   const runtime = makeRuntime()
@@ -464,7 +524,7 @@ test('hotkey routes expose status and an owner-only SSE event stream', async () 
     subscribe(fn) { listener = fn; return () => { if (listener === fn) listener = null } },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, fakeHotkey)
-  assert.equal(web.routes.size, 10)
+  assert.equal(web.routes.size, 11)
 
   const status = await web.call('/api/skydive/hotkey')
   assert.equal(status.statusCode, 200)

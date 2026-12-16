@@ -43,7 +43,12 @@ export function apply(ctx, _config = {}) {
           },
           logger: ctx.logger,
         })
-        const disposeRoutes = registerRoutes(scope.webServer, runtime, ctx.logger, hotkey, pilot)
+        const disposeRoutes = registerRoutes(
+          scope.webServer, runtime, ctx.logger, hotkey, pilot, null,
+          () => {
+            try { return typeof ctx.get === 'function' ? ctx.get('textToSpeech') : ctx.textToSpeech } catch { return null }
+          },
+        )
       return () => {
         disposeRoutes()
         hotkey?.dispose?.()

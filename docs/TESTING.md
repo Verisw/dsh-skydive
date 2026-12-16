@@ -10,11 +10,11 @@ SKYDIVE_LIVE_CAPTURE=1 npm test
 npm run verify
 ```
 
-当前 `node:test` 覆盖 59 项：
+当前 `node:test` 覆盖 60 项：
 
 - `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；自定义热键规范化/去重/持久化；隐私模式强制关闭看屏并持久化；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）；最近发令历史（空白归一化、仅记录用户原文、取消最近一条、40 条上限、0600 持久化与重启恢复）。
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
-- `host.test.mjs`：状态/配置/抓帧/清理/最近发令/DeepSeek 快答状态与流式 6 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；`/api/skydive/clear` 支持 `annotationId` 只删除指定标注且保留其它标注与播报；`/api/skydive/history` 读取/清除本地历史并拒绝非 Owner；命令成功后记录用户展示原文（不记录完整系统提示词）、取消时把该会话最近一条已发令标为已取消；本机秒办路由（命中「打开计算器」时不调用 agent/CUA、返回 quick 气泡消息并记入历史；本地秒办失败时自动回退到 followup 完整提示词）；`/api/skydive/pilot/stream` 状态/NDJSON 流（start/delta/done、耗时与 usage）、Owner-only、空输入 400、LLM 缺失 503；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；`updateHotkeys` 规范化更新三个组合并拒绝任意重复；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
+- `host.test.mjs`：状态/配置/抓帧/清理/最近发令/DeepSeek 快答状态与流式/看屏/TTS 等 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；`/api/skydive/clear` 支持 `annotationId` 只删除指定标注且保留其它标注与播报；`/api/skydive/history` 读取/清除本地历史并拒绝非 Owner；命令成功后记录用户展示原文（不记录完整系统提示词）、取消时把该会话最近一条已发令标为已取消；本机秒办路由（命中「打开计算器」时不调用 agent/CUA、返回 quick 气泡消息并记入历史；本地秒办失败时自动回退到 followup 完整提示词）；`/api/skydive/pilot/stream` 状态/NDJSON 流（start/delta/done、耗时与 usage）、Owner-only、空输入 400、LLM 缺失 503；`/api/skydive/pilot/speak` 模拟 `textToSpeech.resolve/synthesize` 流式 NDJSON（tts-start 含 provider/voice/16000Hz PCM 元数据、audio base64 字节完整、tts-done）、Owner-only/405/空文本/超长 400、服务缺失 503；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；`updateHotkeys` 规范化更新三个组合并拒绝任意重复；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
 - `hotkey-keys.test.mjs`：快捷键别名规范化（ctrl/alt/cmd、字母/数字/Space/Period/F1–F12、修饰键顺序）、非法/不安全组合拒绝（仅 Shift+字母、Enter、未知修饰键）、键盘事件到规范组合的映射与显示格式（⌃⌥Space、⇧⌘.）。
 - `quick-actions.test.mjs`：严格整句解析本机秒办指令（中文/英文 App 别名、网站直达、Bing/百度/Google 搜索、下载/桌面/文稿文件夹、URL、静音/取消静音、音量 0–100 与相对音量步进、时间/日期/星期、macOS System Events 白名单快捷键如复制/重做/回车/最小化窗口、`打开辅助功能设置` 直达 macOS 隐私授权面板）；模糊/含注入/超长/非 http(s) 输入返回 null 交给 Agent；执行器只用参数数组调用 macOS `/usr/bin/open` 与 `/usr/bin/osascript`，相对音量先读取当前值并夹取到 0–100，按键动作验证固定 key/mods 后生成 AppleScript，非法 key/mods 返回 null，失败返回 `ok:false` 供宿主回退。
 - `native-input.test.mjs`：macOS 原生输入包装器的坐标/按钮/次数/拖拽时长/滚动整数/keyCode/修饰键/文本长度与 NUL 校验（非法参数在 helper 调用前拒绝）；move/click/drag/scroll/key/type/state/windows argv 与 executeDesktopAction 分发；helper 结构化错误与 malformed/throw 解析；真实编译 Swift helper 并运行只读 `state`/`windows` 冒烟，断言可信状态与已运行 DeepSeek Harness。
@@ -24,10 +24,10 @@ npm run verify
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v0.5.14）：
+已记录结果（v0.5.15）：
 
-- 标准验证：单元/契约 58 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **27 项全过**，包卫生检查通过。
-- 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 59 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
+- 标准验证：单元/契约 59 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **28 项全过**，包卫生检查通过。
+- 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 60 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
 - Carbon 热键助手修复版持续编译/ready 冒烟；真实物理按键由用户在 DSH 中确认。
 - 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
 
@@ -39,7 +39,7 @@ npm run test:ui
 npm run verify
 ```
 
-`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable、`/api/skydive/*`（含 `command`/`cancel`/quick 响应、`history`、`pilot/stream` NDJSON 含 answer/act 模式、`hotkey`、`config`）以及 DSH 语音 Remote（`remote.speech.catalog/transcribe`）；角色素材由 esbuild 的 `dataurl` loader 在构建时打进测试包。`pluginNavigation` 夹具记录 `openItem('ui-cua')` 调用；`configForms` 夹具提供 `ui-cua` 的 `blockAnimations` 偏好。屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。无头 Chrome 以 `--use-fake-device-for-media-stream` 与 `--use-file-for-fake-audio-capture` 提供确定性假麦克风：假音频含 1.0/0.8/0.9 s 的 330 Hz 音段与 >0.9 s 的静音间隔；单次录音走 `getUserMedia → MediaRecorder → AudioContext.decodeAudioData → OfflineAudioContext → encodeWave`，持续跟航走常驻 Web Audio PCM/VAD → `encodeWave`。夹具还用假 `EventSource` 模拟宿主热键 SSE。角色主图使用仓库内置原创 Q 版立绘，加载失败回退到内置矢量 SVG；不模拟或请求第三方挂件角色图片。测试运行 **27 项检查**：
+`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable、`/api/skydive/*`（含 `command`/`cancel`/quick 响应、`history`、`screen-state`、`pilot/stream` NDJSON 含 answer/act 模式、`pilot/speak` PCM 分块流、`hotkey`、`config`）以及 DSH 语音 Remote（`remote.speech.catalog/transcribe`）；角色素材由 esbuild 的 `dataurl` loader 在构建时打进测试包。`pluginNavigation` 夹具记录 `openItem('ui-cua')` 调用；`configForms` 夹具提供 `ui-cua` 的 `blockAnimations` 偏好。屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。无头 Chrome 以 `--use-fake-device-for-media-stream` 与 `--use-file-for-fake-audio-capture` 提供确定性假麦克风：假音频含 1.0/0.8/0.9 s 的 330 Hz 音段与 >0.9 s 的静音间隔；单次录音走 `getUserMedia → MediaRecorder → AudioContext.decodeAudioData → OfflineAudioContext → encodeWave`，持续跟航走常驻 Web Audio PCM/VAD → `encodeWave`。夹具还用假 `EventSource` 模拟宿主热键 SSE。角色主图使用仓库内置原创 Q 版立绘，加载失败回退到内置矢量 SVG；不模拟或请求第三方挂件角色图片。测试运行 **28 项检查**：
 
 1. React + client.jsx 夹具可启动，没有 boot error。
 2. 折叠态鲸鱼娘胶囊可见，含「鲸鱼娘领航」「Skydive」。
@@ -66,8 +66,9 @@ npm run verify
 23. 发出「打开计算器」时夹具返回本机秒办 quick 响应：气泡立即显示「秒开」，输入框清空、不触发 `prompt` 事件、不唤醒 Agent（running 保持 false）；打开最近发令可见该条标记为「秒办」。
 24. 点击顶栏星形按钮打开 DeepSeek 快答面板，读取 screen-state 显示 `前台：DeepSeek Harness` 与 `原生键鼠未授权（辅助功能）` 并提供「打开辅助功能设置」按钮；「看屏截图」复选框默认选中；输入问题后夹具收到 `withScreen: true` 并返回 NDJSON 流：输出区逐字显示「你好，船长！」，指标区显示 `deepseek-flash`、首字 9ms、完成 42ms、6 输出 tokens；不触发 `prompt` 事件、不唤醒会话 Agent。
 25. 在快答面板输入「打开计算器」并点「执行」：夹具收到 `mode:'act'` 的请求，返回 `action` 事件与流式汇报；动作行显示「已执行：打开计算器 → 秒开 计算器 啦～」，输出区显示汇报文本，不触发 `prompt` 事件。
-26. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
-27. 整个流程无未捕获页面异常或控制台错误。
+26. 动作结果出来后点「朗读」：HUD 请求 `pilot/speak`，接收 `tts-start`（DeepSeek TTS/stella/24000Hz）与 base64 PCM 音频分块，经 Web Audio 播放，状态从正在播放变为「朗读完成～」；不触发 `prompt` 事件。
+27. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
+28. 整个流程无未捕获页面异常或控制台错误。
 
 生成的合成截图在 [screenshot.png](screenshot.png)（由 `SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui` 更新）。它使用假会话、合成桌面和本仓库内置的原创 Q 版立绘，不含用户真实数据，可安全公开。
 
@@ -124,11 +125,12 @@ npm run verify
 25. **缺少原生键鼠执行与本地状态卡**：v0.5.12 增加 `native/skydive-input.swift` + `lib/native-input.js`：前台状态/运行应用读取、鼠标移动/点击（左/右/1–3 次）/拖拽/滚动、Unicode 文本输入（≤1000）、修饰键快捷键；JS 与 Swift 双侧参数校验、参数数组调用；无辅助功能权限返回结构化 `accessibility-required`。新增 Owner-only `GET /api/skydive/screen-state` 返回前台/窗口/应用列表紧凑状态卡（测试用注入 stateReader 验证权限与 405）。
 26. **原生输入尚未接入流式动作闭环**：v0.5.13 将 `skydive_desktop_action`（click/move/drag/scroll/key/type）接入 DeepSeek `act`：最多 4 轮工具往返，每轮可返回多个调用（≤8 个动作/轮、整次≤16 个），执行后重新抓屏继续决策，满 4 轮或模型返回文本时输出汇报；同轮所有调用先整批校验（短语白名单、字段范围、仅开放导航 keyCode 与可选 shift），任一非法则不执行本轮任何动作；`desktop-action` 事件实时上报动作描述，`done.executed` 保留每一步类型/动作/结果；测试覆盖原生多轮 click→type→汇报、maxRounds 截断汇总、cmd 快捷键与非法 keyCode 整轮预拒绝。
 27. **辅助功能权限不可见且动作模型没有本地状态上下文**：v0.5.14 快答面板打开时加载 screen-state，显示前台应用与辅助功能授权状态，未授权提供一键 `打开辅助功能设置`（经本机秒办打开 macOS 隐私辅助功能面板）；DeepSeek act 每轮请求附带紧凑本地状态卡（前台应用/bundleId/窗口/焦点），测试覆盖状态卡注入与权限状态 UI。
+28. **快答只有文字没有语音反馈**：v0.5.15 增加 DeepSeek TTS 流式朗读：`POST /api/skydive/pilot/speak` 通过 `ctx.textToSpeech.resolve/synthesize` 流式输出 PCM，NDJSON `tts-start/audio/tts-done`；HUD「朗读」按钮用 Web Audio 边收边排队播放，跨 chunk 保留奇数字节并支持停止/关闭取消；服务未启用/失败时显示明确提示。
 
 ## 四、发布前检查
 
 - [x] 解锁桌面后回填实机结果
-- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（59 项单元/契约全过 + 27 无头 UI 检查 + 包卫生）
+- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（60 项单元/契约全过 + 28 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
 - [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致

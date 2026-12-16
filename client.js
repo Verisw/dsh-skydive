@@ -1807,6 +1807,7 @@ var STYLES = `
 .sd-pilot-row button:hover { background: rgba(105, 180, 255, .22); }
 .sd-pilot-row button:disabled { opacity: .45; cursor: default; }
 .sd-pilot-action { font-size: 10.5px; color: #9ce8c8; background: rgba(33, 120, 92, .16); border: 1px solid rgba(100, 225, 172, .24); border-radius: 8px; padding: 5px 8px; line-height: 1.5; word-break: break-word; }
+.sd-pilot-speech { font-size: 10.5px; color: #c4ddff; background: rgba(80, 130, 210, .14); border: 1px solid rgba(126, 190, 255, .22); border-radius: 8px; padding: 5px 8px; line-height: 1.5; }
 .sd-pilot-device-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; line-height: 1.5; }
 .sd-pilot-device { color: #b9cfe9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sd-trust.ok { color: #8fe7c0; }
@@ -1920,6 +1921,8 @@ function WhaleSkydive(props) {
   const [pilotWithScreen, setPilotWithScreen] = (0, import_react.useState)(true);
   const [pilotAction, setPilotAction] = (0, import_react.useState)("");
   const [pilotDevice, setPilotDevice] = (0, import_react.useState)(null);
+  const [pilotSpeaking, setPilotSpeaking] = (0, import_react.useState)(false);
+  const [pilotSpeechNote, setPilotSpeechNote] = (0, import_react.useState)("");
   const cardRef = (0, import_react.useRef)(null);
   const textareaRef = (0, import_react.useRef)(null);
   const dragRef = (0, import_react.useRef)(null);
@@ -1927,6 +1930,8 @@ function WhaleSkydive(props) {
   const historyOpenRef = (0, import_react.useRef)(false);
   const pilotBusyRef = (0, import_react.useRef)(false);
   const pilotAbortRef = (0, import_react.useRef)(null);
+  const pilotSpeakAbortRef = (0, import_react.useRef)(null);
+  const pilotAudioCtxRef = (0, import_react.useRef)(null);
   const phaseRef = (0, import_react.useRef)(phase);
   const runningRef = (0, import_react.useRef)(running);
   const expandedRef = (0, import_react.useRef)(expanded);
@@ -2512,6 +2517,125 @@ function WhaleSkydive(props) {
     } catch {
     }
   }, []);
+  const stopPilotSpeech = (0, import_react.useCallback)(() => {
+    try {
+      pilotSpeakAbortRef.current?.abort();
+    } catch {
+    }
+    try {
+      void pilotAudioCtxRef.current?.close?.();
+    } catch {
+    }
+    pilotSpeakAbortRef.current = null;
+    pilotAudioCtxRef.current = null;
+    setPilotSpeaking(false);
+  }, []);
+  const speakPilot = (0, import_react.useCallback)(async () => {
+    if (pilotSpeakAbortRef.current) {
+      stopPilotSpeech();
+      return;
+    }
+    const text = pilotText.trim();
+    if (!text) return;
+    const controller = new AbortController();
+    pilotSpeakAbortRef.current = controller;
+    setPilotSpeaking(true);
+    setPilotSpeechNote("正在合成语音…");
+    try {
+      const response = await fetch("/api/skydive/pilot/speak", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: text.slice(0, 500) }),
+        signal: controller.signal
+      });
+      if (!response.ok || !response.body) {
+        let data = {};
+        try {
+          data = await safeJson(response);
+        } catch {
+        }
+        throw new Error(data.message || `语音合成不可用（HTTP ${response.status}）`);
+      }
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) throw new Error("当前环境不支持音频播放");
+      const audioCtx = new AudioCtor();
+      pilotAudioCtxRef.current = audioCtx;
+      try {
+        await audioCtx.resume?.();
+      } catch {
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let sampleRate = 24e3;
+      let nextTime = audioCtx.currentTime + 0.05;
+      let pending = new Uint8Array(0);
+      let anyAudio = false;
+      while (true) {
+        const { done: streamDone, value } = await reader.read();
+        if (streamDone) break;
+        buffer += decoder.decode(value, { stream: true });
+        let index = buffer.indexOf("\n");
+        while (index >= 0) {
+          const line = buffer.slice(0, index).trim();
+          buffer = buffer.slice(index + 1);
+          index = buffer.indexOf("\n");
+          if (!line) continue;
+          let event;
+          try {
+            event = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          if (event.type === "tts-start") {
+            sampleRate = Number(event.sampleRate) || 24e3;
+            setPilotSpeechNote(`正在朗读（${event.providerName || event.providerId || "TTS"} · ${event.voice || "默认音色"}）…`);
+          } else if (event.type === "audio" && event.data) {
+            const binary = atob(String(event.data));
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+            const merged = new Uint8Array(pending.length + bytes.length);
+            merged.set(pending);
+            merged.set(bytes, pending.length);
+            const usable = merged.length - merged.length % 2;
+            pending = merged.slice(usable);
+            if (usable === 0) continue;
+            const samples = usable / 2;
+            const view = new DataView(merged.buffer, merged.byteOffset, usable);
+            const floats = new Float32Array(samples);
+            for (let i = 0; i < samples; i += 1) floats[i] = view.getInt16(i * 2, true) / 32768;
+            const audioBuffer = audioCtx.createBuffer(1, samples, sampleRate);
+            audioBuffer.copyToChannel(floats, 0);
+            const source = audioCtx.createBufferSource();
+            source.buffer = audioBuffer;
+            source.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+            if (nextTime < now) nextTime = now + 0.02;
+            source.start(nextTime);
+            nextTime += audioBuffer.duration;
+            anyAudio = true;
+          } else if (event.type === "tts-done") {
+            setPilotSpeechNote("正在播放语音…");
+          } else if (event.type === "tts-error") {
+            setPilotSpeechNote(`语音合成失败：${event.message || event.code || "未知错误"}`);
+          }
+        }
+      }
+      const remainingMs = anyAudio ? Math.max(0, nextTime - audioCtx.currentTime) * 1e3 : 0;
+      if (remainingMs > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(remainingMs + 100, 3e4)));
+      if (anyAudio && !controller.signal.aborted) setPilotSpeechNote("朗读完成～");
+    } catch (error) {
+      if (error?.name !== "AbortError") setPilotSpeechNote(`语音合成不可用：${String(error?.message || error)}`);
+    } finally {
+      try {
+        await pilotAudioCtxRef.current?.close?.();
+      } catch {
+      }
+      pilotAudioCtxRef.current = null;
+      pilotSpeakAbortRef.current = null;
+      setPilotSpeaking(false);
+    }
+  }, [pilotText, stopPilotSpeech]);
   (0, import_react.useEffect)(() => {
     if (!showPilot) return void 0;
     let cancelled = false;
@@ -3742,14 +3866,22 @@ function WhaleSkydive(props) {
           "看屏截图：把当前屏幕画面（不含 DSH 自身窗口）作为图片附件一起发给 DeepSeek 分析"
         ),
         pilotAction ? h("div", { className: "sd-pilot-action", "data-testid": "skydive-pilot-action" }, pilotAction) : null,
+        pilotSpeechNote ? h("div", { className: "sd-pilot-speech", "data-testid": "skydive-pilot-speech" }, pilotSpeechNote) : null,
         pilotError ? h("div", { className: "sd-history-error", role: "status" }, `快答未完成：${pilotError}`) : null,
         h(
           "div",
           { className: "sd-settings-actions" },
           h("button", {
             type: "button",
+            "data-testid": "skydive-pilot-speak",
+            disabled: !pilotSpeaking && !pilotText.trim(),
+            onClick: () => void speakPilot()
+          }, pilotSpeaking ? "停止朗读" : "朗读"),
+          h("button", {
+            type: "button",
             onClick: () => {
               if (pilotBusyRef.current) pilotAbortRef.current?.abort();
+              stopPilotSpeech();
               setShowPilot(false);
             }
           }, "收起")
