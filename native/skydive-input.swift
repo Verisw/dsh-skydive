@@ -42,6 +42,20 @@ func axString(_ element: AXUIElement, _ attribute: String) -> String? {
     return nil
 }
 
+func axBool(_ element: AXUIElement, _ attribute: String) -> Bool? {
+    var value: CFTypeRef?
+    let result = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+    guard result == .success, let value, CFGetTypeID(value) == CFBooleanGetTypeID() else { return nil }
+    return CFBooleanGetValue((value as! CFBoolean))
+}
+
+func axChildren(_ element: AXUIElement) -> [AXUIElement] {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) == .success,
+          let value, CFGetTypeID(value) == CFArrayGetTypeID() else { return [] }
+    return value as? [AXUIElement] ?? []
+}
+
 func axFrame(_ window: AXUIElement) -> (x: Double, y: Double, width: Double, height: Double)? {
     var positionValue: CFTypeRef?
     var sizeValue: CFTypeRef?
@@ -241,6 +255,64 @@ case "windows":
         ]
     }
     emit(["ok": true, "apps": list])
+
+case "ax":
+    if !AXIsProcessTrusted() {
+        fail("accessibility-required", "需要辅助功能权限才能读取界面控件树")
+    }
+    let maxNodes = args.count > 1 ? max(10, min(300, Int(args[1]) ?? 120)) : 120
+    let maxDepth = args.count > 2 ? max(1, min(8, Int(args[2]) ?? 5)) : 5
+    let app = NSWorkspace.shared.frontmostApplication
+    let pid = app?.processIdentifier ?? 0
+    guard pid > 0 else { fail("state-unavailable", "没有前台应用") }
+    let axApp = AXUIElementCreateApplication(pid)
+    var queue: [(AXUIElement, Int)] = [(axApp, 0)]
+    var elements: [[String: Any]] = []
+    while !queue.isEmpty && elements.count < maxNodes {
+        let (element, depth) = queue.removeFirst()
+        let role = axString(element, kAXRoleAttribute) ?? ""
+        let title = axString(element, kAXTitleAttribute) ?? ""
+        let description = axString(element, kAXDescriptionAttribute) ?? ""
+        let identifier = axString(element, kAXIdentifierAttribute) ?? ""
+        let frame = axFrame(element)
+        let enabled = axBool(element, kAXEnabledAttribute)
+        let focused = axBool(element, kAXFocusedAttribute)
+        let interactiveRoles: Set<String> = [
+            "AXButton", "AXTextField", "AXTextArea", "AXLink", "AXMenuItem", "AXMenuButton",
+            "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXTab", "AXWindow",
+        ]
+        let informative = !title.isEmpty || !description.isEmpty || !identifier.isEmpty || interactiveRoles.contains(role)
+        if informative && !role.isEmpty {
+            var item: [String: Any] = ["role": role]
+            if !title.isEmpty { item["title"] = title }
+            if !description.isEmpty { item["description"] = description }
+            if !identifier.isEmpty { item["identifier"] = identifier }
+            if let frame {
+                item["x"] = Int(frame.x.rounded())
+                item["y"] = Int(frame.y.rounded())
+                item["width"] = Int(frame.width.rounded())
+                item["height"] = Int(frame.height.rounded())
+            }
+            if enabled == false { item["enabled"] = false }
+            if focused == true { item["focused"] = true }
+            elements.append(item)
+        }
+        if depth < maxDepth {
+            for child in axChildren(element) {
+                if queue.count + elements.count >= maxNodes * 3 { break }
+                queue.append((child, depth + 1))
+            }
+        }
+    }
+    emit([
+        "ok": true,
+        "appName": app?.localizedName ?? "",
+        "bundleId": app?.bundleIdentifier ?? "",
+        "pid": Int(pid),
+        "count": elements.count,
+        "truncated": elements.count >= maxNodes,
+        "elements": elements,
+    ])
 
 default:
     fail("unknown-command", "未知命令：\(command)")

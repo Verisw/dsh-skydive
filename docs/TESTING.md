@@ -18,6 +18,7 @@ npm run verify
 - `hotkey-keys.test.mjs`：快捷键别名规范化（ctrl/alt/cmd、字母/数字/Space/Period/F1–F12、修饰键顺序）、非法/不安全组合拒绝（仅 Shift+字母、Enter、未知修饰键）、键盘事件到规范组合的映射与显示格式（⌃⌥Space、⇧⌘.）。
 - `quick-actions.test.mjs`：严格整句解析本机秒办指令（中文/英文 App 别名、网站直达、Bing/百度/Google 搜索、下载/桌面/文稿文件夹、URL、静音/取消静音、音量 0–100 与相对音量步进、时间/日期/星期、macOS System Events 白名单快捷键如复制/重做/回车/最小化窗口、`打开辅助功能设置` 直达 macOS 隐私授权面板）；模糊/含注入/超长/非 http(s) 输入返回 null 交给 Agent；执行器只用参数数组调用 macOS `/usr/bin/open` 与 `/usr/bin/osascript`，相对音量先读取当前值并夹取到 0–100，按键动作验证固定 key/mods 后生成 AppleScript，非法 key/mods 返回 null，失败返回 `ok:false` 供宿主回退。
 - `native-input.test.mjs`：macOS 原生输入包装器的坐标/按钮/次数/拖拽时长/滚动整数/keyCode/修饰键/文本长度与 NUL 校验（非法参数在 helper 调用前拒绝）；move/click/drag/scroll/key/type/state/windows argv 与 executeDesktopAction 分发；helper 结构化错误与 malformed/throw 解析；真实编译 Swift helper 并运行只读 `state`/`windows` 冒烟，断言可信状态与已运行 DeepSeek Harness。
+- `AX 控件树状态卡`：`native-input.test.mjs` 覆盖 `accessibilityTree({maxNodes,maxDepth})` 参数校验与 argv、真实编译后读取 AX 树（可信时返回 elements/count，未授权返回 accessibility-required）；`deepseek-stream.test.mjs` 注入带 `axElements` 的 stateReader，断言提示词只包含优先交互控件（`可交互控件：Button「Send」@(10,20,80×30)`）并过滤菜单栏项。
 - `ocr.test.mjs`：macOS Vision OCR 包装器解析 helper 结果/错误/坏 JSON、`formatOcrCard` 行数与字符边界、`recognizeImageBuffer` 临时文件存在后清理、真实编译 Swift OCR 助手并识别 `docs/screenshot.png`（2160×1350、>5 行、像素坐标、包含 deepseek/skydive）。
 - `deepseek-stream.test.mjs`：`ctx.llm.stream` 请求形状（`deepseek-official`/`deepseek-flash`/默认 low reasoning/512 输出上限/紧凑 system/用户消息）、text-delta 增量与首字/完成耗时、usage 透传、终止错误/中止/抛出 TRANSPORT、缺失服务/空输入/空响应、懒查 LLM 服务与推理强度覆盖；看屏流式：真实抓屏返回的 JPEG buffer 经 `attachments.saveImage` 保存为附件、用户消息含 `{type:'image', attachment}`、结果带截图尺寸，缺失看屏服务/capture 失败返回结构化错误；tool schema 透传与 `tool-call-delta` 组装；动作循环：暴露 `skydive_local_action` 与 `skydive_desktop_action` → 白名单 quickRunner 或注入 desktopRunner 执行 → `action`/`desktop-action` 事件 → 重新抓屏并继续多轮决策；最多 4 个有序短语整批预校验后按序执行、原生动作多轮（click → 重新抓屏 → type → 重新抓屏 → 文本汇报）、maxRounds 截断后的结果汇总；禁用桌面 keyCode/修饰键与同一轮中任一非法动作都会在整轮执行前拒绝；注入 stateReader 时提示词带本地状态卡（前台应用/bundleId/窗口）；注入 OCR 时提示词带本地 OCR 状态卡（(x,y,w×h) 文本）与 `result.ocr`；无工具调用直接回复、未知动作 unsupported-action、非法 JSON invalid-action-arguments、超过数量 too-many-actions 均在执行前拒绝。
 - `DeepSeek 遥测/预算/交接`（同在 `deepseek-stream.test.mjs`）：多次 `stream` 后 `telemetry()` / `snapshot().stats` 聚合 calls/ok/errors、input/output/total/cache tokens、平均首字延迟与 lastError；`act` 超过 `maxTotalTokens`（测试 100）后不再发起下一次模型请求，返回 `budgetExceeded:true`、已执行步骤与 usage；模型回复完整桌面领航/交给 DSH/确认时返回 `handoff:true`、`handoffReason:'dsh-agent'`。
@@ -27,7 +28,7 @@ npm run verify
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v0.5.19）：
+已记录结果（v0.5.20）：
 
 - 标准验证：单元/契约 64 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **30 项全过**，包卫生检查通过。
 - 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 65 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
@@ -139,6 +140,7 @@ npm run verify
 
 - [x] 解锁桌面后回填实机结果
 32. **重复屏幕帧造成重复本地 OCR/附件保存，且朗读不被打断**：v0.5.19 对连续相同截图像节（SHA-256）复用附件引用、截图元数据与 OCR 状态卡，不重复 `saveImage`/OCR（`telemetry().capture:{captures,cacheHits,ocrRuns}`）；开始录音、切换持续跟航或发新请求时立即中止并释放正在播放的 TTS AudioContext。
+33. **模型缺少结构化本地控件树，只能依赖截图/OCR**：v0.5.20 新增 `skydive-input ax`（macOS AXUIElement 遍历最多 120 节点/深度 5，不读取文本值，仅 role/title/description/identifier/像素框/enabled/focused）；辅助功能已授权时 `/api/skydive/pilot/stream` 动作循环的 stateReader 合并 AX 树，提示词附最多 14 个优先交互控件及像素框，未授权自动降级。
 - [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（65 项单元/契约全过 + 30 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）

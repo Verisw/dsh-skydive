@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { mkdtemp, rm } from 'node:fs/promises'
 import {
-  clickAt, dragPointer, ensureInputBinary, executeDesktopAction, frontmostState,
+  accessibilityTree, clickAt, dragPointer, ensureInputBinary, executeDesktopAction, frontmostState,
   moveMouse, pressKey, runningApps, runInput, scrollPointer, typeText,
 } from '../lib/native-input.js'
 
@@ -39,6 +39,8 @@ test('native input wrapper validates arguments and invokes the helper as an argu
   assert.deepEqual(calls.at(-1).args, ['state'])
   await runningApps({ execImpl, binaryPath })
   assert.deepEqual(calls.at(-1).args, ['windows'])
+  await accessibilityTree({ maxNodes: 80, maxDepth: 4 }, { execImpl, binaryPath })
+  assert.deepEqual(calls.at(-1).args, ['ax', '80', '4'])
   await executeDesktopAction({ kind: 'click', x: 5, y: 6 }, { execImpl, binaryPath })
   assert.deepEqual(calls.at(-1).args, ['click', '5', '6', 'left', '1'])
   assert.equal(await executeDesktopAction({ kind: 'unknown' }, { execImpl, binaryPath }), null)
@@ -61,6 +63,8 @@ test('native input wrapper rejects invalid or dangerous arguments before executi
     await typeText({ text: 'a\u0000b' }, options),
     await moveMouse({ x: '10', y: 10 }, options),
     await runInput(['state', 42], options),
+    await accessibilityTree({ maxNodes: 5, maxDepth: 4 }, options),
+    await accessibilityTree({ maxNodes: 80, maxDepth: 9 }, options),
   ]) {
     assert.equal(result.ok, false)
     assert.equal(result.code, 'invalid-argument')
@@ -106,6 +110,13 @@ test('macOS native input helper compiles and reports safe state without posting 
     assert.equal(apps.ok, true)
     assert.ok(Array.isArray(apps.apps))
     assert.ok(apps.apps.some(app => app.bundleId === 'com.deepseek.dsh'))
+    const ax = await accessibilityTree({ maxNodes: 80, maxDepth: 4 }, { binaryPath })
+    if (ax.ok) {
+      assert.ok(Array.isArray(ax.elements))
+      assert.equal(typeof ax.count, 'number')
+    } else {
+      assert.equal(ax.code, 'accessibility-required')
+    }
     const invalid = await runInput(['unknown-command'], { binaryPath })
     assert.equal(invalid.ok, false)
     assert.equal(invalid.code, 'unknown-command')
