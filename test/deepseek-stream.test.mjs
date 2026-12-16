@@ -473,7 +473,10 @@ test('DeepSeek act loop executes native desktop actions across multiple screensh
     desktopRunner: async () => ({ ok: true, message: '已点击' }),
   })
   assert.equal(capped.ok, true)
-  assert.equal(capped.text, '已执行：左键点击 (5, 6) → 已点击')
+  assert.match(capped.text, /已执行：左键点击 \(5, 6\) → 已点击（已达到快引擎轮次上限，后续步骤可由 DSH 继续）/)
+  assert.equal(capped.handoff, true)
+  assert.equal(capped.handoffReason, 'rounds-exhausted')
+  assert.equal(capped.handoffRecommended, true)
   assert.equal(fallbackDeltas.length, 1)
   assert.equal(fallbackEvents.length, 1)
 })
@@ -562,6 +565,10 @@ test('DeepSeek pilot telemetry aggregates tokens/latency, enforces token budget 
   })
   assert.equal(budgeted.ok, true)
   assert.equal(budgeted.budgetExceeded, true)
+  assert.equal(budgeted.handoff, true)
+  assert.equal(budgeted.handoffReason, 'budget-exceeded')
+  assert.equal(budgeted.handoffRecommended, true)
+  assert.match(budgeted.text, /后续步骤交给 DSH 继续/)
   assert.equal(budgetRequests, 1, 'budget stop must avoid the next model call')
   assert.match(budgeted.text, /已执行：静音 → 已静音～/)
   assert.match(budgeted.text, /已达到本次 token 预算 100/)
@@ -583,6 +590,7 @@ test('DeepSeek pilot telemetry aggregates tokens/latency, enforces token budget 
   assert.equal(handoff.kind, 'reply')
   assert.equal(handoff.handoff, true)
   assert.equal(handoff.handoffReason, 'dsh-agent')
+  assert.equal(handoff.handoffRecommended, true)
 })
 
 test('DeepSeek vision capture reuses attachment and OCR when screenshot bytes are unchanged', async () => {

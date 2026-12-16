@@ -680,6 +680,25 @@ async function main() {
     assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length), promptsBeforeSingleRealtime)
     pass('single push-to-talk voice routes to pilot act with auto-speech by default')
 
+    // Complex voice tasks that exhaust the pilot must hand off to DSH with progress context.
+    const promptsBeforeAutoHandoff = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length)
+    await page.evaluate(() => window.__fixture.setVoiceTranscript('复杂交接：整理所有窗口并生成报告'))
+    await page.getByTestId('skydive-mic').click()
+    await page.waitForFunction(() => document.querySelector('[data-testid="skydive-card"]')?.classList.contains('sd-phase-listening'), { timeout: 8000 })
+    await page.waitForTimeout(2400)
+    await page.getByTestId('skydive-mic').click()
+    await page.waitForFunction(() => window.__fixture.events.some(e => e.type === 'pilot' && e.mode === 'act' && String(e.text).includes('复杂交接')), null, { timeout: 12000 })
+    await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'prompt').length > n, promptsBeforeAutoHandoff, { timeout: 8000 })
+    const autoHandoffEvent = await page.evaluate(n => window.__fixture.events.filter(e => e.type === 'prompt').slice(n).at(-1), promptsBeforeAutoHandoff)
+    assert.match(autoHandoffEvent.text, /复杂交接：整理所有窗口并生成报告/)
+    assert.match(autoHandoffEvent.text, /快引擎已尝试或已完成的步骤/)
+    assert.match(autoHandoffEvent.text, /AX 触发 Button「任务按钮」 ×2/)
+    assert.match(autoHandoffEvent.text, /输入文字「完成-42」/)
+    assert.match(autoHandoffEvent.text, /Skydive 实时桌面协作|鲸鱼娘领航/)
+    assert.ok(['queue', 'steer'].includes(autoHandoffEvent.mode), `unexpected handoff mode ${autoHandoffEvent.mode}`)
+    await page.evaluate(() => window.__fixture.setVoiceTranscript('把设置打开'))
+    pass('voice-mode complex task auto-handoffs to DSH with completed steps and full prompt')
+
     // Model output is always plain text; no innerHTML is used for model copy.
     const htmlSource = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
     assert.equal(htmlSource.includes('dangerouslySetInnerHTML'), false)

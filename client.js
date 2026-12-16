@@ -1944,6 +1944,7 @@ function WhaleSkydive(props) {
   const pilotAskRef = (0, import_react.useRef)(null);
   const pilotSpeakRef = (0, import_react.useRef)(null);
   const pilotHandoffQuestionRef = (0, import_react.useRef)("");
+  const pilotHandoffContextRef = (0, import_react.useRef)("");
   const pilotStopSpeechRef = (0, import_react.useRef)(null);
   const pilotSpeechSessionRef = (0, import_react.useRef)(null);
   const pilotSpeechQueueRef = (0, import_react.useRef)([]);
@@ -2465,6 +2466,18 @@ function WhaleSkydive(props) {
   (0, import_react.useEffect)(() => {
     if (showPilot) void refreshPilotStats();
   }, [showPilot, refreshPilotStats]);
+  const composePilotHandoff = (0, import_react.useCallback)(() => {
+    const base = pilotHandoffQuestionRef.current.trim();
+    if (!base) return "";
+    const context = pilotHandoffContextRef.current.trim();
+    if (!context) return base;
+    return `${base}
+
+【快引擎已尝试或已完成的步骤（请在此基础上继续，不要重复已成功的动作）】
+${context}
+
+请继续完成原任务。`;
+  }, []);
   const askPilot = (0, import_react.useCallback)(async (mode = "answer", options = {}) => {
     if (pilotBusyRef.current) {
       pilotAbortRef.current?.abort();
@@ -2477,6 +2490,7 @@ function WhaleSkydive(props) {
     let speechPending = "";
     let streamSpeechStarted = false;
     let spokenDeltaSource = "";
+    let handoffPending = false;
     const queueSpeechPieces = (raw) => {
       let rest = String(raw || "").replace(/\s+/g, " ").trim();
       if (!rest || typeof pilotSpeakRef.current !== "function") return;
@@ -2503,6 +2517,7 @@ function WhaleSkydive(props) {
       }
     };
     pilotHandoffQuestionRef.current = question;
+    pilotHandoffContextRef.current = "";
     setPilotHandoff(false);
     const controller = new AbortController();
     pilotAbortRef.current = controller;
@@ -2572,7 +2587,12 @@ function WhaleSkydive(props) {
             finalForSpeech = acc;
             setPilotText(acc);
             setPilotMeta(event);
-            setPilotHandoff(event.handoff === true);
+            const steps = Array.isArray(event.executed) ? event.executed.map((item) => `${item.index ? `${item.index}. ` : ""}${item.utterance} → ${item.result || "完成"}`).join("\n") : "";
+            pilotHandoffContextRef.current = [steps ? `已执行步骤：
+${steps}` : "", event.handoffReason ? `快引擎交接原因：${event.handoffReason}` : ""].filter(Boolean).join("\n");
+            const needsHandoff = event.handoff === true || event.handoffRecommended === true || event.budgetExceeded === true;
+            setPilotHandoff(needsHandoff);
+            if (needsHandoff) handoffPending = true;
             if (Array.isArray(event.actions) && event.actions.length > 0) {
               setPilotAction(`已执行：${event.actions.map((item) => `${item.utterance} → ${item.result || "完成"}`).join("；")}`);
             } else if (event.action?.utterance) {
@@ -2581,6 +2601,14 @@ function WhaleSkydive(props) {
             say(`快答完成啦，${event.elapsedMs ?? "…"}ms～`, "done");
           } else if (event.type === "error") {
             setPilotError(String(event.message || "快答失败"));
+            const steps = Array.isArray(event.executed) ? event.executed.map((item) => `${item.index ? `${item.index}. ` : ""}${item.utterance} → ${item.result || "完成"}`).join("\n") : "";
+            if (steps) pilotHandoffContextRef.current = `已执行步骤：
+${steps}
+快引擎错误：${event.code || "error"} ${event.message || ""}`.trim();
+            if (event.handoff === true) {
+              setPilotHandoff(true);
+              handoffPending = true;
+            }
           }
         }
       }
@@ -2600,8 +2628,29 @@ function WhaleSkydive(props) {
         void pilotSpeakRef.current(finalForSpeech);
       }
     }
+    if (options.autoHandoff === true && handoffPending) {
+      pilotStopSpeechRef.current?.();
+      const handoffPrompt = composePilotHandoff();
+      setShowPilot(false);
+      try {
+        const accepted = await sendRef.current?.(handoffPrompt, {
+          keepDraft: true,
+          includeSystemPrompt: true,
+          ...options.fromContinuous === true ? { fromContinuous: true } : {}
+        });
+        if (accepted === false) {
+          setPilotError("快引擎需要交接给 DSH 继续，但当前会话未接受。");
+          setShowPilot(true);
+        } else {
+          setPilotError("");
+        }
+      } catch (error) {
+        setPilotError(String(error?.message || error));
+        setShowPilot(true);
+      }
+    }
     return finalForSpeech;
-  }, [pilotDraft, pilotWithScreen, say, refreshPilotStats]);
+  }, [pilotDraft, pilotWithScreen, say, refreshPilotStats, composePilotHandoff]);
   pilotAskRef.current = askPilot;
   const openAccessibilitySettings = (0, import_react.useCallback)(async () => {
     try {
@@ -2638,7 +2687,7 @@ function WhaleSkydive(props) {
   }, []);
   pilotStopSpeechRef.current = stopPilotSpeech;
   const handoffPilot = (0, import_react.useCallback)(async () => {
-    const question = pilotHandoffQuestionRef.current.trim();
+    const question = composePilotHandoff();
     if (!question) return;
     setPilotHandoff(false);
     stopPilotSpeech();
@@ -2649,7 +2698,7 @@ function WhaleSkydive(props) {
       setPilotError(String(error?.message || error));
       setShowPilot(true);
     }
-  }, [stopPilotSpeech]);
+  }, [stopPilotSpeech, composePilotHandoff]);
   const speakPilot = (0, import_react.useCallback)(async (textOverride = null, options = {}) => {
     const override = typeof textOverride === "string" ? textOverride.trim() : "";
     if (!override && pilotSpeechSessionRef.current) {
@@ -3039,7 +3088,8 @@ function WhaleSkydive(props) {
         void pilotAskRef.current("act", {
           text: composed,
           withScreen: hostRef.current?.settings?.captureEnabled !== false,
-          autoSpeak: true
+          autoSpeak: true,
+          autoHandoff: true
         });
         return;
       }
@@ -3188,7 +3238,10 @@ function WhaleSkydive(props) {
           await pilotAskRef.current("act", {
             text,
             withScreen: hostRef.current?.settings?.captureEnabled !== false,
-            autoSpeak: true
+            autoSpeak: true,
+            autoHandoff: true,
+            fromContinuous: true,
+            includeSystemPrompt: continuousFirstPromptRef.current
           });
           continue;
         }

@@ -340,6 +340,7 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
       return result
     },
     async act(text, { onDelta, onEvent }) {
+      if (String(text).includes('max-token')) return { ok: false, code: 'max-tokens', message: '模型推理耗尽最大输出 token', executed: [{ index: 1, type: 'desktop', utterance: 'AX 触发 Button「任务按钮」 ×2', result: '完成' }] }
       onEvent({ type: 'action', utterance: '打开计算器' })
       onDelta('已打开计算器', '已打开计算器')
       return {
@@ -404,6 +405,15 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
   assert.deepEqual(actionEvents.at(-1).action, { utterance: '打开计算器', result: '秒开 计算器 啦～' })
   assert.deepEqual(actionEvents.at(-1).actions, [{ utterance: '打开计算器', result: '秒开 计算器 啦～' }])
   assert.equal(actionEvents.at(-1).screen.capturedAt, 88)
+
+  const handoffErrorStreamed = await web.call('/api/skydive/pilot/stream', { method: 'POST', body: { text: 'max-token complex task', withScreen: false, mode: 'act' } })
+  assert.equal(handoffErrorStreamed.statusCode, 200)
+  const handoffErrorEvents = handoffErrorStreamed.text.trim().split('\n').map(line => JSON.parse(line))
+  const handoffErrorEvent = handoffErrorEvents.at(-1)
+  assert.equal(handoffErrorEvent.type, 'error')
+  assert.equal(handoffErrorEvent.code, 'max-tokens')
+  assert.equal(handoffErrorEvent.handoff, true)
+  assert.deepEqual(handoffErrorEvent.executed, [{ index: 1, type: 'desktop', utterance: 'AX 触发 Button「任务按钮」 ×2', result: '完成' }])
 
   const guest = await web.call('/api/skydive/pilot/stream', { peer: { principal: { kind: 'guest' } } })
   assert.equal(guest.statusCode, 403)

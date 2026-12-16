@@ -156,6 +156,7 @@ async function boot() {
   let runTimer = null
   let clock = 0
   let voiceFailure = null
+  let voiceTranscript = '把设置打开'
   let hotkeyRevision = 0
   let workletNodes = 0
   const hotkeyEvents = []
@@ -289,11 +290,19 @@ async function boot() {
       const screen = body.withScreen === true ? { width: 1920, height: 1080, bytes: 12345, capturedAt: 1 } : null
       const handoffText = '这个动作需要完整桌面领航，请用发送按钮交给 DSH 桌面执行。'
       const handoff = mode !== 'act' && String(body.text || '').includes('拖拽')
+      const complexHandoff = mode === 'act' && String(body.text || '').includes('复杂交接')
       const chunks = handoff
         ? [
             { type: 'start', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', vision: body.withScreen === true, mode: 'answer' },
             { type: 'delta', delta: handoffText, length: handoffText.length },
             { type: 'done', kind: 'reply', handoff: true, handoffReason: 'dsh-agent', text: handoffText, elapsedMs: 20, firstTokenMs: 8, reasoningChars: 0, usage: { inputTokens: 10, outputTokens: 8, totalTokens: 18 }, provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', finish: 'stop', screen },
+          ]
+        : complexHandoff
+        ? [
+            { type: 'start', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', vision: body.withScreen === true, mode: 'act' },
+            { type: 'delta', delta: '已完成前两步，', length: 7 },
+            { type: 'action', utterance: 'AX 触发 Button「任务按钮」 ×2' },
+            { type: 'done', kind: 'action', action: { utterance: 'AX 触发 Button「任务按钮」 ×2', result: '完成' }, actions: [{ utterance: 'AX 触发 Button「任务按钮」 ×2', result: '完成' }], executed: [{ index: 1, type: 'desktop', utterance: 'AX 触发 Button「任务按钮」 ×2', result: '完成' }, { index: 2, type: 'desktop', utterance: '输入文字「完成-42」', result: '完成' }], handoff: true, handoffReason: 'rounds-exhausted', handoffRecommended: true, budgetExceeded: false, text: '已完成前两步，这个任务需要完整桌面领航继续处理。', elapsedMs: 30, firstTokenMs: 10, reasoningChars: 0, usage: { inputTokens: 15, outputTokens: 8, totalTokens: 23 }, provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', finish: 'stop', screen },
           ]
         : mode === 'act'
         ? [
@@ -469,7 +478,7 @@ async function boot() {
           events.push({ type: 'transcribe', ...request })
           if (signal?.aborted) return { ok: false, error: { code: 'aborted', message: '已取消' } }
           if (voiceFailure) return { ok: false, error: voiceFailure }
-          return { ok: true, value: { text: '把设置打开', audioSeconds: 1.1, inferenceSeconds: 0.2 } }
+          return { ok: true, value: { text: voiceTranscript, audioSeconds: 1.1, inferenceSeconds: 0.2 } }
         },
       },
     },
@@ -536,6 +545,9 @@ async function boot() {
     },
     setVoiceFailure(value) {
       voiceFailure = value || null
+    },
+    setVoiceTranscript(value) {
+      voiceTranscript = typeof value === 'string' && value.trim() ? value.trim() : '把设置打开'
     },
     emitHotkey(type) {
       if (type !== 'continuous' && type !== 'single' && type !== 'stop') return

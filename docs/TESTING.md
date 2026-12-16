@@ -27,14 +27,15 @@ npm run verify
 - `快引擎对话记忆`（同在 `deepseek-stream.test.mjs` 与 `host.test.mjs`）：跨 `stream` 请求携带最近用户/助手对话；显式 `history:[]` 不读写已存记忆；10 轮后历史裁剪为 16 条（起点 q2、末尾回复13）；`clearHistory()` 清空；`act` 两轮工具调用只记录 1 轮用户/最终助手（historyLength=2）；host `/api/skydive/pilot/history` GET/DELETE Owner-only 与 `/pilot/stream` GET status.historyLength 断言；UI 面板显示记忆条数并能点击「清空上下文」触发 DELETE 并把记忆更新为 0 条。
 - `CUA 对齐的 AXPress/定位滚动`（`native-input.test.mjs` + `deepseek-stream.test.mjs`）：`pressElement({title,role,identifier})` argv 与参数校验；`scrollPointer({x,y})` 同时提供校验与 argv；`skydive_desktop_action` 新增 press 工具枚举/schema/description/校验/描述（`AX 触发 Button「发送」`），located scroll x/y 校验；测试覆盖两个工具调用（press + scroll x/y）成功执行及缺 title/identifier 的 press 整轮预拒绝；真机 native 探针通过 helper `press "Probe Click" "AXButton"` 触发 NSButton AXPress（clicks=2）并用 `scroll 120 0 cx cy` 定位滚动（lastScrollY=120）。
 - `真实任务效果修复`（`deepseek-stream.test.mjs`）：动作轮 `maxOutputTokens` 1024、`maxRounds` 默认 6/上限 8、`maxTotalTokens` 默认 32000；推理耗尽时 finish `max-tokens` 返回明确 `code:'max-tokens'`（不再误报 empty-response）；同轮重复桌面动作去重（两个相同 type 调用只执行 1 次）；press 支持 count 1..3 并做 1..3 校验；对应真实 DeepSeek E2E 验收见下方记录。
+- `复杂任务自动交接`（`deepseek-stream.test.mjs`、`host.test.mjs`、无头 UI）：`act` 预算耗尽返回 `handoff:true/handoffReason:'budget-exceeded'/handoffRecommended:true` 且保留已执行步骤和 `budgetExceeded:true`；轮次耗尽返回 `handoffReason:'rounds-exhausted'` 并保留步骤；已执行部分步骤后模型说需要完整桌面领航也会触发 handoff；host `/pilot/stream` 的 `done` 带 `handoffRecommended`，`error`（如 max-tokens、桌面动作失败）带 `executed` 与 `handoff:true`；单次语音「复杂交接」自动发送 prompt，包含原任务、已执行步骤（AX 触发任务按钮 ×2 / 输入文字「完成-42」）及完整领航提示词；手动面板交接同样带已执行步骤上下文。
 - `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入（「快」模式包含同一轮 `cua_run_code` 批量执行/优先键盘快捷键/避免同状态重复截图/减少播报与标注回合，同时保留敏感动作确认）、隐私模式说明注入（完整/转舵）、敏感操作确认、只依据最新截图/不猜坐标/不重复过期点击、船长接管与键鼠释放规则、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v0.5.32）：
+已记录结果（v0.5.33）：
 
-- 标准验证：单元/契约 69 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **31 项全过**，包卫生检查通过。
+- 标准验证：单元/契约 69 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **32 项全过**，包卫生检查通过。
 - 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 70 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
 - Carbon 热键助手修复版持续编译/ready 冒烟；真实物理按键由用户在 DSH 中确认。
 - 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
@@ -139,7 +140,7 @@ npm run verify
 28. **快答只有文字没有语音反馈**：v0.5.15 增加 DeepSeek TTS 流式朗读：`POST /api/skydive/pilot/speak` 通过 `ctx.textToSpeech.resolve/synthesize` 流式输出 PCM，NDJSON `tts-start/audio/tts-done`；HUD「朗读」按钮用 Web Audio 边收边排队播放，跨 chunk 保留奇数字节并支持停止/关闭取消；服务未启用/失败时显示明确提示。
 29. **模型只能靠整张截图理解屏幕文字，视觉 token 偏高（L1）**：v0.5.16 增加 macOS Vision 本地 OCR 助手与 `lib/ocr.js`：截图保存后在本机识别中英文文字（zh-Hans/en-US），生成紧凑 OCR 状态卡（最多 24 行/1400 字符，含像素坐标与尺寸）随动作提示词发送；OCR 失败不影响主流程，临时文件用后即删；测试覆盖真实编译与仓库合成截图的本地识别。
 30. **语音仍走 DSH 回合制 Agent，缺少边说边做边答闭环**：v0.5.17 增加「语音直连快引擎」开关；v0.5.18 起默认开启（连续跟航实时），v0.5.21 起单次按麦克风说话也默认直连快引擎并自动朗读；传统草稿/发令路径在手动关闭开关时保留。UI 测试覆盖默认开启、回退路径、单次语音与连续语音 → pilot act → 自动 TTS → stop 热键全链路。
-31. **缺少预算保护、使用遥测与复杂任务升级路径（L3）**：v0.5.18 增加快引擎累计遥测（调用/成功/错误/输入输出缓存 token/平均首字延迟/lastError）；`act` 默认单任务 token 预算 32000，超限停止下一次模型调用并汇总已执行步骤（`budgetExceeded:true`）；模型回复需要完整 DSH 桌面领航时标记 `handoff:true`，HUD「交给 DSH 执行」一键把原请求 queue 给 DSH Agent。
+31. **缺少预算保护、使用遥测与复杂任务升级路径（L3）**：v0.5.18 增加快引擎累计遥测（调用/成功/错误/输入输出缓存 token/平均首字延迟/lastError）；`act` 默认单任务 token 预算 32000，超限停止下一次模型调用并汇总已执行步骤（`budgetExceeded:true`）；v0.5.33 起预算耗尽/轮次耗尽/桌面能力失败/模型明确交接均标记 `handoff:true`，语音模式自动携带已完成步骤转交 DSH 继续，HUD「交给 DSH 执行」一键把原请求 queue 给 DSH Agent。
 
 ## 四、发布前检查
 
@@ -159,7 +160,8 @@ npm run verify
 43. **为降延迟自动省略截图可能损害视觉效果**：v0.5.30 质量回退修正：默认动作循环每轮都附完整截图（帧字节相同的缓存仅复用附件与 OCR，不省去图片）；重复截图省略变为 opt-in `omitUnchangedScreenshot:true`；对话记忆从 4 轮提升到 8 轮/1200 字符；TTS 长句在 80–160 字符窗口优先于逗号/顿号/空格/冒号处切分，减少词组被截断。测试断言默认第 2 轮仍有 image block，opt-in 才省略。
 44. **自研原生动作层没有充分对齐 DSH CUA 的函数与最佳实践**：检查已安装 DSH `@deepseek-ai/dsh-cua` 实际接口（`getCapabilities/listApps/findApps/getApp/getAccessibilityTree/listActions/getActionSchema/performAction/invoke/setValue/selectText/typeText/paste/pressKey/sendKeyEvent/launch/activate/getWindows/getWindow/show/getScreenshot/mouseMove/toggleMouse/click/scroll/drag`）后确认 `cua` 对象只绑定在 Agent 的 `cua_run_code` 运行时，Host 插件不能直接调用 `tools.cua`；因此按 CUA 的「优先 AX 语义动作、后台低干扰、坐标 fallback」原则升级快引擎动作层：新增 `press` 按唯一标题/角色/identifier 触发 AXPress/AXConfirm/AXOpen（歧义/不存在/不支持返回结构化 code），`scroll` 增加可选 x/y 定位并在 helper 显式设置事件 location。真机探针验证 AXPress 与 located scroll 成功。
 45. **真实任务只停在打开 App，动作轮空响应、预算/轮次过小与重复动作**：v0.5.32 真机真实 DeepSeek 复现 `empty-response`：动作轮 maxOutputTokens=320 被 low reasoning 耗尽；同时默认 4 轮/12000 token 预算不足以完成多步任务，重复 type/click 造成重复输入。修复：动作轮输出上限 1024 tokens、finish max-tokens 明确错误、默认 maxRounds 6（上限 8）/预算 32000、同轮完全重复桌面动作去重、press 增加 count 1..3 并强化提示词（用 count 重复、不要同一轮重复动作、完成后立即汇报）。真实 E2E：临时本机调试入口调用真实 `pilot.act` 与受控 SkydiveTaskProbe App——真实模型完成「AXPress 任务按钮 ×2、点击输入框、输入 完成-42」，耗时 12.2s，探针 `clicks:2, fieldValue:'完成-42'`，`budgetExceeded:false`；调试入口与探针在验证后已移除/关闭。
-- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（70 项单元/契约全过 + 31 无头 UI 检查 + 包卫生）
+46. **复杂任务只在前台快答里硬扛，不会自动续接 DSH Agent**：v0.5.33 增加自动升级闭环：`act` 的预算耗尽/轮次耗尽/模型明确交接均返回 `handoff:true`、`handoffRecommended:true` 和 `handoffReason` 并保留 `executed` 步骤；遇到 `max-tokens`、`unsupported-action`、`desktop-unavailable`、桌面/AX 动作失败等错误时 host `error` 事件同样带 `executed` 与 `handoff:true`；手动按钮与语音自动交接都把「原任务 + 已尝试/已完成步骤 + 完整领航提示词」发给当前 DSH 会话继续，避免重复已成功动作。UI 夹具新增复杂语音自动交接测试（32 项 UI 全过）。
+- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（70 项单元/契约全过 + 32 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
 - [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致
