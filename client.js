@@ -2470,6 +2470,8 @@ function WhaleSkydive(props) {
             setPilotText(acc);
           } else if (event.type === "action") {
             setPilotAction(`正在执行本机秒办${event.total > 1 ? ` (${event.index}/${event.total})` : ""}：${event.utterance}…`);
+          } else if (event.type === "desktop-action") {
+            setPilotAction(`正在执行桌面动作${event.total > 1 ? ` (${event.index}/${event.total})` : ""}：${event.description || event.action?.kind || "操作"}…`);
           } else if (event.type === "done") {
             acc = String(event.text || acc);
             setPilotText(acc);
@@ -3676,7 +3678,7 @@ function WhaleSkydive(props) {
             type: "button",
             "data-testid": "skydive-pilot-act",
             disabled: pilotBusy || !pilotDraft.trim(),
-            title: "让 DeepSeek 看屏后直接执行一个本机白名单快捷动作",
+            title: "让 DeepSeek 看屏后直接执行本机快捷动作或原生桌面动作（最多 4 轮）",
             onClick: () => void askPilot("act")
           }, "执行")
         ),

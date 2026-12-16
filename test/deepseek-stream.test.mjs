@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createDeepSeekStreamService, DEEPSEEK_MODEL, DEEPSEEK_PROVIDER, LOCAL_ACTION_TOOL, PILOT_SYSTEM_PROMPT } from '../lib/deepseek-stream.js'
+import { createDeepSeekStreamService, DESKTOP_ACTION_TOOL, DEEPSEEK_MODEL, DEEPSEEK_PROVIDER, LOCAL_ACTION_TOOL, PILOT_SYSTEM_PROMPT } from '../lib/deepseek-stream.js'
 
 test('DeepSeek streaming service calls ctx.llm.stream with compact low-reasoning request and emits deltas', async () => {
   let tick = 0
@@ -244,9 +244,10 @@ test('DeepSeek act loop executes an allowlisted local action then streams a scre
   assert.equal(captures, 2)
   assert.equal(requests.length, 2)
   assert.equal(requests[0].tools[0].name, LOCAL_ACTION_TOOL.name)
-  assert.equal(requests[1].tools, undefined)
-  assert.match(requests[1].system, /汇报动作结果/)
-  assert.match(requests[1].messages[0].content[0].text, /已执行本机动作：\n- 打开计算器 → 秒开 计算器 啦～/)
+  assert.equal(requests[0].tools[1].name, DESKTOP_ACTION_TOOL.name)
+  assert.deepEqual(requests[1].tools, [LOCAL_ACTION_TOOL, DESKTOP_ACTION_TOOL])
+  assert.match(requests[1].system, /skydive_desktop_action/)
+  assert.match(requests[1].messages[0].content[0].text, /已执行步骤：\n1\. 打开计算器 → 秒开 计算器 啦～/)
   assert.deepEqual(requests[1].messages[0].content[1], { type: 'image', attachment: ref })
 })
 
@@ -337,8 +338,8 @@ test('DeepSeek act loop validates and executes a batch of up to four local actio
     { utterance: '打开桌面', result: '秒开 桌面 啦～' },
   ])
   assert.deepEqual(result.action, result.actions[0])
-  assert.match(requests[1].messages[0].content[0].text, /- 静音 → 已静音～\n- 打开桌面 → 秒开 桌面 啦～/)
-  assert.deepEqual(requests[0].tools, [LOCAL_ACTION_TOOL])
+  assert.match(requests[1].messages[0].content[0].text, /已执行步骤：\n1\. 静音 → 已静音～\n2\. 打开桌面 → 秒开 桌面 啦～/)
+  assert.deepEqual(requests[0].tools, [LOCAL_ACTION_TOOL, DESKTOP_ACTION_TOOL])
   assert.equal(requests[0].tools[0].parameters.properties.utterances.maxItems, 4)
 
   const limited = createDeepSeekStreamService({
@@ -360,4 +361,122 @@ test('DeepSeek act loop validates and executes a batch of up to four local actio
   assert.equal(rejected.ok, false)
   assert.equal(rejected.code, 'too-many-actions')
   assert.equal(ran, 0)
+})
+
+test('DeepSeek act loop executes native desktop actions across multiple screenshot rounds', async () => {
+  const requests = []
+  const llm = {
+    stream(options) {
+      requests.push(options)
+      if (requests.length === 1) {
+        return (async function* () {
+          yield { type: 'tool-call-delta', index: 0, id: 'click-1', name: DESKTOP_ACTION_TOOL.name, argumentsDelta: '{"kind":"click","x":100,"y":200}' }
+          yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        })()
+      }
+      if (requests.length === 2) {
+        return (async function* () {
+          yield { type: 'tool-call-delta', index: 0, id: 'type-1', name: DESKTOP_ACTION_TOOL.name, argumentsDelta: '{"kind":"type","text":"你好"}' }
+          yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        })()
+      }
+      return (async function* () {
+        yield { type: 'text-delta', index: 0, text: '已点击并输入。' }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })()
+    },
+  }
+  let captures = 0
+  const ref = { id: 'att-screen', mediaType: 'image/jpeg' }
+  const desktopCalls = []
+  const events = []
+  const service = createDeepSeekStreamService({
+    llm,
+    capture: {
+      capture: async () => ({
+        buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]), mediaType: 'image/jpeg', width: 1440, height: 900, bytes: 4, capturedAt: ++captures,
+      }),
+    },
+    getAttachments: () => ({ saveImage: async () => ref }),
+  })
+  const result = await service.act('点击按钮并输入你好', {
+    withScreen: true,
+    onEvent: event => events.push(event),
+    desktopRunner: async action => {
+      desktopCalls.push(action)
+      return { ok: true, message: action.kind === 'click' ? '已点击' : '已输入' }
+    },
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.kind, 'action')
+  assert.equal(result.text, '已点击并输入。')
+  assert.deepEqual(desktopCalls, [{ kind: 'click', x: 100, y: 200 }, { kind: 'type', text: '你好' }])
+  assert.deepEqual(events, [
+    { type: 'desktop-action', index: 1, total: 1, action: { kind: 'click', x: 100, y: 200 }, description: '左键点击 (100, 200)' },
+    { type: 'desktop-action', index: 2, total: 1, action: { kind: 'type', text: '你好' }, description: '输入文字「你好」' },
+  ])
+  assert.deepEqual(result.actions, [
+    { utterance: '左键点击 (100, 200)', result: '已点击' },
+    { utterance: '输入文字「你好」', result: '已输入' },
+  ])
+  assert.equal(result.executed[1].type, 'desktop')
+  assert.equal(result.executed[1].index, 2)
+  assert.equal(captures, 3)
+  assert.equal(result.screen.capturedAt, 3)
+  assert.equal(requests.length, 3)
+  for (const request of requests) {
+    assert.deepEqual(request.tools, [LOCAL_ACTION_TOOL, DESKTOP_ACTION_TOOL])
+    assert.deepEqual(request.messages[0].content[1], { type: 'image', attachment: ref })
+  }
+  assert.match(requests[1].messages[0].content[0].text, /已执行步骤：\n1\. 左键点击 \(100, 200\) → 已点击/)
+  assert.match(requests[2].messages[0].content[0].text, /2\. 输入文字「你好」 → 已输入/)
+
+  const fallbackEvents = []
+  const fallbackDeltas = []
+  const cappedService = createDeepSeekStreamService({
+    llm: {
+      stream() {
+        return (async function* () {
+          yield { type: 'tool-call-delta', index: 0, id: 'click-2', name: DESKTOP_ACTION_TOOL.name, argumentsDelta: '{"kind":"click","x":5,"y":6}' }
+          yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        })()
+      },
+    },
+  })
+  const capped = await cappedService.act('点一下', {
+    withScreen: false,
+    maxRounds: 1,
+    onEvent: event => fallbackEvents.push(event),
+    onDelta: delta => fallbackDeltas.push(delta),
+    desktopRunner: async () => ({ ok: true, message: '已点击' }),
+  })
+  assert.equal(capped.ok, true)
+  assert.equal(capped.text, '已执行：左键点击 (5, 6) → 已点击')
+  assert.equal(fallbackDeltas.length, 1)
+  assert.equal(fallbackEvents.length, 1)
+})
+
+test('DeepSeek act loop rejects disallowed desktop actions before executing any action in the round', async () => {
+  const llm = {
+    stream() {
+      return (async function* () {
+        yield { type: 'tool-call-delta', index: 0, id: 'local-1', name: LOCAL_ACTION_TOOL.name, argumentsDelta: '{"utterance":"静音"}' }
+        yield { type: 'tool-call-delta', index: 1, id: 'desk-1', name: DESKTOP_ACTION_TOOL.name, argumentsDelta: '{"kind":"key","keyCode":12,"modifiers":["cmd"]}' }
+        yield { type: 'finish', reason: { kind: 'tool-calls' } }
+      })()
+    },
+  }
+  let localRuns = 0
+  let desktopRuns = 0
+  const result = await createDeepSeekStreamService({ llm }).act('静音并退出应用', {
+    withScreen: false,
+    quickParser: () => ({ kind: 'set-muted', message: '已静音～' }),
+    quickRunner: async () => { localRuns++; return { ok: true, message: '已静音～' } },
+    desktopRunner: async () => { desktopRuns++; return { ok: true, message: 'done' } },
+  })
+  assert.equal(result.ok, false)
+  assert.equal(result.code, 'invalid-desktop-action')
+  assert.equal(localRuns, 0)
+  assert.equal(desktopRuns, 0)
+  assert.deepEqual(result.executed, [])
 })
