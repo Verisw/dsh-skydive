@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#compatibility--limits)
-[![Tests](https://img.shields.io/badge/tests-68%20unit%20%2B%2031%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/tests-70%20unit%20%2B%2031%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
 **[简体中文](README.md) · [Latest release](https://github.com/Verisw/dsh-skydive/releases/latest) · [Testing](docs/TESTING.md) · [Assets](docs/ASSETS.md)**
 
@@ -242,7 +242,7 @@ SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui   # update docs/screenshot.png
 npm run verify      # build + unit + package hygiene + UI fixture
 ```
 
-Baseline (v0.5.31): **68 unit/contract tests + 31 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
+Baseline (v0.5.32): **70 unit/contract tests + 31 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
 
 ## Project layout
 

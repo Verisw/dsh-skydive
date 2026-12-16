@@ -380,6 +380,7 @@ case "press":
     let wantedTitle = args[1]
     let wantedRole = args.count > 2 ? args[2] : ""
     let wantedIdentifier = args.count > 3 ? args[3] : ""
+    let pressCount = args.count > 4 ? max(1, min(3, Int(args[4]) ?? 1)) : 1
     guard !wantedTitle.isEmpty || !wantedIdentifier.isEmpty else {
         fail("invalid-argument", "press 至少需要 title 或 identifier")
     }
@@ -424,9 +425,12 @@ case "press":
     guard let action = ["AXPress", "AXConfirm", "AXOpen"].first(where: { actionNames.contains($0) }) else {
         fail("ax-action-unavailable", "该控件不支持 AXPress/AXConfirm/AXOpen；支持的动作：\(actionNames.joined(separator: ","))")
     }
-    let status = AXUIElementPerformAction(element, action as CFString)
-    guard status == .success else {
-        fail("ax-action-failed", "AX 动作执行失败（\(status.rawValue)）")
+    for index in 0..<pressCount {
+        let status = AXUIElementPerformAction(element, action as CFString)
+        guard status == .success else {
+            fail("ax-action-failed", "AX 动作执行失败（\(status.rawValue)）")
+        }
+        if index + 1 < pressCount { usleep(60000) }
     }
     emit([
         "ok": true,
@@ -435,6 +439,7 @@ case "press":
         "role": matchedRole,
         "identifier": matchedIdentifier,
         "action": action,
+        "count": pressCount,
     ])
 
 case "windows":

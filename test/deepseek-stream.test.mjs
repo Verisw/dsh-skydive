@@ -830,3 +830,70 @@ test('DeepSeek desktop tool supports AX press and located scroll with strict val
   assert.equal(invalid.code, 'invalid-desktop-action')
   assert.equal(desktopRuns, 0)
 })
+
+test('DeepSeek deducts duplicate desktop calls in one round and validates press count', async () => {
+  let requests = 0
+  const runs = []
+  const service = createDeepSeekStreamService({
+    llm: {
+      stream() {
+        requests += 1
+        if (requests === 1) {
+          return (async function* () {
+            yield { type: 'tool-call-delta', index: 0, id: 'c1', name: DESKTOP_ACTION_TOOL.name, argumentsDelta: '{"kind":"type","text":"完成-42"}' }
+            yield { type: 'tool-call-delta', index: 1, id: 'c2', name: DESKTOP_ACTION_TOOL.name, argumentsDelta: '{"kind":"type","text":"完成-42"}' }
+            yield { type: 'tool-call-delta', index: 2, id: 'c3', name: DESKTOP_ACTION_TOOL.name, argumentsDelta: '{"kind":"press","title":"任务按钮","role":"AXButton","count":2}' }
+            yield { type: 'finish', reason: { kind: 'tool-calls' } }
+          })()
+        }
+        return (async function* () {
+          yield { type: 'text-delta', index: 0, text: '完成。' }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+        })()
+      },
+    },
+  })
+  const result = await service.act('完成任务', {
+    withScreen: false,
+    desktopRunner: async action => { runs.push(action); return { ok: true, message: '完成' } },
+  })
+  assert.equal(result.ok, true)
+  assert.equal(runs.length, 2, 'identical duplicate desktop action is dropped before execution')
+  assert.deepEqual(runs[0], { kind: 'type', text: '完成-42' })
+  assert.equal(runs[1].kind, 'press')
+  assert.equal(runs[1].count, 2)
+  assert.equal(result.executed.length, 2)
+
+  let badRuns = 0
+  const badService = createDeepSeekStreamService({
+    llm: {
+      stream() {
+        return (async function* () {
+          yield { type: 'tool-call-delta', index: 0, id: 'c4', name: DESKTOP_ACTION_TOOL.name, argumentsDelta: '{"kind":"press","title":"发送","count":4}' }
+          yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        })()
+      },
+    },
+  })
+  const bad = await badService.act('按四次', { withScreen: false, desktopRunner: async () => { badRuns += 1; return { ok: true } } })
+  assert.equal(bad.ok, false)
+  assert.equal(bad.code, 'invalid-desktop-action')
+  assert.equal(badRuns, 0)
+})
+
+test('DeepSeek stream reports max-tokens when reasoning consumes the whole output budget', async () => {
+  const service = createDeepSeekStreamService({
+    llm: {
+      stream() {
+        return (async function* () {
+          yield { type: 'reasoning-delta', index: 0, text: 'thinking without emitting visible text' }
+          yield { type: 'finish', reason: { kind: 'max-tokens' } }
+        })()
+      },
+    },
+  })
+  const result = await service.stream('复杂任务')
+  assert.equal(result.ok, false)
+  assert.equal(result.code, 'max-tokens')
+  assert.match(result.message, /最大输出 token/)
+})

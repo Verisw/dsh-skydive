@@ -31,9 +31,11 @@ test('native input wrapper validates arguments and invokes the helper as an argu
   await scrollPointer({ deltaY: 120, deltaX: 0, x: 100, y: 200 }, { execImpl, binaryPath })
   assert.deepEqual(calls.at(-1).args, ['scroll', '120', '0', '100', '200'])
   await pressElement({ title: '发送', role: 'AXButton' }, { execImpl, binaryPath })
-  assert.deepEqual(calls.at(-1).args, ['press', '发送', 'AXButton', ''])
+  assert.deepEqual(calls.at(-1).args, ['press', '发送', 'AXButton', '', '1'])
   await executeDesktopAction({ kind: 'press', title: '发送', identifier: 'send-btn' }, { execImpl, binaryPath })
-  assert.deepEqual(calls.at(-1).args, ['press', '发送', '', 'send-btn'])
+  assert.deepEqual(calls.at(-1).args, ['press', '发送', '', 'send-btn', '1'])
+  await pressElement({ title: '任务按钮', role: 'AXButton', count: 2 }, { execImpl, binaryPath })
+  assert.deepEqual(calls.at(-1).args, ['press', '任务按钮', 'AXButton', '', '2'])
 
   await pressKey({ keyCode: 36, modifiers: ['cmd', 'shift'] }, { execImpl, binaryPath })
   assert.deepEqual(calls.at(-1).args, ['key', '36', 'cmd', 'shift'])
@@ -75,6 +77,7 @@ test('native input wrapper rejects invalid or dangerous arguments before executi
     await scrollPointer({ deltaY: 120, deltaX: 0, x: 100, y: -1 }, options),
     await pressElement({}, options),
     await pressElement({ title: 'a\u0000b' }, options),
+    await pressElement({ title: '发送', count: 4 }, options),
   ]) {
     assert.equal(result.ok, false)
     assert.equal(result.code, 'invalid-argument')
