@@ -5,7 +5,7 @@ import path from 'node:path'
 import { mkdtemp, rm } from 'node:fs/promises'
 import {
   accessibilityTree, clickAt, dragPointer, ensureInputBinary, executeDesktopAction, frontmostState,
-  moveMouse, pressKey, runningApps, runInput, scrollPointer, typeText,
+  moveMouse, pressElement, pressKey, runningApps, runInput, scrollPointer, typeText,
 } from '../lib/native-input.js'
 
 test('native input wrapper validates arguments and invokes the helper as an argument array', async () => {
@@ -28,6 +28,12 @@ test('native input wrapper validates arguments and invokes the helper as an argu
 
   await scrollPointer({ deltaY: -120, deltaX: 4 }, { execImpl, binaryPath })
   assert.deepEqual(calls.at(-1).args, ['scroll', '-120', '4'])
+  await scrollPointer({ deltaY: 120, deltaX: 0, x: 100, y: 200 }, { execImpl, binaryPath })
+  assert.deepEqual(calls.at(-1).args, ['scroll', '120', '0', '100', '200'])
+  await pressElement({ title: '发送', role: 'AXButton' }, { execImpl, binaryPath })
+  assert.deepEqual(calls.at(-1).args, ['press', '发送', 'AXButton', ''])
+  await executeDesktopAction({ kind: 'press', title: '发送', identifier: 'send-btn' }, { execImpl, binaryPath })
+  assert.deepEqual(calls.at(-1).args, ['press', '发送', '', 'send-btn'])
 
   await pressKey({ keyCode: 36, modifiers: ['cmd', 'shift'] }, { execImpl, binaryPath })
   assert.deepEqual(calls.at(-1).args, ['key', '36', 'cmd', 'shift'])
@@ -65,6 +71,10 @@ test('native input wrapper rejects invalid or dangerous arguments before executi
     await runInput(['state', 42], options),
     await accessibilityTree({ maxNodes: 5, maxDepth: 4 }, options),
     await accessibilityTree({ maxNodes: 80, maxDepth: 9 }, options),
+    await scrollPointer({ deltaY: 120, deltaX: 0, x: 100 }, options),
+    await scrollPointer({ deltaY: 120, deltaX: 0, x: 100, y: -1 }, options),
+    await pressElement({}, options),
+    await pressElement({ title: 'a\u0000b' }, options),
   ]) {
     assert.equal(result.ok, false)
     assert.equal(result.code, 'invalid-argument')

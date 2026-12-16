@@ -774,3 +774,59 @@ test('DeepSeek pilot conversation memory carries prior turns, stays bounded, rec
   assert.equal(actService.history()[0].content, '静音')
   assert.match(actService.history()[1].content, /已执行：静音/)
 })
+
+test('DeepSeek desktop tool supports AX press and located scroll with strict validation', async () => {
+  let requests = 0
+  const actions = []
+  const service = createDeepSeekStreamService({
+    llm: {
+      stream() {
+        requests += 1
+        if (requests === 1) {
+          return (async function* () {
+            yield { type: 'tool-call-delta', index: 0, id: 'call-1', name: DESKTOP_ACTION_TOOL.name, argumentsDelta: '{"kind":"press","title":"发送","role":"AXButton"}' }
+            yield { type: 'tool-call-delta', index: 1, id: 'call-2', name: DESKTOP_ACTION_TOOL.name, argumentsDelta: '{"kind":"scroll","deltaY":120,"deltaX":0,"x":100,"y":200}' }
+            yield { type: 'finish', reason: { kind: 'tool-calls' } }
+          })()
+        }
+        return (async function* () {
+          yield { type: 'text-delta', index: 0, text: '已完成。' }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+        })()
+      },
+    },
+  })
+  const result = await service.act('点击发送并滚动', {
+    withScreen: false,
+    desktopRunner: async action => {
+      actions.push(action)
+      return { ok: true, message: '完成' }
+    },
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.kind, 'action')
+  assert.equal(actions.length, 2)
+  assert.deepEqual(actions[0], { kind: 'press', title: '发送', role: 'AXButton' })
+  assert.deepEqual(actions[1], { kind: 'scroll', deltaY: 120, deltaX: 0, x: 100, y: 200 })
+  assert.match(result.executed[0].utterance, /AX 触发 Button「发送」/)
+  assert.match(result.executed[1].utterance, /滚动 120/)
+
+  let desktopRuns = 0
+  const invalidService = createDeepSeekStreamService({
+    llm: {
+      stream() {
+        return (async function* () {
+          yield { type: 'tool-call-delta', index: 0, id: 'call-3', name: DESKTOP_ACTION_TOOL.name, argumentsDelta: '{"kind":"press"}' }
+          yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        })()
+      },
+    },
+  })
+  const invalid = await invalidService.act('触发空控件', {
+    withScreen: false,
+    desktopRunner: async () => { desktopRuns += 1; return { ok: true } },
+  })
+  assert.equal(invalid.ok, false)
+  assert.equal(invalid.code, 'invalid-desktop-action')
+  assert.equal(desktopRuns, 0)
+})

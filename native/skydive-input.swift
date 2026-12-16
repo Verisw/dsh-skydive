@@ -199,12 +199,14 @@ case "scroll":
     let deltaY = intArg(args, 1, "deltaY")
     let deltaX = args.count > 2 ? intArg(args, 2, "deltaX") : 0
     if let event = CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .hidSystemState), units: .pixel, wheelCount: 2, wheel1: Int32(deltaY), wheel2: Int32(deltaX), wheel3: 0) {
-        if let cursor = CGEvent(source: nil)?.location {
+        if args.count > 4, let x = Double(args[3]), let y = Double(args[4]), x.isFinite, y.isFinite {
+            event.location = CGPoint(x: x, y: y)
+        } else if let cursor = CGEvent(source: nil)?.location {
             event.location = cursor
         }
         event.post(tap: .cghidEventTap)
     }
-    emit(["ok": true, "command": "scroll", "deltaY": deltaY, "deltaX": deltaX])
+    emit(["ok": true, "command": "scroll", "deltaY": deltaY, "deltaX": deltaX, "located": args.count > 4])
 
 case "key":
     requirePostAccess()
@@ -369,6 +371,71 @@ case "type":
         fail("input-failed", "当前焦点控件没有接收输入文本（AX 写入与粘贴回读均未生效）")
     }
     emit(["ok": true, "command": "type", "length": text.count, "method": "pasteboard-paste", "verified": verifiedByReadback, "pasteboard": wrotePasteboard, "axFocused": axFocusedFound, "axSet": axSetStatus])
+
+case "press":
+    guard AXIsProcessTrusted() else {
+        fail("accessibility-required", "需要辅助功能权限才能执行 AX 控件动作")
+    }
+    guard args.count > 1 else { fail("invalid-argument", "press 需要 title 或 identifier") }
+    let wantedTitle = args[1]
+    let wantedRole = args.count > 2 ? args[2] : ""
+    let wantedIdentifier = args.count > 3 ? args[3] : ""
+    guard !wantedTitle.isEmpty || !wantedIdentifier.isEmpty else {
+        fail("invalid-argument", "press 至少需要 title 或 identifier")
+    }
+    let frontPid = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+    guard frontPid > 0 else { fail("state-unavailable", "没有前台应用") }
+    let axApp = AXUIElementCreateApplication(frontPid)
+    var queue: [AXUIElement] = [axApp]
+    var visited = 0
+    var matches: [AXUIElement] = []
+    while !queue.isEmpty && visited < 800 && matches.count < 2 {
+        let candidate = queue.removeFirst()
+        visited += 1
+        let role = axString(candidate, kAXRoleAttribute) ?? ""
+        let title = axString(candidate, kAXTitleAttribute) ?? ""
+        let description = axString(candidate, kAXDescriptionAttribute) ?? ""
+        let identifier = axString(candidate, kAXIdentifierAttribute) ?? ""
+        let titleMatches = wantedTitle.isEmpty || title == wantedTitle || description == wantedTitle
+        let roleMatches = wantedRole.isEmpty || role == wantedRole || role == "AX\(wantedRole)"
+        let identifierMatches = wantedIdentifier.isEmpty || identifier == wantedIdentifier
+        if titleMatches && roleMatches && identifierMatches {
+            matches.append(candidate)
+            continue
+        }
+        let children = axChildren(candidate)
+        if visited + queue.count + children.count < 1600 {
+            queue.append(contentsOf: children)
+        }
+    }
+    if matches.isEmpty {
+        fail("element-not-found", "未找到匹配控件（title=\(wantedTitle), role=\(wantedRole), identifier=\(wantedIdentifier)）")
+    }
+    if matches.count > 1 {
+        fail("ambiguous-element", "找到多个匹配控件，请补充 role/identifier 或改用坐标点击")
+    }
+    let element = matches[0]
+    let matchedRole = axString(element, kAXRoleAttribute) ?? ""
+    let matchedTitle = axString(element, kAXTitleAttribute) ?? ""
+    let matchedIdentifier = axString(element, kAXIdentifierAttribute) ?? ""
+    var actionNamesRef: CFArray?
+    _ = AXUIElementCopyActionNames(element, &actionNamesRef)
+    let actionNames = (actionNamesRef as? [String]) ?? []
+    guard let action = ["AXPress", "AXConfirm", "AXOpen"].first(where: { actionNames.contains($0) }) else {
+        fail("ax-action-unavailable", "该控件不支持 AXPress/AXConfirm/AXOpen；支持的动作：\(actionNames.joined(separator: ","))")
+    }
+    let status = AXUIElementPerformAction(element, action as CFString)
+    guard status == .success else {
+        fail("ax-action-failed", "AX 动作执行失败（\(status.rawValue)）")
+    }
+    emit([
+        "ok": true,
+        "command": "press",
+        "title": matchedTitle,
+        "role": matchedRole,
+        "identifier": matchedIdentifier,
+        "action": action,
+    ])
 
 case "windows":
     // Read-only window list for local state cards; needs no AX permission for app names.

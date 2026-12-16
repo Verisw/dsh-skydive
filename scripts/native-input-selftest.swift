@@ -99,6 +99,8 @@ final class ProbeDelegate: NSObject, NSApplicationDelegate {
             let (bx, by) = self.cgPoint(for: self.button)
             let clickButton = self.runHelper(["click", String(bx), String(by), "left", "1"])
             usleep(280_000)
+            let pressButton = self.runHelper(["press", "Probe Click", "AXButton"])
+            usleep(280_000)
             let (fx, fy) = self.cgPoint(for: self.field)
             let clickField = self.runHelper(["click", String(fx), String(fy), "left", "1"])
             usleep(220_000)
@@ -115,7 +117,7 @@ final class ProbeDelegate: NSObject, NSApplicationDelegate {
             usleep(280_000)
             let moveOut = self.runHelper(["move", String(cx), String(cy)])
             usleep(320_000)
-            let scrollOut = self.runHelper(["scroll", "120", "0"])
+            let scrollOut = self.runHelper(["scroll", "120", "0", String(cx), String(cy)])
             usleep(220_000)
             _ = self.runHelper(["scroll", "120", "0"])
             usleep(360_000)
@@ -135,7 +137,7 @@ final class ProbeDelegate: NSObject, NSApplicationDelegate {
                     "monitorScrollEvents": self.monitorScrollEvents,
                     "lastScrollY": Double(lastScrollY),
                 ]
-                let ok = self.clicks >= 1
+                let ok = self.clicks >= 2
                     && value.contains("Skydive-测试-42")
                     && clipboardRestored
                     && self.canvas.rightDowns >= 1
@@ -151,6 +153,7 @@ final class ProbeDelegate: NSObject, NSApplicationDelegate {
                     "clipboardRestored": clipboardRestored,
                     "canvas": canvasResult,
                     "clickButton": clickButton.trimmingCharacters(in: .whitespacesAndNewlines),
+                    "pressButton": pressButton.trimmingCharacters(in: .whitespacesAndNewlines),
                     "clickField": clickField.trimmingCharacters(in: .whitespacesAndNewlines),
                     "type": typeOut.trimmingCharacters(in: .whitespacesAndNewlines),
                     "rightClick": rightOut.trimmingCharacters(in: .whitespacesAndNewlines),
