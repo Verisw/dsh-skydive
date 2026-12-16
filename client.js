@@ -1799,6 +1799,7 @@ var STYLES = `
 .sd-cua-speed .sd-check { margin-top: 0; }
 .sd-pilot { margin: 9px 13px 0; padding: 11px 12px 10px; border-radius: 17px; border: 1px solid rgba(132, 207, 255, .2); background: rgba(3, 11, 28, .48); animation: sd-settings-in .18s ease; display: flex; flex-direction: column; gap: 7px; }
 .sd-pilot-meta { font-size: 10px; color: #7892b8; line-height: 1.5; }
+.sd-pilot-stats { font-size: 9.5px; color: #6f86a8; line-height: 1.5; }
 .sd-pilot-output { white-space: pre-wrap; word-break: break-word; font-size: 12px; line-height: 1.65; color: #e6f7ff; background: rgba(12, 27, 55, .55); border: 1px solid rgba(127, 201, 255, .16); border-radius: 10px; padding: 8px 10px; min-height: 34px; max-height: 150px; overflow-y: auto; }
 .sd-pilot-row { display: flex; gap: 7px; align-items: flex-end; }
 .sd-pilot-row textarea { flex: 1; min-height: 38px; max-height: 90px; resize: vertical; border-radius: 10px; border: 1px solid rgba(127, 201, 255, .19); background: rgba(4, 14, 34, .74); color: #e1f2ff; padding: 6px 8px; outline: none; font-size: 11.5px; line-height: 1.5; }
@@ -1921,6 +1922,7 @@ function WhaleSkydive(props) {
   const [pilotText, setPilotText] = (0, import_react.useState)("");
   const [pilotError, setPilotError] = (0, import_react.useState)("");
   const [pilotMeta, setPilotMeta] = (0, import_react.useState)(null);
+  const [pilotStats, setPilotStats] = (0, import_react.useState)(null);
   const [pilotWithScreen, setPilotWithScreen] = (0, import_react.useState)(true);
   const [pilotAction, setPilotAction] = (0, import_react.useState)("");
   const [pilotDevice, setPilotDevice] = (0, import_react.useState)(null);
@@ -2438,6 +2440,18 @@ function WhaleSkydive(props) {
       setHistoryLoading(false);
     }
   }, []);
+  const refreshPilotStats = (0, import_react.useCallback)(async () => {
+    try {
+      const response = await fetch("/api/skydive/pilot/stream");
+      if (!response.ok) return;
+      const data = await safeJson(response);
+      if (data?.last?.stats) setPilotStats(data.last.stats);
+    } catch {
+    }
+  }, []);
+  (0, import_react.useEffect)(() => {
+    if (showPilot) void refreshPilotStats();
+  }, [showPilot, refreshPilotStats]);
   const askPilot = (0, import_react.useCallback)(async (mode = "answer", options = {}) => {
     if (pilotBusyRef.current) {
       pilotAbortRef.current?.abort();
@@ -2522,12 +2536,13 @@ function WhaleSkydive(props) {
       pilotBusyRef.current = false;
       pilotAbortRef.current = null;
       setPilotBusy(false);
+      void refreshPilotStats();
     }
     if (options.autoSpeak && finalForSpeech && typeof pilotSpeakRef.current === "function") {
       void pilotSpeakRef.current(finalForSpeech);
     }
     return finalForSpeech;
-  }, [pilotDraft, pilotWithScreen, say]);
+  }, [pilotDraft, pilotWithScreen, say, refreshPilotStats]);
   pilotAskRef.current = askPilot;
   const openAccessibilitySettings = (0, import_react.useCallback)(async () => {
     try {
@@ -3868,6 +3883,11 @@ function WhaleSkydive(props) {
           "div",
           { className: "sd-pilot-meta", "data-testid": "skydive-pilot-meta" },
           pilotMeta ? `${pilotMeta.model || "deepseek-flash"} · 推理 ${pilotMeta.reasoningEffort || "low"} · 首字 ${pilotMeta.firstTokenMs ?? "…"}ms · 完成 ${pilotMeta.elapsedMs ?? "…"}ms${pilotMeta.usage?.outputTokens !== void 0 ? ` · ${pilotMeta.usage.outputTokens} 输出 tokens` : ""}${pilotMeta.screen ? ` · 看屏 ${pilotMeta.screen.width}×${pilotMeta.screen.height}` : ""}` : "直连 ctx.llm.stream（DeepSeek，低推理强度），逐字返回，不经过 DSH Agent 回合。"
+        ),
+        h(
+          "div",
+          { className: "sd-pilot-stats", "data-testid": "skydive-pilot-stats" },
+          pilotStats ? `累计 ${pilotStats.calls ?? 0} 次 · 成功 ${pilotStats.ok ?? 0} · 错误 ${pilotStats.errors ?? 0} · 平均首字 ${pilotStats.avgFirstTokenMs ?? "…"}ms${pilotStats.inputTokens !== void 0 || pilotStats.outputTokens !== void 0 ? ` · 输入 ${pilotStats.inputTokens ?? 0} / 输出 ${pilotStats.outputTokens ?? 0} tokens` : ""}${pilotStats.capture ? ` · 截图缓存 ${pilotStats.capture.cacheHits ?? 0}/${pilotStats.capture.captures ?? 0}` : ""}${pilotStats.lastError ? ` · 最近错误 ${pilotStats.lastError.code || "failed"}` : ""}` : "累计遥测加载中…"
         ),
         pilotDevice ? h(
           "div",

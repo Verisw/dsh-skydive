@@ -107,9 +107,11 @@ final class ProbeDelegate: NSObject, NSApplicationDelegate {
             let dragOut = self.runHelper(["drag", String(fromX), String(fromY), String(toX), String(toY), "320"])
             usleep(280_000)
             let moveOut = self.runHelper(["move", String(cx), String(cy)])
-            usleep(140_000)
+            usleep(320_000)
             let scrollOut = self.runHelper(["scroll", "120", "0"])
-            usleep(300_000)
+            usleep(220_000)
+            _ = self.runHelper(["scroll", "120", "0"])
+            usleep(360_000)
             DispatchQueue.main.async {
                 let value = self.field.stringValue
                 let clipboard = NSPasteboard.general.string(forType: .string) ?? ""
