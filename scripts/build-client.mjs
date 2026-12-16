@@ -16,6 +16,7 @@ const result = await build({
   platform: 'browser',
   target: ['es2020'],
   external: ['react', 'react-dom'],
+  loader: { '.jpg': 'dataurl', '.jpeg': 'dataurl', '.png': 'dataurl' },
   jsxFactory: 'h',
   jsxFragment: 'React.Fragment',
   legalComments: 'none',

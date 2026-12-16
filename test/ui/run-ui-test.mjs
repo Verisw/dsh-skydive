@@ -34,6 +34,7 @@ async function buildFixture() {
     format: 'iife',
     platform: 'browser',
     target: ['es2020'],
+    loader: { '.jpg': 'dataurl', '.jpeg': 'dataurl', '.png': 'dataurl' },
     jsxFactory: 'h',
     jsxFragment: 'React.Fragment',
     define: { 'process.env.NODE_ENV': '"production"' },
@@ -151,8 +152,12 @@ async function main() {
     assert.match(await pill.innerText(), /鲸鱼娘领航/)
     assert.match(await pill.innerText(), /Skydive/)
     assert.equal(await pill.evaluate(el => el.classList.contains('sd-pill')), true)
-    assert.equal(await page.locator('[data-testid="skydive-avatar-pill"] .sd-pilot-art .sd-tail').count(), 1)
-    assert.equal(await page.locator('.sd-pill-avatar img').count(), 0)
+    await page.waitForFunction(() => {
+      const img = document.querySelector('[data-testid="skydive-avatar-pill"] .sd-avatar-img')
+      return Boolean(img && img.complete && img.naturalWidth > 0)
+    }, null, { timeout: 5000 })
+    assert.match(await page.locator('[data-testid="skydive-avatar-pill"] .sd-avatar-img').getAttribute('src'), /^data:image\/jpeg;base64,/)
+    assert.equal(await page.locator('.sd-pill-avatar img').count(), 1)
     await page.screenshot({ path: path.join(artifacts, 'collapsed.png') })
     pass('collapsed whale-girl pill is visible and labelled')
 
@@ -162,12 +167,16 @@ async function main() {
     const box = await card.boundingBox()
     assert.ok(box && box.width >= 680 && box.width <= 780, `unexpected card width ${box?.width}`)
     assert.ok(box.height < 900, `card taller than viewport: ${box.height}`)
-    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-pilot-art .sd-tail').count(), 1)
-    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-pilot-art .sd-wheel').count(), 1)
-    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] img').count(), 0)
+    await page.waitForFunction(() => {
+      const img = document.querySelector('[data-testid="skydive-avatar-hero"] .sd-avatar-img')
+      return Boolean(img && img.complete && img.naturalWidth > 0)
+    }, null, { timeout: 5000 })
+    assert.match(await page.locator('[data-testid="skydive-avatar-hero"] .sd-avatar-img').getAttribute('src'), /^data:image\/jpeg;base64,/)
+    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-avatar-img').getAttribute('alt'), '小澜 · 鲸鱼领航员')
+    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-pilot-art').count(), 0)
     assert.match(await page.locator('.sd-brand-title').innerText(), /Skydive/)
     assert.match(await page.locator('.sd-bubble').innerText(), /船长/)
-    pass('expanded whale HUD renders the bundled original navigator SVG, speech bubble and brand')
+    pass('expanded HUD loads the bundled whale-navigator portrait, speech bubble and brand')
 
     await page.waitForFunction(() => {
       const img = document.querySelector('.sd-preview img')
@@ -377,10 +386,15 @@ async function main() {
     assert.ok(storedPosition && storedPosition.includes('x'), 'position was not persisted')
     pass('dragging the whale card moves it and persists its position')
 
-    // The avatar is original inline vector art: no third-party character image is requested.
+    // Our bundled raster portrait is primary; the original inline SVG is the missing-image fallback.
     const avatarResourceRequests = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name).filter(name => /dsh-whale|DSniang/i.test(name)))
     assert.deepEqual(avatarResourceRequests, [])
-    pass('avatar is original inline SVG with no third-party widget asset request')
+    await page.evaluate(() => {
+      document.querySelector('[data-testid="skydive-avatar-hero"] .sd-avatar-img')?.dispatchEvent(new Event('error'))
+    })
+    await page.waitForFunction(() => Boolean(document.querySelector('[data-testid="skydive-avatar-hero"] .sd-avatar-fallback .sd-pilot-art .sd-tail')), null, { timeout: 3000 })
+    assert.equal(await page.locator('[data-testid="skydive-avatar-hero"] .sd-avatar-img').count(), 0)
+    pass('bundled portrait loads without third-party requests and original SVG remains as fallback')
 
     // Global hotkey toggles continuous follow: VAD segments fake speech with no
     // clicks, auto-sends the first utterance and steers with the next, then stops.
@@ -428,6 +442,7 @@ async function main() {
     assert.equal(htmlSource.includes('dangerouslySetInnerHTML'), false)
     assert.equal(htmlSource.includes('/dsh-whale/image.png'), false)
     assert.equal(htmlSource.includes('DSniang'), false)
+    assert.equal(htmlSource.includes('data:image/jpeg;base64,'), true)
     pass('client bundle never renders model text as raw HTML')
 
     assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join('\n')}`)

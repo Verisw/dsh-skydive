@@ -90,7 +90,7 @@ test('routes are owner-only and cover state, config, frame and clear', async () 
   const web = fakeWebServer()
   const runtime = makeRuntime()
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} })
-  assert.equal(web.routes.size, 4)
+  assert.equal(web.routes.size, 5)
 
   const state = await web.call('/api/skydive/state')
   assert.equal(state.statusCode, 200)
@@ -132,6 +132,15 @@ test('routes are owner-only and cover state, config, frame and clear', async () 
   assert.deepEqual([...frame.buffer], [0xff, 0xd8, 0xff, 0xd9])
   assert.equal(runtime.store.snapshot().capture.ok, true)
   assert.equal(runtime.store.snapshot().capture.width, 1920)
+
+  const avatar = await web.call('/api/skydive/avatar')
+  assert.equal(avatar.statusCode, 200)
+  assert.equal(avatar.headers['content-type'], 'image/jpeg')
+  assert.equal(avatar.headers['x-content-type-options'], 'nosniff')
+  assert.match(avatar.headers['cache-control'], /private/)
+  assert.ok(avatar.buffer.length > 20000)
+  assert.deepEqual([...avatar.buffer.subarray(0, 2)], [0xff, 0xd8])
+  assert.equal(web.routes.get('exact:/api/skydive/avatar').auth, 'anonymous')
 
   await web.call('/api/skydive/config', { method: 'POST', body: { captureEnabled: false } })
   const disabled = await web.call('/api/skydive/frame')
@@ -280,7 +289,7 @@ test('hotkey routes expose status and an owner-only SSE event stream', async () 
     subscribe(fn) { listener = fn; return () => { if (listener === fn) listener = null } },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, fakeHotkey)
-  assert.equal(web.routes.size, 6)
+  assert.equal(web.routes.size, 7)
 
   const status = await web.call('/api/skydive/hotkey')
   assert.equal(status.statusCode, 200)

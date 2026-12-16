@@ -6,6 +6,7 @@ import {
   VOICE_MAX_SECONDS_DEFAULT, VOICE_SAMPLE_RATE, voiceLanguageHint,
 } from '../lib/voice-audio.js'
 import { VoiceSegmenter } from '../lib/voice-vad.js'
+import whaleNavigatorUrl from '../assets/whale-navigator.jpg'
 
 const h = React.createElement
 
@@ -791,12 +792,24 @@ function WhaleMascot({ mood = 'idle' }) {
  * repository and never loads or copies third-party widget artwork.
  */
 function WhaleAvatar({ mood = 'idle', variant = 'hero' }) {
+  const [failed, setFailed] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   return h('span', {
-    className: cx('sd-avatar', `sd-avatar-${variant}`, `sd-mood-${mood}`),
+    className: cx('sd-avatar', `sd-avatar-${variant}`, `sd-mood-${mood}`, loaded && 'is-image-ready', failed && 'is-fallback'),
     'data-testid': `skydive-avatar-${variant}`,
   },
   h('span', { className: 'sd-avatar-aura', 'aria-hidden': true }),
-  h(WhaleMascot, { mood }),
+  !failed
+    ? h('img', {
+      className: cx('sd-avatar-img', loaded && 'is-loaded'),
+      src: whaleNavigatorUrl,
+      alt: '小澜 · 鲸鱼领航员',
+      draggable: false,
+      onLoad: () => setLoaded(true),
+      onError: () => setFailed(true),
+    })
+    : h('span', { className: 'sd-avatar-fallback' }, h(WhaleMascot, { mood })),
+  !failed && !loaded ? h('span', { className: 'sd-avatar-loading', 'aria-hidden': true }) : null,
   h('span', { className: 'sd-avatar-pulse', 'aria-hidden': true }),
   h('span', { className: 'sd-avatar-orbit', 'aria-hidden': true }, h('i')),
   h('span', { className: 'sd-avatar-sparkles sd-sparkles', 'aria-hidden': true },
@@ -923,8 +936,9 @@ const STYLES = `
   box-shadow: 0 0 0 2px rgba(86, 157, 255, .28), 0 4px 12px rgba(2, 12, 40, .35);
 }
 .sd-pill-avatar .sd-avatar { width: 100%; height: 100%; }
-.sd-pill-avatar .sd-avatar-aura, .sd-pill-avatar .sd-avatar-pulse, .sd-pill-avatar .sd-avatar-orbit, .sd-pill-avatar .sd-avatar-sparkles { display: none; }
-.sd-pill-avatar .sd-whale { width: 52px; height: 52px; margin-top: 2px; overflow: visible; filter: none; }
+.sd-pill-avatar .sd-avatar-img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 38%; border-radius: 50%; filter: none; }
+.sd-pill-avatar .sd-avatar-aura, .sd-pill-avatar .sd-avatar-pulse, .sd-pill-avatar .sd-avatar-orbit, .sd-pill-avatar .sd-avatar-sparkles, .sd-pill-avatar .sd-avatar-loading { display: none; }
+.sd-pill-avatar .sd-avatar-fallback .sd-whale { width: 50px; height: 50px; margin-top: 3px; overflow: visible; filter: none; }
 .sd-pill-copy { display: flex; flex-direction: column; min-width: 0; }
 .sd-pill-title { font-size: 12.5px; font-weight: 760; letter-spacing: .02em; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .sd-pill-title em { font-style: normal; font-size: 10px; font-weight: 650; color: #80ddff; background: rgba(82, 191, 255, .16); border: 1px solid rgba(113, 212, 255, .22); border-radius: 999px; padding: 1px 6px; }
@@ -995,7 +1009,16 @@ const STYLES = `
   box-shadow: inset 0 0 28px rgba(255, 255, 255, .25), 0 0 28px rgba(87, 167, 255, .25);
 }
 .sd-avatar-aura::after { content: ""; position: absolute; inset: 11px; border-radius: 50%; border: 1px dashed rgba(232, 248, 255, .42); }
-.sd-avatar > .sd-whale { position: relative; z-index: 2; width: 160px; height: 168px; overflow: visible; filter: drop-shadow(0 10px 14px rgba(3, 13, 44, .45)) drop-shadow(0 0 10px rgba(173, 224, 255, .32)); }
+.sd-avatar-img { position: relative; z-index: 2; width: 164px; height: 164px; object-fit: cover; object-position: 50% 42%; border-radius: 50%; pointer-events: none; user-select: none; -webkit-user-drag: none;
+  opacity: 0; transform: translateY(6px) scale(.93);
+  transition: opacity .26s ease, transform .38s cubic-bezier(.2, .9, .3, 1.25);
+  border: 3px solid rgba(226, 246, 255, .78);
+  box-shadow: 0 10px 24px rgba(2, 10, 34, .42), 0 0 24px rgba(121, 200, 255, .36), inset 0 0 12px rgba(255, 255, 255, .25);
+}
+.sd-avatar-img.is-loaded { opacity: 1; transform: translateY(0) scale(1); }
+.sd-avatar-loading { position: absolute; z-index: 2; width: 84px; height: 84px; border-radius: 50%; border: 2px solid rgba(223, 246, 255, .26); border-top-color: rgba(229, 248, 255, .9); animation: sd-spin 1.1s linear infinite; }
+.sd-avatar-fallback { position: relative; z-index: 2; width: 160px; height: 168px; display: grid; place-items: center; }
+.sd-avatar-fallback .sd-whale { width: 158px; height: 168px; overflow: visible; filter: drop-shadow(0 10px 14px rgba(3, 13, 44, .45)) drop-shadow(0 0 10px rgba(173, 224, 255, .32)); }
 .sd-avatar-pulse { position: absolute; z-index: 1; width: 150px; height: 150px; border-radius: 50%; border: 2px solid rgba(255, 163, 220, .78); opacity: 0; pointer-events: none; }
 .sd-avatar-pulse::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 1.5px solid rgba(140, 232, 255, .62); opacity: 0; }
 .sd-avatar-orbit { position: absolute; z-index: 3; width: 164px; height: 164px; top: 2px; left: 1px; border-radius: 50%; border: 1px dashed rgba(137, 233, 255, .52); opacity: 0; pointer-events: none; }
@@ -1005,7 +1028,13 @@ const STYLES = `
 .sd-avatar-sp1 { left: 3px; top: 32px; font-size: 20px; color: #fff0a2; }
 .sd-avatar-sp2 { right: 5px; top: 25px; font-size: 17px; color: #b3f5ff; text-shadow: 0 0 9px rgba(127, 232, 255, .95); }
 .sd-avatar-sp3 { right: 15px; bottom: 20px; font-size: 14px; color: #ffb8e3; text-shadow: 0 0 9px rgba(255, 155, 219, .9); }
+.sd-mood-idle > .sd-avatar-img.is-loaded { animation: sd-avatar-float 4.2s ease-in-out infinite; }
+.sd-mood-working > .sd-avatar-img.is-loaded, .sd-mood-thinking > .sd-avatar-img.is-loaded { animation: sd-avatar-work .95s ease-in-out infinite; }
+.sd-mood-listening > .sd-avatar-img.is-loaded { animation: sd-avatar-listen 1.15s ease-in-out infinite; }
+.sd-mood-done > .sd-avatar-img.is-loaded { animation: sd-avatar-cheer .8s cubic-bezier(.25, 1.3, .4, 1) 1; }
+.sd-mood-paused > .sd-avatar-img { filter: saturate(.66) brightness(.88); transform: translateY(2px) scale(.97); }
 .sd-mood-paused > .sd-whale { filter: saturate(.66) brightness(.88) drop-shadow(0 8px 12px rgba(4, 12, 42, .40)); }
+.sd-mood-error > .sd-avatar-img { filter: saturate(.78); animation: sd-avatar-shake .32s linear 2; }
 .sd-mood-error > .sd-whale { filter: saturate(.76) drop-shadow(0 8px 14px rgba(255, 80, 100, .24)); animation: sd-avatar-shake .32s linear 2; }
 .sd-mood-done > .sd-avatar-sparkles { opacity: 1; }
 .sd-mood-done .sd-avatar-spark { opacity: 1; animation: sd-avatar-twinkle 1.5s ease-in-out infinite; }
@@ -1153,7 +1182,9 @@ const STYLES = `
   .sd-stage { grid-template-columns: 1fr; }
   .sd-side { flex-direction: row; min-height: 0; align-items: center; padding: 8px 10px; gap: 9px; }
   .sd-avatar-hero { width: 88px; height: 92px; }
-  .sd-avatar-hero > .sd-whale { width: 88px; height: 92px; }
+  .sd-avatar-hero .sd-avatar-img { width: 88px; height: 88px; border-width: 2px; }
+  .sd-avatar-hero .sd-avatar-fallback { width: 86px; height: 90px; }
+  .sd-avatar-hero .sd-avatar-fallback .sd-whale { width: 86px; height: 90px; }
   .sd-avatar-hero .sd-avatar-aura { width: 80px; height: 80px; top: 5px; left: 4px; }
   .sd-avatar-sparkles { display: none; }
   .sd-bubble { flex: 1; min-height: 0; font-size: 11.5px; }
