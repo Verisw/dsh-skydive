@@ -848,7 +848,7 @@ function createFace(ctx) {
       };
     }
   };
-  async function prompt(text, mode) {
+  async function prompt(text, mode, displayText) {
     const id = currentId.getSnapshot();
     if (!id) return { ok: false, message: "当前没有选中的会话，先打开一个对话或新建会话。" };
     const controller = new AbortController();
@@ -861,7 +861,8 @@ function createFace(ctx) {
         body: JSON.stringify({
           sessionId: id,
           text,
-          mode: mode === "steer" ? "steer" : "queue"
+          mode: mode === "steer" ? "steer" : "queue",
+          ...typeof displayText === "string" && displayText.trim() ? { displayText: displayText.trim().slice(0, 1e3) } : {}
         })
       });
       const data = await safeJson(response);
@@ -1008,6 +1009,14 @@ function Icon({ name, size = 18 }) {
       h("circle", { cx: 9, cy: 17, r: 2 })
     );
   }
+  if (name === "history") {
+    return h(
+      "svg",
+      common,
+      h("path", { d: "M4 12a8 8 0 1 0 2.4-5.7M4 4.2V8h3.8" }),
+      h("path", { d: "M12 7.6V12l3 1.9" })
+    );
+  }
   if (name === "eye") {
     return h(
       "svg",
@@ -1045,6 +1054,12 @@ function Icon({ name, size = 18 }) {
     );
   }
   return h("svg", common, h("circle", { cx: 12, cy: 12, r: 7 }));
+}
+function formatHistoryTime(timestamp) {
+  const date = new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) return "";
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${date.getMonth() + 1}/${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 function WhaleMark() {
   return h(
@@ -1719,6 +1734,20 @@ var STYLES = `
 .sd-settings-actions button:hover { background: rgba(105, 180, 255, .22); }
 .sd-settings-actions button.sd-primary { border-color: transparent; background: linear-gradient(135deg, #91ecff, #7aa8ff); color: #04142d; font-weight: 700; }
 .sd-settings-note { margin: 7px 0 0; font-size: 10px; color: #748db3; line-height: 1.5; }
+.sd-history { margin: 9px 13px 0; padding: 11px 12px 10px; border-radius: 17px; border: 1px solid rgba(132, 207, 255, .2); background: rgba(3, 11, 28, .48); animation: sd-settings-in .18s ease; display: flex; flex-direction: column; gap: 7px; }
+.sd-history-meta { font-size: 10px; color: #7892b8; line-height: 1.5; }
+.sd-history-error { font-size: 10.5px; color: #ffb2a3; line-height: 1.5; }
+.sd-history-empty { font-size: 10.5px; color: #829ac0; line-height: 1.55; padding: 4px 1px; }
+.sd-history-list { display: flex; flex-direction: column; gap: 5px; max-height: 168px; overflow-y: auto; padding-right: 2px; overscroll-behavior: contain; }
+.sd-history-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; text-align: left; border: 1px solid rgba(127, 201, 255, .16); background: rgba(12, 27, 55, .62); color: #dff3ff; border-radius: 10px; padding: 6px 8px; cursor: pointer; font-size: 11px; line-height: 1.4; }
+.sd-history-item:hover { background: rgba(105, 180, 255, .16); border-color: rgba(130, 216, 255, .32); }
+.sd-history-mode { font-size: 9.5px; font-weight: 700; color: #9be7ff; background: rgba(80, 180, 255, .14); border-radius: 6px; padding: 2px 5px; white-space: nowrap; }
+.sd-history-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-history-status { font-size: 9.5px; color: #829ac0; white-space: nowrap; }
+.sd-history-status.is-cancelled { color: #ffae9c; }
+.sd-guide { margin: 0 0 8px; padding: 7px 9px; border-radius: 11px; border: 1px dashed rgba(127, 201, 255, .22); background: rgba(9, 22, 46, .42); font-size: 10.5px; color: #93add2; line-height: 1.6; }
+.sd-guide summary { cursor: pointer; color: #bfe8ff; font-weight: 650; }
+.sd-guide ol { margin: 6px 0 0 16px; padding: 0; }
 .sd-hotkey-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .sd-hotkey-grid .sd-hotkey-stop { grid-column: 1 / -1; }
 .sd-hotkey-btn { width: 100%; text-align: center; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(127, 201, 255, .24); background: rgba(4, 14, 34, .74); color: #dff5ff; font-size: 12px; font-weight: 650; letter-spacing: .04em; cursor: pointer; }
@@ -1810,10 +1839,15 @@ function WhaleSkydive(props) {
   const [previewError, setPreviewError] = (0, import_react.useState)("");
   const [frameRetry, setFrameRetry] = (0, import_react.useState)(0);
   const [taskActive, setTaskActive] = (0, import_react.useState)(false);
+  const [showHistory, setShowHistory] = (0, import_react.useState)(false);
+  const [history, setHistory] = (0, import_react.useState)([]);
+  const [historyLoading, setHistoryLoading] = (0, import_react.useState)(false);
+  const [historyError, setHistoryError] = (0, import_react.useState)("");
   const cardRef = (0, import_react.useRef)(null);
   const textareaRef = (0, import_react.useRef)(null);
   const dragRef = (0, import_react.useRef)(null);
   const positionRef = (0, import_react.useRef)(position);
+  const historyOpenRef = (0, import_react.useRef)(false);
   const phaseRef = (0, import_react.useRef)(phase);
   const runningRef = (0, import_react.useRef)(running);
   const expandedRef = (0, import_react.useRef)(expanded);
@@ -2191,6 +2225,44 @@ function WhaleSkydive(props) {
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [expanded]);
+  const loadHistory = (0, import_react.useCallback)(async () => {
+    setHistoryLoading(true);
+    setHistoryError("");
+    try {
+      const response = await fetch("/api/skydive/history", { cache: "no-store" });
+      const data = await safeJson(response);
+      if (!response.ok || !data.ok || !Array.isArray(data.commands)) {
+        throw new Error(data.message || `读取最近发令失败（HTTP ${response.status}）`);
+      }
+      setHistory(data.commands);
+    } catch (error) {
+      setHistoryError(String(error?.message || error));
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+  const clearHistory = (0, import_react.useCallback)(async () => {
+    setHistoryLoading(true);
+    setHistoryError("");
+    try {
+      const response = await fetch("/api/skydive/history", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}"
+      });
+      const data = await safeJson(response);
+      if (!response.ok || !data.ok) throw new Error(data.message || `清除记录失败（HTTP ${response.status}）`);
+      setHistory(Array.isArray(data.commands) ? data.commands : []);
+    } catch (error) {
+      setHistoryError(String(error?.message || error));
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+  (0, import_react.useEffect)(() => {
+    historyOpenRef.current = showHistory;
+    if (showHistory) void loadHistory();
+  }, [showHistory, loadHistory]);
   const stopTask = (0, import_react.useCallback)(async (takeover = false) => {
     const wasActive = Boolean(skydiveActiveRef.current || phaseRef.current === "working" || phaseRef.current === "starting");
     setTaskActiveState(false);
@@ -2199,8 +2271,9 @@ function WhaleSkydive(props) {
     say(takeover ? "船长接管啦～鲸鱼娘先停手，需要我再叫我。" : "已停舵，船长！");
     if (!wasActive) return;
     const result = await propsRef.current.cancel();
+    if (historyOpenRef.current) void loadHistory();
     if (!result?.ok) say(`停舵信号没送达：${result?.message || "未知错误"}`, "error");
-  }, [say, setTaskActiveState]);
+  }, [say, setTaskActiveState, loadHistory]);
   stopRef.current = stopTask;
   const sendCommand = (0, import_react.useCallback)(async (raw, options = {}) => {
     const text = String(raw ?? draftRef.current).trim();
@@ -2225,7 +2298,7 @@ function WhaleSkydive(props) {
       running: steering,
       privacyMode: hostRef.current.settings?.privacyMode === true
     });
-    const result = await propsRef.current.prompt(prompt, steering ? "steer" : "queue");
+    const result = await propsRef.current.prompt(prompt, steering ? "steer" : "queue", text);
     sendingRef.current = false;
     setSending(false);
     if (!result?.ok) {
@@ -2234,6 +2307,7 @@ function WhaleSkydive(props) {
       return false;
     }
     sentAtRef.current = Date.now();
+    if (historyOpenRef.current) void loadHistory();
     lastWhaleSeenRef.current = hostRef.current?.whale?.updatedAt || 0;
     doneByWhaleRef.current = false;
     setTaskActiveState(true);
@@ -2244,7 +2318,7 @@ function WhaleSkydive(props) {
     const reply = options.fromContinuous && continuousRef.current ? steering ? "收到转舵！鲸鱼娘继续听着下一句～" : "收到啦！鲸鱼娘继续听着下一句～" : steering ? "收到转舵！鲸鱼娘马上调整航向～" : "好嘞船长！鲸鱼娘这就去办～";
     say(reply, "working");
     return true;
-  }, [hostError, say, setTaskActiveState]);
+  }, [hostError, say, setTaskActiveState, loadHistory]);
   sendRef.current = sendCommand;
   const toggleExpanded = (0, import_react.useCallback)(() => {
     setExpanded((v) => !v);
@@ -2942,11 +3016,28 @@ function WhaleSkydive(props) {
           h("span", { className: "sd-status" }, h("span", { className: "sd-status-dot" }), statusText),
           h("button", {
             type: "button",
+            className: cx("sd-icon-btn", showHistory && "is-active"),
+            "data-testid": "skydive-history-toggle",
+            "aria-label": "最近发令记录",
+            title: "最近发令（仅本机文本记录）",
+            onClick: () => setShowHistory((v) => {
+              const next = !v;
+              if (next) setShowSettings(false);
+              return next;
+            }),
+            onPointerDown: (e) => e.stopPropagation()
+          }, h(Icon, { name: "history", size: 17 })),
+          h("button", {
+            type: "button",
             className: cx("sd-icon-btn", showSettings && "is-active"),
             "data-testid": "skydive-settings-toggle",
             "aria-label": "鲸鱼娘领航偏好设置",
             title: "偏好设置",
-            onClick: () => setShowSettings((v) => !v),
+            onClick: () => setShowSettings((v) => {
+              const next = !v;
+              if (next) setShowHistory(false);
+              return next;
+            }),
             onPointerDown: (e) => e.stopPropagation()
           }, h(Icon, { name: "settings", size: 17 })),
           h("button", {
@@ -3012,6 +3103,20 @@ function WhaleSkydive(props) {
         "div",
         { className: "sd-settings", "aria-label": "领航偏好设置", "data-testid": "skydive-settings" },
         h("div", { className: "sd-settings-title" }, "领航偏好", h("span")),
+        h(
+          "details",
+          { className: "sd-guide", "data-testid": "skydive-guide" },
+          h("summary", null, "快速上手与自查（点开）"),
+          h(
+            "ol",
+            null,
+            h("li", null, "先在 DSH 开启「自动电脑操作」，给常用 App 授权一次；原生指针与窗口高亮由 DSH 的「显示操作动画」提供。"),
+            h("li", null, "语音需要 DSH 官方「语音输入」就绪：点主输入框旁的官方麦克风登录 DeepSeek，或准备本地 SenseVoice。"),
+            h("li", null, "打字/语音发令后，运行中补充会自动转舵；持续跟航仅首句带完整提示词，之后只发识别原文。"),
+            h("li", null, "随时接管：点预览、双击 Esc、红色停止键，或在全局任意位置按停止快捷键（默认 ⇧⌘.）。"),
+            h("li", null, "隐私模式关闭看屏、预览与麦克风；最近发令只在本机保存用户文本、模式与时间，不保存截图或音频。")
+          )
+        ),
         h(
           "label",
           { className: "sd-field-label" },
@@ -3180,6 +3285,51 @@ function WhaleSkydive(props) {
             }
           }, "打开 DSH App 授权页"),
           h("span", null, "DSH 按 App 保存「始终允许」：授权一次后跨会话生效；官方没有“所有 App 一键放行”的开关，插件保留 DSH 的授权层。")
+        )
+      ) : null,
+      showHistory ? h(
+        "div",
+        { className: "sd-history", "aria-label": "最近发令", "data-testid": "skydive-history" },
+        h("div", { className: "sd-settings-title" }, "最近发令", h("span")),
+        h(
+          "div",
+          { className: "sd-history-meta" },
+          historyLoading ? "正在读取记录…" : `${history.length} / 40 条 · 仅本机保存文本、模式与时间，点一条放回输入框`
+        ),
+        historyError ? h("div", { className: "sd-history-error", role: "status" }, `读取记录失败：${historyError}`) : null,
+        !historyLoading && !historyError && history.length === 0 ? h("div", { className: "sd-history-empty" }, "还没有发令记录。发一条文字或语音指令后，这里会留下本地记录。") : null,
+        history.length > 0 ? h(
+          "div",
+          { className: "sd-history-list" },
+          history.slice().reverse().map((entry) => h(
+            "button",
+            {
+              type: "button",
+              key: entry.id,
+              className: "sd-history-item",
+              "data-history-id": entry.id,
+              title: "点击把这条指令放回输入框（不会自动发送）",
+              onClick: () => {
+                setDraft(entry.text);
+                setShowHistory(false);
+                setTimeout(() => textareaRef.current?.focus(), 0);
+              }
+            },
+            h("span", { className: "sd-history-mode" }, entry.mode === "steer" ? "转舵" : "发令"),
+            h("span", { className: "sd-history-text" }, entry.text),
+            h(
+              "span",
+              { className: cx("sd-history-status", entry.status === "cancelled" && "is-cancelled") },
+              entry.status === "cancelled" ? "已取消" : formatHistoryTime(entry.createdAt)
+            )
+          ))
+        ) : null,
+        h(
+          "div",
+          { className: "sd-settings-actions" },
+          h("button", { type: "button", "data-testid": "skydive-history-refresh", onClick: () => void loadHistory() }, "刷新"),
+          h("button", { type: "button", "data-testid": "skydive-history-clear", onClick: () => void clearHistory() }, "清除记录"),
+          h("button", { type: "button", onClick: () => setShowHistory(false) }, "收起")
         )
       ) : null,
       h(

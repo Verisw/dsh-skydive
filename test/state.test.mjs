@@ -129,3 +129,40 @@ test('whale speech and transient reset', () => {
   const normalized = normalizeSettings({ frameIntervalMs: 99999, mouseSpeed: 'fast' }, { frameIntervalMs: 900 })
   assert.equal(normalized.frameIntervalMs, 5000)
 })
+
+test('command history records local text, marks cancelled steers, caps and persists', () => {
+  const dir = tempDir()
+  let clock = 100
+  const store = createSkydiveStore({ dataDir: dir, now: () => ++clock, platform: 'darwin' })
+  const first = store.recordCommand({ sessionId: 'session-a', text: '  把   设置打开  ', mode: 'queue' })
+  assert.equal(first.id, 'cmd-1')
+  assert.equal(first.text, '把 设置打开')
+  assert.equal(first.mode, 'queue')
+  assert.equal(first.status, 'sent')
+  const second = store.recordCommand({ sessionId: 'session-a', text: '改成只读', mode: 'steer' })
+  assert.equal(second.id, 'cmd-2')
+  assert.equal(second.mode, 'steer')
+  assert.equal(store.snapshot().historyCount, 2)
+  assert.equal(store.recordCommand({ sessionId: 'session-b', text: '另一个会话', mode: 'queue' }).id, 'cmd-3')
+  const cancelled = store.markCancelled('session-a')
+  assert.equal(cancelled.id, 'cmd-2')
+  assert.equal(cancelled.status, 'cancelled')
+  assert.equal(store.historySnapshot().commands[0].status, 'sent', 'only the newest sent command of that session is cancelled')
+  assert.equal(store.historySnapshot().commands[2].status, 'sent')
+  assert.equal(fs.statSync(path.join(dir, 'history.json')).mode & 0o777, 0o600)
+
+  const reopened = createSkydiveStore({ dataDir: dir, platform: 'darwin' })
+  assert.deepEqual(reopened.historySnapshot().commands.map(item => [item.id, item.text, item.mode, item.status]), [
+    ['cmd-1', '把 设置打开', 'queue', 'sent'],
+    ['cmd-2', '改成只读', 'steer', 'cancelled'],
+    ['cmd-3', '另一个会话', 'queue', 'sent'],
+  ])
+  assert.equal(reopened.recordCommand({ sessionId: 'session-a', text: '继续', mode: 'queue' }).id, 'cmd-4', 'id sequence survives restart')
+
+  for (let i = 0; i < 50; i += 1) store.recordCommand({ sessionId: 's', text: `第 ${i} 条`, mode: 'queue' })
+  assert.equal(store.historySnapshot().commands.length, 40)
+  assert.equal(store.historySnapshot().commands.at(-1).text, '第 49 条')
+  assert.equal(store.clearHistory(), 40)
+  assert.equal(store.historySnapshot().commands.length, 0)
+  assert.equal(store.recordCommand({ sessionId: 's', text: '   ', mode: 'queue' }), null)
+})

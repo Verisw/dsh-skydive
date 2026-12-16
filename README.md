@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#兼容性与限制)
-[![Tests](https://img.shields.io/badge/tests-37%20unit%20%2B%2023%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/tests-38%20unit%20%2B%2024%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
 **[English](README.en.md) · [最新版本](https://github.com/Verisw/dsh-skydive/releases/latest) · [测试记录](docs/TESTING.md) · [素材说明](docs/ASSETS.md)**
 
@@ -71,6 +71,7 @@ DSH 已经有不少优秀能力，本插件**不重复造轮子，也不替换�
 - **文字 / 语音发令**：输入框直接打字；麦克风走 DSH 官方语音输入，可设为转写完自动发令，或先放入输入框修改。
 - **自动转舵**：当前会话运行中再补充，自动以 `steer` 插入；HUD 底部按钮从「发令」变「转舵」。
 - **标注工具**：`skydive_annotate`（circle / rectangle / arrow / note / dot）、`skydive_clear`，坐标采用 0..1 归一化（兼容 0..100 百分比）；在预览上悬停任一标注会出现 ×，可只移除那一条，其余标注和播报保持不动。
+- **最近发令**：HUD 顶栏历史按钮打开「最近发令」，按时间列出最近 40 条本机指令（用户原文、发令/转舵、时间与取消状态）；点一条把它放回输入框再编辑或重发，支持一键清除。只记录用户文本，不保存完整系统提示词、截图或音频；记录保存在本机 `~/.dsh/skydive/history.json`（权限 0600）。
 - **接管与停止**：点预览、点「接管」、红色停止键或 1 秒内连按两次 `Esc`；停止由 DSH 会话取消接口处理。
 
 ### 语音与持续跟航
@@ -86,7 +87,7 @@ DSH 已经有不少优秀能力，本插件**不重复造轮子，也不替换�
 
 - **隐私模式**：HUD 底部一键开启或设置里勾选。立即停止看屏并清空预览、停止持续跟航/单次录音、中止转写并释放麦克风；看屏/麦克风/持续跟航按钮锁定，全局语音热键也会被拦截。关闭隐私模式后看屏与麦克风保持关闭，需手动恢复。
 - **权限复用**：不注入键鼠、不绕过 DSH Computer Use 的逐 App 授权、审批与审计；真实操作由 DSH 已有 CUA 完成。
-- **数据边界**：预览帧只在本机内存与临时文件短暂中转，读取后立即删除；不把截图写入日志或上传第三方。语音只在明确开启录音时占用麦克风，不写音频文件；配置保存在本机。
+- **数据边界**：预览帧只在本机内存与临时文件短暂中转，读取后立即删除；不把截图写入日志或上传第三方。语音只在明确开启录音时占用麦克风，不写音频文件；配置保存在本机；最近发令仅在本机保存用户文本、模式、时间与状态，不保存截图或音频，可随时清除。
 - **模型提示词守则**：发令时要求 Agent 只依据最新截图行动、不猜坐标、不重复过期点击；船长接管或输入时立即停下，若键鼠可能仍处于按下状态先释放再观察。发送消息/邮件、删除文件、付款、提交表单、安装软件、修改账号权限前先暂停向船长确认；密码、验证码、支付信息只由你本人输入。
 
 ### 角色与界面
@@ -228,6 +229,7 @@ HUD 展开状态与拖动位置存储在 DSH 窗口的 `localStorage`（`dsh.sky
 | `POST /api/skydive/config` | owner | 更新偏好；修改热键时热重载 Carbon 助手 |
 | `GET /api/skydive/frame` | owner | 获取当前工作屏幕 JPEG 预览帧 |
 | `POST /api/skydive/clear` | owner | 清空全部/临时状态；传 `annotationId` 只移除一条标注 |
+| `GET\|POST /api/skydive/history` | owner | 读取最近发令记录（GET）或清除全部本地记录（POST） |
 | `GET|HEAD /api/skydive/avatar` | 同源公开 | 返回内置原创立绘 JPEG（静态资源镜像） |
 | `GET /api/skydive/hotkey` | owner | 热键助手状态、当前组合与事件版本 |
 | `GET /api/skydive/hotkey/events` | owner | SSE：hello 快照与实时热键事件 |
@@ -275,8 +277,8 @@ npm run verify      # build + unit + package hygiene + UI fixture
 
 当前验证基线（v0.4.0）：
 
-- **37 项单元 / 契约测试**：状态/配置/标注、抓帧助手、工具与路由、提示词、快捷键规范化与热键服务、语音 WAV/字典/错误映射、VAD 分段、包卫生；
-- **23 项无头 UI 检查**：真实 React + `src/client.jsx` 挂载、预览/标注/发令/转舵/接管、假麦克风单次与持续跟航、自定义热键录制/冲突拒绝、隐私模式锁定与恢复、头像加载与回退、无第三方图片请求；
+- **38 项单元 / 契约测试**：状态/配置/标注/发令历史持久化、抓帧助手、工具与路由、提示词、快捷键规范化与热键服务、语音 WAV/字典/错误映射、VAD 分段、包卫生；
+- **24 项无头 UI 检查**：真实 React + `src/client.jsx` 挂载、预览/标注/发令/转舵/接管、假麦克风单次与持续跟航、自定义热键录制/冲突拒绝、隐私模式锁定与恢复、最近发令回填与清除、快速上手指引、头像加载与回退、无第三方图片请求；
 - **实机验证**：在 macOS 26.6.2 + DSH Desktop `0.3.0-rc.2` 中完成发令、转舵、`skydive_say/annotate/clear`、预览开关、接管/双 Esc/停止、语音往返、持续跟航后台热键唤醒、原创头像显示。详细记录见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 项目结构

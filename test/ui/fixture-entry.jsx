@@ -160,6 +160,8 @@ async function boot() {
   let workletNodes = 0
   const hotkeyEvents = []
   const hotkeySources = []
+  const historyCommands = []
+  let historySeq = 1
   const events = []
   const listeners = new Set()
   const state = {
@@ -201,7 +203,20 @@ async function boot() {
     }
     if (path === '/api/skydive/command') {
       const body = JSON.parse(init.body || '{}')
-      events.push({ type: 'prompt', sessionId: body.sessionId, mode: body.mode === 'steer' ? 'steer' : 'queue', text: body.text })
+      const mode = body.mode === 'steer' ? 'steer' : 'queue'
+      events.push({ type: 'prompt', sessionId: body.sessionId, mode, text: body.text })
+      const displayText = typeof body.displayText === 'string' && body.displayText.trim() ? body.displayText.trim() : body.text
+      const stamp = Date.now()
+      historyCommands.push({
+        id: `cmd-${historySeq++}`,
+        sessionId: body.sessionId,
+        text: String(displayText).trim().slice(0, 300),
+        mode,
+        status: 'sent',
+        createdAt: stamp,
+        updatedAt: stamp,
+      })
+      if (historyCommands.length > 40) historyCommands.shift()
       running = true
       emit()
       if (autoRunMs > 0) {
@@ -216,12 +231,22 @@ async function boot() {
     if (path === '/api/skydive/cancel') {
       const body = JSON.parse(init.body || '{}')
       events.push({ type: 'cancel', sessionId: body.sessionId })
+      for (let i = historyCommands.length - 1; i >= 0; i -= 1) {
+        if (historyCommands[i].sessionId === body.sessionId && historyCommands[i].status === 'sent') {
+          historyCommands[i] = { ...historyCommands[i], status: 'cancelled', updatedAt: Date.now() }
+          break
+        }
+      }
       running = false
       clearTimeout(runTimer)
       emit()
       return json({ accepted: true, cancelled: true })
     }
     if (path === '/api/skydive/state') return json(state)
+    if (path === '/api/skydive/history') {
+      if (init.method === 'POST') historyCommands.length = 0
+      return json({ limit: 40, commands: historyCommands.map(entry => ({ ...entry })) })
+    }
     if (path === '/api/skydive/config') {
       const patch = JSON.parse(init.body || '{}')
       Object.assign(state.settings, patch)

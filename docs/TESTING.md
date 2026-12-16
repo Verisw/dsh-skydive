@@ -10,21 +10,21 @@ SKYDIVE_LIVE_CAPTURE=1 npm test
 npm run verify
 ```
 
-当前 `node:test` 覆盖 37 项：
+当前 `node:test` 覆盖 38 项：
 
-- `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；自定义热键规范化/去重/持久化；隐私模式强制关闭看屏并持久化；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）。
+- `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；自定义热键规范化/去重/持久化；隐私模式强制关闭看屏并持久化；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）；最近发令历史（空白归一化、仅记录用户原文、取消最近一条、40 条上限、0600 持久化与重启恢复）。
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
-- `host.test.mjs`：状态/配置/抓帧/清理 4 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；`/api/skydive/clear` 支持 `annotationId` 只删除指定标注且保留其它标注与播报；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；`updateHotkeys` 规范化更新三个组合并拒绝任意重复；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
+- `host.test.mjs`：状态/配置/抓帧/清理/最近发令 5 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；`/api/skydive/clear` 支持 `annotationId` 只删除指定标注且保留其它标注与播报；`/api/skydive/history` 读取/清除本地历史并拒绝非 Owner；命令成功后记录用户展示原文（不记录完整系统提示词）、取消时把该会话最近一条已发令标为已取消；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；`updateHotkeys` 规范化更新三个组合并拒绝任意重复；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
 - `hotkey-keys.test.mjs`：快捷键别名规范化（ctrl/alt/cmd、字母/数字/Space/Period/F1–F12、修饰键顺序）、非法/不安全组合拒绝（仅 Shift+字母、Enter、未知修饰键）、键盘事件到规范组合的映射与显示格式（⌃⌥Space、⇧⌘.）。
 - `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入、隐私模式说明注入（完整/转舵）、敏感操作确认、只依据最新截图/不猜坐标/不重复过期点击、船长接管与键鼠释放规则、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（2026-12-16，最终版）：
+已记录结果（2026-12-16，v0.5.2）：
 
-- `SKYDIVE_LIVE_CAPTURE=1 npm test`：**37 pass / 0 fail**。
-- 真实抓屏测试首次编译 Swift 助手并返回 1920×1080 JPEG；临时文件在读取后删除。
+- `npm run verify`：单元/契约 **37 pass / 0 fail / 1 skipped**（实时抓屏默认跳过），无头 UI **24 项全过**，包卫生检查通过。
+- 本轮再次尝试 `SKYDIVE_LIVE_CAPTURE=1` 时当前桌面已息屏、ScreenCaptureKit 返回 `no display available`，真实抓屏该项本轮未复验；同机有显示时 v0.4.2 / v0.5.1 已通过真实抓屏（1920×1080 JPEG，临时文件读取后删除）。
 - 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
 
 ## 二、无头 Chrome UI 夹具
@@ -35,7 +35,7 @@ npm run test:ui
 npm run verify
 ```
 
-`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable、`/api/skydive/*`（含 `command`/`cancel`、`hotkey`、`config`）以及 DSH 语音 Remote（`remote.speech.catalog/transcribe`）；角色素材由 esbuild 的 `dataurl` loader 在构建时打进测试包。`pluginNavigation` 夹具记录 `openItem('ui-cua')` 调用。屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。无头 Chrome 以 `--use-fake-device-for-media-stream` 与 `--use-file-for-fake-audio-capture` 提供确定性假麦克风：假音频含 1.0/0.8/0.9 s 的 330 Hz 音段与 >0.9 s 的静音间隔；单次录音走 `getUserMedia → MediaRecorder → AudioContext.decodeAudioData → OfflineAudioContext → encodeWave`，持续跟航走常驻 Web Audio PCM/VAD → `encodeWave`。夹具还用假 `EventSource` 模拟宿主热键 SSE。角色主图使用仓库内置原创 Q 版立绘，加载失败回退到内置矢量 SVG；不模拟或请求第三方挂件角色图片。测试运行 **23 项检查**：
+`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable、`/api/skydive/*`（含 `command`/`cancel`、`history`、`hotkey`、`config`）以及 DSH 语音 Remote（`remote.speech.catalog/transcribe`）；角色素材由 esbuild 的 `dataurl` loader 在构建时打进测试包。`pluginNavigation` 夹具记录 `openItem('ui-cua')` 调用。屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。无头 Chrome 以 `--use-fake-device-for-media-stream` 与 `--use-file-for-fake-audio-capture` 提供确定性假麦克风：假音频含 1.0/0.8/0.9 s 的 330 Hz 音段与 >0.9 s 的静音间隔；单次录音走 `getUserMedia → MediaRecorder → AudioContext.decodeAudioData → OfflineAudioContext → encodeWave`，持续跟航走常驻 Web Audio PCM/VAD → `encodeWave`。夹具还用假 `EventSource` 模拟宿主热键 SSE。角色主图使用仓库内置原创 Q 版立绘，加载失败回退到内置矢量 SVG；不模拟或请求第三方挂件角色图片。测试运行 **24 项检查**：
 
 1. React + client.jsx 夹具可启动，没有 boot error。
 2. 折叠态鲸鱼娘胶囊可见，含「鲸鱼娘领航」「Skydive」。
@@ -47,7 +47,7 @@ npm run verify
 8. `done` 播报和会话 settle 后切到完成姿态，鲸鱼娘跳一下、出现星星。
 9. 点击语音按钮进入 `listening`，从假麦克风录制约 1.9 秒后停止；转写请求带 `providerId: 'deepseek-asr'`、`language: 'auto'`，base64 解码为合法 RIFF/WAVE、16 kHz、单声道、16-bit PCM 且含非零信号；转写文本插入 HUD 输入框，气泡提示已写入。
 10. 语音服务返回 `quota-exceeded` 时，气泡显示「额度或余额不足」的可操作提示，原草稿保持不变。
-11. 设置抽屉保存鼠标速度、刷新间隔、语音语言、自定义规则、语音自动发令；顶部速度 chip 同步。
+11. 设置抽屉的「快速上手与自查」可展开并包含本地历史说明与 DSH 自动电脑操作动画说明；保存鼠标速度、刷新间隔、语音语言、自定义规则、语音自动发令；顶部速度 chip 同步。
 12. 录制/保存自定义热键并验证隐私模式：三个热键录制按钮中，前两个分别录制 `Control+Alt+V` 与 `Control+Shift+F8`，停止键默认显示 `⇧⌘.`；重复组合被拒绝并提示「全局快捷键需要不同的组合」；点击「打开 DSH App 授权页」触发 `pluginNavigation.openItem('ui-cua')`；保存后配置写入示例后端（`Control+Option+V` / `Control+Shift+F8` / `Shift+Command+Period`）并更新底部快捷键提示。点击「隐私模式」后 `privacyMode=true` 且 `captureEnabled=false`，预览出现隐私盾、麦克风/看屏/持续跟航锁定；此时全局 `continuous` 热键事件不产生新转写；关闭隐私后看屏保持关闭，手动点「看屏」恢复为 `captureEnabled=true`。
 13. 关闭「看屏」后图片卸载并显示闭眼占位，再开恢复预览。
 14. 悬停点击某条标注的 × 只移除该条（`sd-1`），其余 `sd-2`/`sd-3` 保留并提示「已移除这条标注」；再点「清标注」清空剩余 SVG 标注并更新气泡。
@@ -58,8 +58,9 @@ npm run verify
 19. 资源列表不含第三方角色图片请求（`dsh-whale`/`DSniang`）；模拟内置头像加载失败后，出现原创矢量 SVG 回退（`.sd-pilot-art .sd-tail`）并移除失败的 `<img>`；构建后的 bundle 不含第三方素材 URL 且包含内嵌的 `data:image/jpeg;base64,`。
 20. 假 SSE 发出全局 `continuous` 热键事件：HUD 进入持续跟航，无需点击麦克风；验证创建了 `skydive-pcm-capture` AudioWorkletNode（不支持时自动回退 ScriptProcessor）；假音频自动切成至少两句并生成合法 WAV；首句带完整 `[Skydive 实时桌面协作 · 鲸鱼娘领航]` 提示词并以 `queue` 自动发令；第二句在任务运行中仅发送识别原文「把设置打开」，以 `steer` 投递且不含 `Skydive`/`实时转舵`/`船长` 等系统提示内容；再发一次 `stop` 全局热键：持续跟航停止、活动任务被取消（cancel 调用与 running=false）、气泡变「船长接管」、麦克风释放后不再产生新转写。
 21. 收起按钮与 `Ctrl+Space` 可折叠/展开（真实窗口另有 `Cmd+Shift+Space` 兜底）。
-22. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
-23. 整个流程无未捕获页面异常或控制台错误。
+22. 点击顶栏历史按钮加载最近发令：最新一条是已取消的转舵「把设置打开」，列表只含用户原文、不含完整系统提示词；点击条目把它回填到输入框且不自动发送；清除记录后列表为空并显示空状态提示。
+23. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
+24. 整个流程无未捕获页面异常或控制台错误。
 
 生成的合成截图在 [screenshot.png](screenshot.png)（由 `SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui` 更新）。它使用假会话、合成桌面和本仓库内置的原创 Q 版立绘，不含用户真实数据，可安全公开。
 
@@ -103,11 +104,12 @@ npm run verify
 12. **多屏预览固定主屏、主线程音频回调和单条标注难移除**：v0.4.2 的抓屏助手改为自动选择当前工作屏幕（前台非 DSH 窗口所在屏 → 光标所在屏 → 主屏），双屏环境下验证选出 1920×1080 外接工作屏；持续跟航音频采集迁到独立音频渲染线程的 `AudioWorklet`（保留 ScriptProcessor 回退），`skydive_clear` 路由支持 `annotationId`，HUD 标注悬停出现 × 可单条移除并保留其它标注与播报。
 13. **停止任务缺少全局快捷键**：v0.5.0 参考主流桌面副驾的停止体验，为 Carbon 热键助手增加第三个可录制全局快捷键（默认 `Shift+Command+Period`，即 `⇧⌘.`）；在 DSH 失焦/最小化时可按停当前任务、停止持续跟航/单次录音并释放麦克风，设置面板第三个录制按钮可自定义，三个热键互不相同。手动按钮、双 Esc、点预览接管仍保持可用。
 14. **过期画面点击、收起后轮询与跨会话残留标注**：v0.5.1 在领航/转舵提示中明确要求只依据最新截图行动、不凭记忆猜坐标、不重复过期点击，船长接管或输入时立即停下，键鼠可能仍按下时先释放再重新观察；HUD 收起时宿主状态轮询从 1.9s 降到 2.5s、页面隐藏时降到 5s（热键仍走 SSE、会话状态仍走 DSH 订阅）；切换会话时自动清除上一会话的标注。设置中补充说明：DSH 自带的「自动电脑操作动画」已提供原生虚拟指针与窗口高亮（偏好设置 → 显示操作动画）。
+15. **缺少发令回顾与上手路径、缺少自动回归**：v0.5.2 增加本地「最近发令」面板与 `/api/skydive/history` 路由（最多 40 条、只保存用户展示原文/模式/时间/取消状态、0600 权限、点击回填输入框不自动发送、可清除）；设置抽屉加入「快速上手与自查」折叠指引；新增 GitHub Actions CI，在 Ubuntu + Node 22 上执行 `npm ci && npm run verify`（构建、单元测试、包卫生与无头 UI 检查）。
 
 ## 四、发布前检查
 
 - [x] 解锁桌面后回填实机结果
-- [x] `SKYDIVE_LIVE_CAPTURE=1 npm run verify` 全部通过（37 单元/契约 + 23 无头 UI 检查 + 包卫生）
+- [x] `npm run verify` 全部通过（38 项单元/契约中 37 pass + 1 实时项 skip；24 无头 UI 检查 + 包卫生）；实时抓屏曾在同机有显示时通过，v0.5.2 验证时因息屏未复验
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
 - [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致

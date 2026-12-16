@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#compatibility--limits)
-[![Tests](https://img.shields.io/badge/tests-37%20unit%20%2B%2023%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/tests-38%20unit%20%2B%2024%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
 **[简体中文](README.md) · [Latest release](https://github.com/Verisw/dsh-skydive/releases/latest) · [Testing](docs/TESTING.md) · [Assets](docs/ASSETS.md)**
 
@@ -61,6 +61,7 @@ In short: **DSH already provides plugins for pets, bookkeeping, voice, and deskt
 - **Typed / spoken commands**: type directly or use DSH official Voice Input; optionally auto-send after transcription, or insert text into the composer for editing.
 - **Automatic steering**: additional input while the current session is running is sent with `steer`.
 - **Annotation tools**: `skydive_annotate` (circle / rectangle / arrow / note / dot; normalized 0..1 coordinates, accepts 0..100 percentages), `skydive_clear` (all marks or one by `id`); hovering a mark on the preview reveals a × for removing only that mark while keeping the rest and the current speech bubble.
+- **Recent commands**: the history button in the HUD header lists the last 40 local commands with your original wording, send/steer mode, time and cancellation state. Click an entry to put it back into the composer for editing or resending; clear all records in one click. Only user-facing text is stored, never the full system prompt, screenshots or audio; the local file is `~/.dsh/skydive/history.json` (0600).
 - **Takeover and stop**: preview click, “接管”, stop button, or Esc twice within one second.
 
 ### Voice and continuous follow
@@ -76,7 +77,7 @@ In short: **DSH already provides plugins for pets, bookkeeping, voice, and deskt
 
 - **Privacy Mode**: toggle the HUD chip or the Settings checkbox. It immediately stops capture and clears the preview, stops continuous follow and one-shot recording, aborts transcription, releases the microphone, and disables capture/mic/continuous controls; voice hotkeys are intercepted. After turning Privacy Mode off, capture and microphone remain off until manually enabled.
 - **Reuse existing authority**: no synthetic input injection into DSH, no bypass of DSH Computer Use per-app consent or approvals. Real actions use existing `cua_run_code` / `cua`.
-- **Data boundaries**: preview frames are deleted after reading and never written to logs or uploaded; microphone is used only while explicitly recording; configuration stays local.
+- **Data boundaries**: preview frames are deleted after reading and never written to logs or uploaded; microphone is used only while explicitly recording; configuration stays local. Recent-command history keeps only user text, mode, time and status locally, with no screenshots or audio, and can be cleared at any time.
 - **Prompt guardrails**: instructions tell the agent to pause for confirmation before sending messages, deleting files, paying, submitting forms, installing software, or changing accounts/permissions; passwords, OTPs and payment data stay with the user.
 
 ### Character and UI
@@ -198,6 +199,7 @@ Expanded state and HUD position live in DSH window `localStorage`.
 | `POST /api/skydive/config` | owner | Update preferences; hotkey changes reload the Carbon helper |
 | `GET /api/skydive/frame` | owner | Working-display JPEG preview frame |
 | `POST /api/skydive/clear` | owner | Clear all annotations or transient state; pass `annotationId` to remove one mark |
+| `GET\|POST /api/skydive/history` | owner | Read recent local commands (GET) or clear the whole local history (POST) |
 | `GET|HEAD /api/skydive/avatar` | same-origin public | Bundled original portrait JPEG mirror |
 | `GET /api/skydive/hotkey` | owner | Hotkey helper readiness, active combos, event revision |
 | `GET /api/skydive/hotkey/events` | owner | SSE hello snapshot and real-time hotkey events |
@@ -226,7 +228,7 @@ SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui   # update docs/screenshot.png
 npm run verify      # build + unit + package hygiene + UI fixture
 ```
 
-Baseline (v0.5.1): **37 unit/contract tests + 23 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
+Baseline (v0.5.2): **38 unit/contract tests + 24 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
 
 ## Project layout
 

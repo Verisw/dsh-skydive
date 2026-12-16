@@ -90,7 +90,7 @@ test('routes are owner-only and cover state, config, frame and clear', async () 
   const web = fakeWebServer()
   const runtime = makeRuntime()
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} })
-  assert.equal(web.routes.size, 5)
+  assert.equal(web.routes.size, 6)
 
   const state = await web.call('/api/skydive/state')
   assert.equal(state.statusCode, 200)
@@ -166,6 +166,21 @@ test('routes are owner-only and cover state, config, frame and clear', async () 
   assert.deepEqual(singleRemoved.json().annotations.map(a => a.id), [keep.id])
   assert.equal(singleRemoved.json().whale.text, '保持播报')
 
+  const emptyHistory = await web.call('/api/skydive/history')
+  assert.equal(emptyHistory.statusCode, 200)
+  assert.deepEqual(emptyHistory.json(), { ok: true, revision: runtime.store.snapshot().revision, limit: 40, commands: [] })
+  const guestHistory = await web.call('/api/skydive/history', { peer: { principal: { kind: 'guest' } } })
+  assert.equal(guestHistory.statusCode, 403)
+  const historyMethod = await web.call('/api/skydive/history', { method: 'DELETE' })
+  assert.equal(historyMethod.statusCode, 405)
+  assert.equal(historyMethod.headers.allow, 'GET, POST')
+  runtime.store.recordCommand({ sessionId: 'demo-session', text: '打开设置', mode: 'queue' })
+  const loadedHistory = await web.call('/api/skydive/history')
+  assert.deepEqual(loadedHistory.json().commands.map(entry => [entry.text, entry.mode, entry.status]), [['打开设置', 'queue', 'sent']])
+  const clearedHistory = await web.call('/api/skydive/history', { method: 'POST', body: {} })
+  assert.equal(clearedHistory.statusCode, 200)
+  assert.deepEqual(clearedHistory.json().commands, [])
+
   dispose()
   assert.equal(web.routes.size, 0)
 })
@@ -204,7 +219,7 @@ test('command routes validate owner/session and call agent followup, steer and c
   const dispose = registerCommandRoutes(web, runtime, agents, { info() {}, warn() {} })
   assert.equal(web.routes.size, 2)
 
-  const queued = await web.call('/api/skydive/command', { method: 'POST', body: { sessionId: 'demo-session', text: '  把窗口切到深色  ', mode: 'queue' } })
+  const queued = await web.call('/api/skydive/command', { method: 'POST', body: { sessionId: 'demo-session', text: '  把窗口切到深色  ', displayText: '把窗口切到深色', mode: 'queue' } })
   assert.equal(queued.statusCode, 200)
   assert.deepEqual(queued.json(), { ok: true, accepted: true, mode: 'queue' })
   assert.equal(calls.length, 1)
@@ -221,11 +236,16 @@ test('command routes validate owner/session and call agent followup, steer and c
   assert.equal(steered.json().mode, 'steer')
   assert.equal(calls[1].op, 'steer')
   assert.equal(calls[1].message.content[0].text, '改成只读')
+  assert.deepEqual(runtime.store.historySnapshot().commands.map(entry => [entry.text, entry.mode, entry.status]), [
+    ['把窗口切到深色', 'queue', 'sent'],
+    ['改成只读', 'steer', 'sent'],
+  ])
 
   const cancelled = await web.call('/api/skydive/cancel', { method: 'POST', body: { sessionId: 'demo-session' } })
   assert.equal(cancelled.statusCode, 200)
   assert.deepEqual(cancelled.json(), { ok: true, accepted: true, cancelled: true })
   assert.deepEqual(calls[2], { op: 'cancel', cause: { kind: 'user' } })
+  assert.equal(runtime.store.historySnapshot().commands[1].status, 'cancelled')
 
   const missing = await web.call('/api/skydive/cancel', { method: 'POST', body: { sessionId: 'unknown-session' } })
   assert.deepEqual(missing.json(), { ok: true, accepted: true, cancelled: false })
@@ -297,7 +317,7 @@ test('hotkey routes expose status and an owner-only SSE event stream', async () 
     subscribe(fn) { listener = fn; return () => { if (listener === fn) listener = null } },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, fakeHotkey)
-  assert.equal(web.routes.size, 7)
+  assert.equal(web.routes.size, 8)
 
   const status = await web.call('/api/skydive/hotkey')
   assert.equal(status.statusCode, 200)

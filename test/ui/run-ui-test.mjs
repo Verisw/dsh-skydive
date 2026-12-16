@@ -294,6 +294,12 @@ async function main() {
 
     await page.getByTestId('skydive-settings-toggle').click()
     await page.getByTestId('skydive-settings').waitFor({ state: 'visible' })
+    const guide = page.getByTestId('skydive-guide')
+    await guide.waitFor({ state: 'visible' })
+    await guide.locator('summary').click()
+    assert.match(await guide.innerText(), /快速上手与自查/)
+    assert.match(await guide.innerText(), /最近发令只在本机保存用户文本/)
+    assert.match(await page.getByTestId('skydive-native-cua-note').innerText(), /自动电脑操作动画/)
     const selects = page.locator('.sd-settings select')
     await selects.nth(0).selectOption('fast')
     await selects.nth(1).selectOption('1500')
@@ -497,6 +503,31 @@ async function main() {
     await page.keyboard.press('Control+Space')
     await pill.waitFor({ state: 'visible' })
     pass('collapse button and Ctrl+Space toggle the HUD')
+
+    // Local command history: newest entry is the cancelled steer, entries carry
+    // only the user-facing text (not the system prompt), click restores draft,
+    // and clear removes all local records.
+    await pill.click()
+    await card.waitFor({ state: 'visible' })
+    await page.getByTestId('skydive-history-toggle').click()
+    const historyPanel = page.getByTestId('skydive-history')
+    await historyPanel.waitFor({ state: 'visible' })
+    await page.waitForFunction(() => document.querySelectorAll('.sd-history-item').length >= 3, null, { timeout: 5000 })
+    const newestHistory = await page.locator('.sd-history-item').first().innerText()
+    assert.match(newestHistory, /转舵/)
+    assert.match(newestHistory, /把设置打开/)
+    assert.match(newestHistory, /已取消/)
+    assert.doesNotMatch(await historyPanel.innerText(), /Skydive 实时桌面协作|鲸鱼娘领航员/)
+    await page.locator('.sd-history-item').first().click()
+    await historyPanel.waitFor({ state: 'detached' })
+    assert.equal(await input.inputValue(), '把设置打开')
+    await page.getByTestId('skydive-history-toggle').click()
+    await historyPanel.waitFor({ state: 'visible' })
+    await page.getByTestId('skydive-history-clear').click()
+    await page.waitForFunction(() => document.querySelectorAll('.sd-history-item').length === 0 && Boolean(document.querySelector('.sd-history-empty')), null, { timeout: 5000 })
+    await page.getByTestId('skydive-history-toggle').click()
+    await historyPanel.waitFor({ state: 'detached' })
+    pass('recent-command history persists local text, marks cancelled steers, restores draft and clears')
 
     // Model output is always plain text; no innerHTML is used for model copy.
     const htmlSource = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
