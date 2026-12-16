@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#compatibility--limits)
-[![Tests](https://img.shields.io/badge/tests-63%20unit%20%2B%2028%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/tests-63%20unit%20%2B%2029%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
 **[简体中文](README.md) · [Latest release](https://github.com/Verisw/dsh-skydive/releases/latest) · [Testing](docs/TESTING.md) · [Assets](docs/ASSETS.md)**
 
@@ -71,6 +71,7 @@ In short: **DSH already provides plugins for pets, bookkeeping, voice, and deskt
 - **Permission onboarding & local state card**: Opening the pilot panel reads `/api/skydive/screen-state` and shows the foreground app plus Accessibility status; when untrusted it offers an `打开辅助功能设置` button that opens the macOS Accessibility privacy pane via the local instant lane. The DeepSeek action loop prepends the compact foreground/window/focus state card to its request to reduce reliance on screenshots alone.
 - **DeepSeek streaming TTS playback**: The panel's `朗读` button posts the current answer (≤500 chars) to owner-only `POST /api/skydive/pilot/speak`; the host uses DSH's official `ctx.textToSpeech` (`resolve` + `synthesize`, requires DeepSeek TTS / read-aloud bundle) and streams headerless 16-bit mono PCM as NDJSON `tts-start/audio/tts-done`. The HUD queues and plays chunks via Web Audio, with stop/close cancellation and explicit unavailable errors.
 - **Local Vision OCR card (L1)**: A lazily compiled `native/skydive-ocr.swift` helper + `lib/ocr.js` runs on-device macOS Vision OCR (`zh-Hans`, `en-US`) on each captured screenshot and returns up to 80 text lines with normalized/pixel boxes. The host prepends a bounded OCR card (≤24 lines/1400 chars, `(x,y,w×h) text`) to DeepSeek action prompts to reduce visual tokens and improve text-aware targeting; OCR failures are non-fatal and temp images are deleted.
+- **Continuous voice straight to the fast engine + auto-speak**: The pilot panel adds a `语音直连快引擎` switch (off by default). When on, each VAD-segmented utterance from continuous follow is transcribed and sent directly to DeepSeek `mode:'act'` (no DSH session prompt / Agent turn); the result is automatically spoken via DeepSeek streaming TTS. With the switch off, existing DSH queue/steer voice dispatch is unchanged.
 - **Takeover and stop**: preview click, “接管”, stop button, or Esc twice within one second.
 
 ### Voice and continuous follow
@@ -238,7 +239,7 @@ SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui   # update docs/screenshot.png
 npm run verify      # build + unit + package hygiene + UI fixture
 ```
 
-Baseline (v0.5.16): **63 unit/contract tests + 28 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
+Baseline (v0.5.17): **63 unit/contract tests + 29 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
 
 ## Project layout
 

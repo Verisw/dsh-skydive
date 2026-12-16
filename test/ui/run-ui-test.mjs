@@ -600,10 +600,27 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('[data-testid="skydive-pilot-speech"]')?.textContent.includes('朗读完成'), null, { timeout: 5000 })
     assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'tts').length), 1)
     assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length), pilotPromptsBefore)
+    assert.equal(await page.getByTestId('skydive-pilot-voice-mode').isChecked(), false)
+    await page.getByTestId('skydive-pilot-voice-mode').check()
     pass('DeepSeek pilot reply speaks through streaming DeepSeek TTS PCM playback')
     await page.getByTestId('skydive-pilot-toggle').click()
     await pilotPanel.waitFor({ state: 'detached' })
     pass('DeepSeek pilot action mode performs an allowlisted local action and streams the report')
+
+    const promptsBeforeVoicePilot = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length)
+    const pilotActsBefore = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'pilot' && e.mode === 'act').length)
+    const ttsBefore = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'tts').length)
+    await page.evaluate(() => window.__fixture.emitHotkey('continuous'))
+    await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'pilot' && e.mode === 'act').length > n, pilotActsBefore, { timeout: 14000 })
+    await page.waitForFunction(n => window.__fixture.events.filter(e => e.type === 'tts').length > n, ttsBefore, { timeout: 12000 })
+    await page.evaluate(() => window.__fixture.emitHotkey('stop'))
+    await page.waitForFunction(() => {
+      const button = document.querySelector('[data-testid="skydive-continuous-toggle"]')
+      return button && !button.classList.contains('is-continuous') && button.textContent.includes('持续跟航')
+    }, { timeout: 5000 })
+    await page.waitForTimeout(1600)
+    assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length), promptsBeforeVoicePilot)
+    pass('voice-mode continuous follow routes transcripts to pilot act and auto-speaks without DSH prompts')
 
     // Model output is always plain text; no innerHTML is used for model copy.
     const htmlSource = fs.readFileSync(path.join(root, 'client.js'), 'utf8')

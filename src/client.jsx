@@ -1469,6 +1469,7 @@ function WhaleSkydive(props) {
   const [pilotDevice, setPilotDevice] = useState(null)
   const [pilotSpeaking, setPilotSpeaking] = useState(false)
   const [pilotSpeechNote, setPilotSpeechNote] = useState('')
+  const [pilotVoiceMode, setPilotVoiceMode] = useState(false)
 
   const cardRef = useRef(null)
   const textareaRef = useRef(null)
@@ -1479,6 +1480,9 @@ function WhaleSkydive(props) {
   const pilotAbortRef = useRef(null)
   const pilotSpeakAbortRef = useRef(null)
   const pilotAudioCtxRef = useRef(null)
+  const pilotVoiceModeRef = useRef(false)
+  const pilotAskRef = useRef(null)
+  const pilotSpeakRef = useRef(null)
   const phaseRef = useRef(phase)
   const runningRef = useRef(running)
   const expandedRef = useRef(expanded)
@@ -1529,6 +1533,7 @@ function WhaleSkydive(props) {
   draftRef.current = draft
   listeningRef.current = listening
   continuousRef.current = continuous
+  pilotVoiceModeRef.current = pilotVoiceMode
   propsRef.current = props
   recordingHotkeyRef.current = recordingHotkey
 
@@ -1953,13 +1958,14 @@ function WhaleSkydive(props) {
     }
   }, [])
 
-  const askPilot = useCallback(async (mode = 'answer') => {
+  const askPilot = useCallback(async (mode = 'answer', options = {}) => {
     if (pilotBusyRef.current) {
       pilotAbortRef.current?.abort()
       return
     }
-    const question = pilotDraft.trim()
+    const question = String(options.text ?? pilotDraft).trim()
     if (!question) return
+    let finalForSpeech = ''
     const controller = new AbortController()
     pilotAbortRef.current = controller
     pilotBusyRef.current = true
@@ -1972,7 +1978,7 @@ function WhaleSkydive(props) {
       const response = await fetch('/api/skydive/pilot/stream', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text: question, withScreen: pilotWithScreen, mode }),
+        body: JSON.stringify({ text: question, withScreen: options.withScreen ?? pilotWithScreen, mode }),
         signal: controller.signal,
       })
       if (!response.ok || !response.body) {
@@ -2005,6 +2011,7 @@ function WhaleSkydive(props) {
             setPilotAction(`正在执行桌面动作${event.total > 1 ? ` (${event.index}/${event.total})` : ''}：${event.description || event.action?.kind || '操作'}…`)
           } else if (event.type === 'done') {
             acc = String(event.text || acc)
+            finalForSpeech = acc
             setPilotText(acc)
             setPilotMeta(event)
             if (Array.isArray(event.actions) && event.actions.length > 0) {
@@ -2025,7 +2032,12 @@ function WhaleSkydive(props) {
       pilotAbortRef.current = null
       setPilotBusy(false)
     }
+    if (options.autoSpeak && finalForSpeech && typeof pilotSpeakRef.current === 'function') {
+      void pilotSpeakRef.current(finalForSpeech)
+    }
+    return finalForSpeech
   }, [pilotDraft, pilotWithScreen, say])
+  pilotAskRef.current = askPilot
 
   const openAccessibilitySettings = useCallback(async () => {
     try {
@@ -2045,12 +2057,14 @@ function WhaleSkydive(props) {
     setPilotSpeaking(false)
   }, [])
 
-  const speakPilot = useCallback(async () => {
+  const speakPilot = useCallback(async (textOverride = null) => {
+    const override = typeof textOverride === 'string' ? textOverride.trim() : ''
     if (pilotSpeakAbortRef.current) {
       stopPilotSpeech()
-      return
+      if (!override) return
+      await new Promise(resolve => setTimeout(resolve, 30))
     }
-    const text = pilotText.trim()
+    const text = override || pilotText.trim()
     if (!text) return
     const controller = new AbortController()
     pilotSpeakAbortRef.current = controller
@@ -2138,6 +2152,7 @@ function WhaleSkydive(props) {
       setPilotSpeaking(false)
     }
   }, [pilotText, stopPilotSpeech])
+  pilotSpeakRef.current = speakPilot
 
   useEffect(() => {
     if (!showPilot) return undefined
@@ -2524,6 +2539,15 @@ function WhaleSkydive(props) {
         const text = String(result.value?.text || '').trim()
         if (!text) continue
         const preview = text.length > 26 ? `${text.slice(0, 26)}…` : text
+        if (pilotVoiceModeRef.current && typeof pilotAskRef.current === 'function') {
+          say(`听到“${preview}”，快引擎执行中～`, 'working')
+          await pilotAskRef.current('act', {
+            text,
+            withScreen: hostRef.current?.settings?.captureEnabled !== false,
+            autoSpeak: true,
+          })
+          continue
+        }
         say(`听到“${preview}”，鲸鱼娘马上跟上～`, 'working')
         const includeSystemPrompt = continuousFirstPromptRef.current
         const accepted = await sendRef.current?.(text, {
@@ -3257,6 +3281,15 @@ function WhaleSkydive(props) {
             onChange: e => setPilotWithScreen(e.target.checked),
           }),
           '看屏截图：把当前屏幕画面（不含 DSH 自身窗口）作为图片附件一起发给 DeepSeek 分析',
+        ),
+        h('label', { className: 'sd-check' },
+          h('input', {
+            type: 'checkbox',
+            'data-testid': 'skydive-pilot-voice-mode',
+            checked: pilotVoiceMode,
+            onChange: e => setPilotVoiceMode(e.target.checked),
+          }),
+          '语音直连快引擎：连续跟航时把识别的每句话交给「执行」动作循环，并自动朗读结果',
         ),
         pilotAction ? h('div', { className: 'sd-pilot-action', 'data-testid': 'skydive-pilot-action' }, pilotAction) : null,
         pilotSpeechNote ? h('div', { className: 'sd-pilot-speech', 'data-testid': 'skydive-pilot-speech' }, pilotSpeechNote) : null,

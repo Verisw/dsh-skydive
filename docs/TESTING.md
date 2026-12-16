@@ -25,9 +25,9 @@ npm run verify
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v0.5.16）：
+已记录结果（v0.5.17）：
 
-- 标准验证：单元/契约 62 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **28 项全过**，包卫生检查通过。
+- 标准验证：单元/契约 62 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **29 项全过**，包卫生检查通过。
 - 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 63 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
 - Carbon 热键助手修复版持续编译/ready 冒烟；真实物理按键由用户在 DSH 中确认。
 - 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
@@ -40,7 +40,7 @@ npm run test:ui
 npm run verify
 ```
 
-`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable、`/api/skydive/*`（含 `command`/`cancel`/quick 响应、`history`、`screen-state`、`pilot/stream` NDJSON 含 answer/act 模式、`pilot/speak` PCM 分块流、`hotkey`、`config`）以及 DSH 语音 Remote（`remote.speech.catalog/transcribe`）；角色素材由 esbuild 的 `dataurl` loader 在构建时打进测试包。`pluginNavigation` 夹具记录 `openItem('ui-cua')` 调用；`configForms` 夹具提供 `ui-cua` 的 `blockAnimations` 偏好。屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。无头 Chrome 以 `--use-fake-device-for-media-stream` 与 `--use-file-for-fake-audio-capture` 提供确定性假麦克风：假音频含 1.0/0.8/0.9 s 的 330 Hz 音段与 >0.9 s 的静音间隔；单次录音走 `getUserMedia → MediaRecorder → AudioContext.decodeAudioData → OfflineAudioContext → encodeWave`，持续跟航走常驻 Web Audio PCM/VAD → `encodeWave`。夹具还用假 `EventSource` 模拟宿主热键 SSE。角色主图使用仓库内置原创 Q 版立绘，加载失败回退到内置矢量 SVG；不模拟或请求第三方挂件角色图片。测试运行 **28 项检查**：
+`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable、`/api/skydive/*`（含 `command`/`cancel`/quick 响应、`history`、`screen-state`、`pilot/stream` NDJSON 含 answer/act 模式、`pilot/speak` PCM 分块流、`hotkey`、`config`）以及 DSH 语音 Remote（`remote.speech.catalog/transcribe`）；角色素材由 esbuild 的 `dataurl` loader 在构建时打进测试包。`pluginNavigation` 夹具记录 `openItem('ui-cua')` 调用；`configForms` 夹具提供 `ui-cua` 的 `blockAnimations` 偏好。屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。无头 Chrome 以 `--use-fake-device-for-media-stream` 与 `--use-file-for-fake-audio-capture` 提供确定性假麦克风：假音频含 1.0/0.8/0.9 s 的 330 Hz 音段与 >0.9 s 的静音间隔；单次录音走 `getUserMedia → MediaRecorder → AudioContext.decodeAudioData → OfflineAudioContext → encodeWave`，持续跟航走常驻 Web Audio PCM/VAD → `encodeWave`。夹具还用假 `EventSource` 模拟宿主热键 SSE。角色主图使用仓库内置原创 Q 版立绘，加载失败回退到内置矢量 SVG；不模拟或请求第三方挂件角色图片。测试运行 **29 项检查**：
 
 1. React + client.jsx 夹具可启动，没有 boot error。
 2. 折叠态鲸鱼娘胶囊可见，含「鲸鱼娘领航」「Skydive」。
@@ -68,8 +68,9 @@ npm run verify
 24. 点击顶栏星形按钮打开 DeepSeek 快答面板，读取 screen-state 显示 `前台：DeepSeek Harness` 与 `原生键鼠未授权（辅助功能）` 并提供「打开辅助功能设置」按钮；「看屏截图」复选框默认选中；输入问题后夹具收到 `withScreen: true` 并返回 NDJSON 流：输出区逐字显示「你好，船长！」，指标区显示 `deepseek-flash`、首字 9ms、完成 42ms、6 输出 tokens；不触发 `prompt` 事件、不唤醒会话 Agent。
 25. 在快答面板输入「打开计算器」并点「执行」：夹具收到 `mode:'act'` 的请求，返回 `action` 事件与流式汇报；动作行显示「已执行：打开计算器 → 秒开 计算器 啦～」，输出区显示汇报文本，不触发 `prompt` 事件。
 26. 动作结果出来后点「朗读」：HUD 请求 `pilot/speak`，接收 `tts-start`（DeepSeek TTS/stella/24000Hz）与 base64 PCM 音频分块，经 Web Audio 播放，状态从正在播放变为「朗读完成～」；不触发 `prompt` 事件。
-27. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
-28. 整个流程无未捕获页面异常或控制台错误。
+27. 勾选「语音直连快引擎」后关闭面板并发 `continuous` 热键：假麦克风识别出的语音直接调用 `pilot/stream` 的 `mode:'act'`（不新增 DSH `prompt` 事件），完成后自动调用 `pilot/speak` 朗读；随后 `stop` 热键关闭持续跟航。
+28. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
+29. 整个流程无未捕获页面异常或控制台错误。
 
 生成的合成截图在 [screenshot.png](screenshot.png)（由 `SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui` 更新）。它使用假会话、合成桌面和本仓库内置的原创 Q 版立绘，不含用户真实数据，可安全公开。
 
@@ -128,11 +129,12 @@ npm run verify
 27. **辅助功能权限不可见且动作模型没有本地状态上下文**：v0.5.14 快答面板打开时加载 screen-state，显示前台应用与辅助功能授权状态，未授权提供一键 `打开辅助功能设置`（经本机秒办打开 macOS 隐私辅助功能面板）；DeepSeek act 每轮请求附带紧凑本地状态卡（前台应用/bundleId/窗口/焦点），测试覆盖状态卡注入与权限状态 UI。
 28. **快答只有文字没有语音反馈**：v0.5.15 增加 DeepSeek TTS 流式朗读：`POST /api/skydive/pilot/speak` 通过 `ctx.textToSpeech.resolve/synthesize` 流式输出 PCM，NDJSON `tts-start/audio/tts-done`；HUD「朗读」按钮用 Web Audio 边收边排队播放，跨 chunk 保留奇数字节并支持停止/关闭取消；服务未启用/失败时显示明确提示。
 29. **模型只能靠整张截图理解屏幕文字，视觉 token 偏高（L1）**：v0.5.16 增加 macOS Vision 本地 OCR 助手与 `lib/ocr.js`：截图保存后在本机识别中英文文字（zh-Hans/en-US），生成紧凑 OCR 状态卡（最多 24 行/1400 字符，含像素坐标与尺寸）随动作提示词发送；OCR 失败不影响主流程，临时文件用后即删；测试覆盖真实编译与仓库合成截图的本地识别。
+30. **语音仍走 DSH 回合制 Agent，缺少边说边做边答闭环**：v0.5.17 快答面板增加「语音直连快引擎」开关（默认关）：连续跟航的 VAD 分段转写直接交给 DeepSeek `act`（不产生 DSH prompt/Agent 回合），完成后自动 TTS 流式朗读；关闭时保持原 queue/steer 发令路径。UI 测试覆盖语音 → pilot act → 自动 TTS → stop 热键全链路。
 
 ## 四、发布前检查
 
 - [x] 解锁桌面后回填实机结果
-- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（63 项单元/契约全过 + 28 无头 UI 检查 + 包卫生）
+- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（63 项单元/契约全过 + 29 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
 - [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致
