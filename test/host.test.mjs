@@ -329,6 +329,7 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
       onDelta('已打开计算器', '已打开计算器')
       return {
         ok: true, kind: 'action', text: '已打开计算器', action: { utterance: '打开计算器', result: '秒开 计算器 啦～' },
+        actions: [{ utterance: '打开计算器', result: '秒开 计算器 啦～' }],
         screen: { width: 1920, height: 1080, bytes: 999, capturedAt: 88 },
         elapsedMs: 20, firstTokenMs: 8, reasoningChars: 0,
         usage: { inputTokens: 10, outputTokens: 4, totalTokens: 14 },
@@ -375,6 +376,7 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
   assert.equal(actionEvents.at(-1).type, 'done')
   assert.equal(actionEvents.at(-1).kind, 'action')
   assert.deepEqual(actionEvents.at(-1).action, { utterance: '打开计算器', result: '秒开 计算器 啦～' })
+  assert.deepEqual(actionEvents.at(-1).actions, [{ utterance: '打开计算器', result: '秒开 计算器 啦～' }])
   assert.equal(actionEvents.at(-1).screen.capturedAt, 88)
 
   const guest = await web.call('/api/skydive/pilot/stream', { peer: { principal: { kind: 'guest' } } })

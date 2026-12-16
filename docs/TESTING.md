@@ -10,23 +10,23 @@ SKYDIVE_LIVE_CAPTURE=1 npm test
 npm run verify
 ```
 
-当前 `node:test` 覆盖 52 项：
+当前 `node:test` 覆盖 53 项：
 
 - `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；自定义热键规范化/去重/持久化；隐私模式强制关闭看屏并持久化；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）；最近发令历史（空白归一化、仅记录用户原文、取消最近一条、40 条上限、0600 持久化与重启恢复）。
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
 - `host.test.mjs`：状态/配置/抓帧/清理/最近发令/DeepSeek 快答状态与流式 6 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；`/api/skydive/clear` 支持 `annotationId` 只删除指定标注且保留其它标注与播报；`/api/skydive/history` 读取/清除本地历史并拒绝非 Owner；命令成功后记录用户展示原文（不记录完整系统提示词）、取消时把该会话最近一条已发令标为已取消；本机秒办路由（命中「打开计算器」时不调用 agent/CUA、返回 quick 气泡消息并记入历史；本地秒办失败时自动回退到 followup 完整提示词）；`/api/skydive/pilot/stream` 状态/NDJSON 流（start/delta/done、耗时与 usage）、Owner-only、空输入 400、LLM 缺失 503；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；`updateHotkeys` 规范化更新三个组合并拒绝任意重复；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
 - `hotkey-keys.test.mjs`：快捷键别名规范化（ctrl/alt/cmd、字母/数字/Space/Period/F1–F12、修饰键顺序）、非法/不安全组合拒绝（仅 Shift+字母、Enter、未知修饰键）、键盘事件到规范组合的映射与显示格式（⌃⌥Space、⇧⌘.）。
 - `quick-actions.test.mjs`：严格整句解析本机秒办指令（中文/英文 App 别名、网站直达、Bing/百度/Google 搜索、下载/桌面/文稿文件夹、URL、静音/取消静音、音量 0–100 与相对音量步进、时间/日期/星期、macOS System Events 白名单快捷键如复制/重做/回车/最小化窗口）；模糊/含注入/超长/非 http(s) 输入返回 null 交给 Agent；执行器只用参数数组调用 macOS `/usr/bin/open` 与 `/usr/bin/osascript`，相对音量先读取当前值并夹取到 0–100，按键动作验证固定 key/mods 后生成 AppleScript，非法 key/mods 返回 null，失败返回 `ok:false` 供宿主回退。
-- `deepseek-stream.test.mjs`：`ctx.llm.stream` 请求形状（`deepseek-official`/`deepseek-flash`/默认 low reasoning/512 输出上限/紧凑 system/用户消息）、text-delta 增量与首字/完成耗时、usage 透传、终止错误/中止/抛出 TRANSPORT、缺失服务/空输入/空响应、懒查 LLM 服务与推理强度覆盖；看屏流式：真实抓屏返回的 JPEG buffer 经 `attachments.saveImage` 保存为附件、用户消息含 `{type:'image', attachment}`、结果带截图尺寸，缺失看屏服务/capture 失败返回结构化错误；tool schema 透传与 `tool-call-delta` 组装；动作循环：唯一工具 `skydive_local_action` → 白名单 quickRunner 执行 → `action` 事件 → 重新抓屏 → 第二次流式汇报与耗时/usage；无工具调用直接回复、未知动作 unsupported-action、非法 JSON 参数 invalid-action-arguments 拒绝执行。
+- `deepseek-stream.test.mjs`：`ctx.llm.stream` 请求形状（`deepseek-official`/`deepseek-flash`/默认 low reasoning/512 输出上限/紧凑 system/用户消息）、text-delta 增量与首字/完成耗时、usage 透传、终止错误/中止/抛出 TRANSPORT、缺失服务/空输入/空响应、懒查 LLM 服务与推理强度覆盖；看屏流式：真实抓屏返回的 JPEG buffer 经 `attachments.saveImage` 保存为附件、用户消息含 `{type:'image', attachment}`、结果带截图尺寸，缺失看屏服务/capture 失败返回结构化错误；tool schema 透传与 `tool-call-delta` 组装；动作循环：唯一工具 `skydive_local_action` → 白名单 quickRunner 执行 → `action` 事件 → 重新抓屏 → 第二次流式汇报与耗时/usage；最多 4 个有序动作整批预校验后按序执行、进度事件 index/total、汇报包含每个动作；无工具调用直接回复、未知动作 unsupported-action、非法 JSON 参数 invalid-action-arguments、超过 4 个 too-many-actions 均在执行前拒绝。
 - `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入（「快」模式包含同一轮 `cua_run_code` 批量执行/优先键盘快捷键/避免同状态重复截图/减少播报与标注回合，同时保留敏感动作确认）、隐私模式说明注入（完整/转舵）、敏感操作确认、只依据最新截图/不猜坐标/不重复过期点击、船长接管与键鼠释放规则、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v0.5.10）：
+已记录结果（v0.5.11）：
 
-- 标准验证：单元/契约 51 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **27 项全过**，包卫生检查通过。
-- 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 52 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
+- 标准验证：单元/契约 52 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **27 项全过**，包卫生检查通过。
+- 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 53 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
 - Carbon 热键助手修复版持续编译/ready 冒烟；真实物理按键由用户在 DSH 中确认。
 - 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
 
@@ -119,11 +119,12 @@ npm run verify
 21. **缺少不经 DSH 回合的流式模型反馈（L2）**：v0.5.8 增加插件自有 DeepSeek 流式快答核心：Host 直接调用 `ctx.llm.stream`（`deepseek-official`/`deepseek-flash`、低推理强度、紧凑 system、512 输出上限，支持懒获取 LLM 服务），提供 Owner-only `GET/POST /api/skydive/pilot/stream` NDJSON 流；HUD 星形按钮打开快答面板逐字显示回答并展示首字/完成耗时与输出 token，不唤醒会话 Agent。流式错误/中止/空响应返回结构化错误，服务缺失返回 503。
 22. **实时反馈缺少看屏与 macOS 直接动作**：v0.5.9 为 DeepSeek 快答增加看屏流式：默认请求带当前屏幕截图，Host 通过 DSH 抓屏与 `ctx.attachments.saveImage` 保存持久图片附件，并以 `image` 内容块附加到 `ctx.llm.stream` 请求，HUD 显示看屏尺寸，失败返回 capture/attachment/vision 结构化错误；同时扩展 macOS 本机按键秒办：复制/粘贴/剪切/撤销/重做/全选/保存/回车/删除/最小化窗口/关闭窗口经固定白名单 System Events 快捷键直接执行，不唤醒模型或 DSH CUA。
 23. **流式模型只能回答、不能自己触发动作**：v0.5.10 增加 DeepSeek 流式动作循环原型：`mode:'act'` 时唯一暴露 `skydive_local_action(utterance)` 工具，宿主组装 `tool-call-delta` 后严格按本机白名单解析执行，发 `action` 事件，重新抓屏并把最新截图/执行结果交给第二次流式调用汇报；`done` 带 `kind:'action'`、`action` 与 `screen`。复杂/越权动作不发工具、不执行，返回 handoff 文案；未知工具、非法 JSON、白名单外短语、执行失败都返回结构化错误。
+24. **单次只能执行一个本地动作**：v0.5.11 将动作工具扩展为 `utterances` 有序数组（1–4 个），宿主先整批校验全部短语再顺序执行，逐个发 `action` 事件（index/total/utterance），`done.actions` 返回每一步结果；超量或任一短语不在白名单时在执行前整体拒绝。原 `utterance` 兼容保留。
 
 ## 四、发布前检查
 
 - [x] 解锁桌面后回填实机结果
-- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（52 项单元/契约全过 + 27 无头 UI 检查 + 包卫生）
+- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（53 项单元/契约全过 + 27 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
 - [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致

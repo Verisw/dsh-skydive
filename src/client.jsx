@@ -1988,12 +1988,16 @@ function WhaleSkydive(props) {
             acc += String(event.delta || '')
             setPilotText(acc)
           } else if (event.type === 'action') {
-            setPilotAction(`正在执行本机秒办：${event.utterance}…`)
+            setPilotAction(`正在执行本机秒办${event.total > 1 ? ` (${event.index}/${event.total})` : ''}：${event.utterance}…`)
           } else if (event.type === 'done') {
             acc = String(event.text || acc)
             setPilotText(acc)
             setPilotMeta(event)
-            if (event.action?.utterance) setPilotAction(`已执行：${event.action.utterance} → ${event.action.result || '完成'}`)
+            if (Array.isArray(event.actions) && event.actions.length > 0) {
+              setPilotAction(`已执行：${event.actions.map(item => `${item.utterance} → ${item.result || '完成'}`).join('；')}`)
+            } else if (event.action?.utterance) {
+              setPilotAction(`已执行：${event.action.utterance} → ${event.action.result || '完成'}`)
+            }
             say(`快答完成啦，${event.elapsedMs ?? '…'}ms～`, 'done')
           } else if (event.type === 'error') {
             setPilotError(String(event.message || '快答失败'))

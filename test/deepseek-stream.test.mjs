@@ -236,8 +236,9 @@ test('DeepSeek act loop executes an allowlisted local action then streams a scre
   assert.equal(result.kind, 'action')
   assert.equal(result.text, '已经打开计算器，船长。')
   assert.deepEqual(result.action, { utterance: '打开计算器', result: '秒开 计算器 啦～' })
+  assert.deepEqual(result.actions, [{ utterance: '打开计算器', result: '秒开 计算器 啦～' }])
   assert.deepEqual(executed, [{ kind: 'open-app', target: 'Calculator', message: '秒开 计算器 啦～' }])
-  assert.deepEqual(events, [{ type: 'action', utterance: '打开计算器' }])
+  assert.deepEqual(events, [{ type: 'action', index: 1, total: 1, utterance: '打开计算器' }])
   assert.deepEqual(deltas, [['已经打开计算器，', '已经打开计算器，'], ['船长。', '已经打开计算器，船长。']])
   assert.equal(result.screen.capturedAt, 2)
   assert.equal(captures, 2)
@@ -245,7 +246,7 @@ test('DeepSeek act loop executes an allowlisted local action then streams a scre
   assert.equal(requests[0].tools[0].name, LOCAL_ACTION_TOOL.name)
   assert.equal(requests[1].tools, undefined)
   assert.match(requests[1].system, /汇报动作结果/)
-  assert.match(requests[1].messages[0].content[0].text, /已执行本机动作：打开计算器/)
+  assert.match(requests[1].messages[0].content[0].text, /已执行本机动作：\n- 打开计算器 → 秒开 计算器 啦～/)
   assert.deepEqual(requests[1].messages[0].content[1], { type: 'image', attachment: ref })
 })
 
@@ -289,4 +290,74 @@ test('DeepSeek act loop replies without tool calls and rejects unsupported or ma
   const malformed = await toolService('{not json').act('打开计算器', { withScreen: false })
   assert.equal(malformed.ok, false)
   assert.equal(malformed.code, 'invalid-action-arguments')
+})
+
+test('DeepSeek act loop validates and executes a batch of up to four local actions in order', async () => {
+  const requests = []
+  const llm = {
+    stream(options) {
+      requests.push(options)
+      if (requests.length === 1) {
+        return (async function* () {
+          yield { type: 'tool-call-delta', index: 0, id: 'call-batch', name: LOCAL_ACTION_TOOL.name, argumentsDelta: '{"utterances":["静音","打开桌面"]}' }
+          yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        })()
+      }
+      return (async function* () {
+        yield { type: 'text-delta', index: 0, text: '已经静音并打开了桌面。' }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })()
+    },
+  }
+  const order = []
+  const events = []
+  const service = createDeepSeekStreamService({ llm })
+  const result = await service.act('静音并打开桌面', {
+    withScreen: false,
+    onEvent: event => events.push(event),
+    quickParser: utterance => utterance === '静音'
+      ? { kind: 'set-muted', muted: true, message: '已静音～' }
+      : utterance === '打开桌面' ? { kind: 'open-path', target: '/Users/demo/Desktop', message: '秒开 桌面 啦～' } : null,
+    quickRunner: async action => {
+      order.push(action.kind)
+      if (action.kind === 'set-muted') return { ok: true, kind: action.kind, message: '已静音～' }
+      await new Promise(resolve => setTimeout(resolve, 15))
+      return { ok: true, kind: action.kind, message: '秒开 桌面 啦～' }
+    },
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.kind, 'action')
+  assert.deepEqual(order, ['set-muted', 'open-path'])
+  assert.deepEqual(events, [
+    { type: 'action', index: 1, total: 2, utterance: '静音' },
+    { type: 'action', index: 2, total: 2, utterance: '打开桌面' },
+  ])
+  assert.deepEqual(result.actions, [
+    { utterance: '静音', result: '已静音～' },
+    { utterance: '打开桌面', result: '秒开 桌面 啦～' },
+  ])
+  assert.deepEqual(result.action, result.actions[0])
+  assert.match(requests[1].messages[0].content[0].text, /- 静音 → 已静音～\n- 打开桌面 → 秒开 桌面 啦～/)
+  assert.deepEqual(requests[0].tools, [LOCAL_ACTION_TOOL])
+  assert.equal(requests[0].tools[0].parameters.properties.utterances.maxItems, 4)
+
+  const limited = createDeepSeekStreamService({
+    llm: {
+      stream() {
+        return (async function* () {
+          yield { type: 'tool-call-delta', index: 0, id: 'c', name: LOCAL_ACTION_TOOL.name, argumentsDelta: '{"utterances":["a","b","c","d","e"]}' }
+          yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        })()
+      },
+    },
+  })
+  let ran = 0
+  const rejected = await limited.act('五个动作', {
+    withScreen: false,
+    quickParser: () => ({ kind: 'noop', message: 'x' }),
+    quickRunner: async () => { ran++; return { ok: true, message: 'x' } },
+  })
+  assert.equal(rejected.ok, false)
+  assert.equal(rejected.code, 'too-many-actions')
+  assert.equal(ran, 0)
 })
