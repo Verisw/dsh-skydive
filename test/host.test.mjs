@@ -22,6 +22,10 @@ class MockResponse {
     this.destroyed = false
   }
   setHeader(name, value) { this.headers[String(name).toLowerCase()] = value }
+  write(chunk) {
+    if (chunk !== undefined) this.chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
+    return true
+  }
   end(chunk) {
     if (chunk !== undefined) this.chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
     this.writableEnded = true
@@ -90,7 +94,7 @@ test('routes are owner-only and cover state, config, frame and clear', async () 
   const web = fakeWebServer()
   const runtime = makeRuntime()
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} })
-  assert.equal(web.routes.size, 6)
+  assert.equal(web.routes.size, 7)
 
   const state = await web.call('/api/skydive/state')
   assert.equal(state.statusCode, 200)
@@ -293,6 +297,71 @@ test('command routes validate owner/session and call agent followup, steer and c
   assert.equal(web.routes.size, 0)
 })
 
+test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and reports unavailable', async () => {
+  const web = fakeWebServer()
+  const runtime = makeRuntime()
+  let available = true
+  let sawSignal = false
+  const fakePilot = {
+    provider: 'deepseek-official',
+    model: 'deepseek-flash',
+    defaultReasoningEffort: 'low',
+    snapshot: () => ({ ok: true, elapsedMs: 12, firstTokenMs: 4 }),
+    available: () => available,
+    async stream(text, { onDelta, signal }) {
+      sawSignal = Boolean(signal)
+      onDelta('你', '你')
+      onDelta('好', '你好')
+      return {
+        ok: true, text: '你好', elapsedMs: 12, firstTokenMs: 4, reasoningChars: 0,
+        usage: { inputTokens: 3, outputTokens: 2, totalTokens: 5 },
+        provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', finish: 'stop',
+      }
+    },
+  }
+  const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, null, fakePilot)
+  assert.equal(web.routes.size, 7)
+
+  const status = await web.call('/api/skydive/pilot/stream')
+  assert.equal(status.statusCode, 200)
+  assert.equal(status.json().available, true)
+  assert.equal(status.json().provider, 'deepseek-official')
+  assert.equal(status.json().model, 'deepseek-flash')
+  assert.equal(status.json().reasoningEffort, 'low')
+
+  const streamed = await web.call('/api/skydive/pilot/stream', { method: 'POST', body: { text: '  你是谁  ' } })
+  assert.equal(streamed.statusCode, 200)
+  assert.match(streamed.headers['content-type'], /application\/x-ndjson/)
+  const events = streamed.text.trim().split('\n').map(line => JSON.parse(line))
+  assert.deepEqual(events.map(event => event.type), ['start', 'delta', 'delta', 'done'])
+  assert.deepEqual(events.slice(1, 3).map(event => event.delta), ['你', '好'])
+  assert.equal(events.at(-1).text, '你好')
+  assert.equal(events.at(-1).elapsedMs, 12)
+  assert.equal(events.at(-1).firstTokenMs, 4)
+  assert.equal(events.at(-1).usage.outputTokens, 2)
+  assert.equal(sawSignal, true, 'route must pass an AbortSignal to the stream service')
+
+  const guest = await web.call('/api/skydive/pilot/stream', { peer: { principal: { kind: 'guest' } } })
+  assert.equal(guest.statusCode, 403)
+  const wrongMethod = await web.call('/api/skydive/pilot/stream', { method: 'DELETE' })
+  assert.equal(wrongMethod.statusCode, 405)
+  assert.equal(wrongMethod.headers.allow, 'GET, POST')
+
+  const empty = await web.call('/api/skydive/pilot/stream', { method: 'POST', body: { text: '   ' } })
+  assert.equal(empty.statusCode, 400)
+  assert.equal(empty.json().code, 'empty-prompt')
+
+  available = false
+  const unavailable = await web.call('/api/skydive/pilot/stream', { method: 'POST', body: { text: '你好' } })
+  assert.equal(unavailable.statusCode, 503)
+  assert.equal(unavailable.json().code, 'llm-unavailable')
+  const statusOff = await web.call('/api/skydive/pilot/stream')
+  assert.equal(statusOff.json().available, false)
+
+  dispose()
+  assert.equal(web.routes.size, 0)
+})
+
 test('tools register, expose JSON schemas and execute against the shared store', async () => {
   const tools = fakeTools()
   const runtime = makeRuntime()
@@ -345,7 +414,7 @@ test('hotkey routes expose status and an owner-only SSE event stream', async () 
     subscribe(fn) { listener = fn; return () => { if (listener === fn) listener = null } },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, fakeHotkey)
-  assert.equal(web.routes.size, 8)
+  assert.equal(web.routes.size, 9)
 
   const status = await web.call('/api/skydive/hotkey')
   assert.equal(status.statusCode, 200)

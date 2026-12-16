@@ -262,6 +262,33 @@ async function boot() {
       if (init.method === 'POST') historyCommands.length = 0
       return json({ limit: 40, commands: historyCommands.map(entry => ({ ...entry })) })
     }
+    if (path === '/api/skydive/pilot/stream') {
+      if ((init.method || 'GET') === 'GET') {
+        return json({
+          available: true,
+          provider: 'deepseek-official',
+          model: 'deepseek-flash',
+          reasoningEffort: 'low',
+          last: { ok: true, elapsedMs: 42, firstTokenMs: 9, model: 'deepseek-flash', provider: 'deepseek-official', reasoningEffort: 'low' },
+        })
+      }
+      const body = JSON.parse(init.body || '{}')
+      events.push({ type: 'pilot', text: body.text })
+      const chunks = [
+        { type: 'start', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low' },
+        { type: 'delta', delta: '你好，', length: 4 },
+        { type: 'delta', delta: '船长！', length: 7 },
+        { type: 'done', text: '你好，船长！', elapsedMs: 42, firstTokenMs: 9, reasoningChars: 0, usage: { inputTokens: 12, outputTokens: 6, totalTokens: 18 }, provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', finish: 'stop' },
+      ]
+      const encoder = new TextEncoder()
+      const stream = new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(encoder.encode(`${JSON.stringify(chunk)}\n`))
+          controller.close()
+        },
+      })
+      return new Response(stream, { status: 200, headers: { 'content-type': 'application/x-ndjson; charset=utf-8' } })
+    }
     if (path === '/api/skydive/config') {
       const patch = JSON.parse(init.body || '{}')
       Object.assign(state.settings, patch)

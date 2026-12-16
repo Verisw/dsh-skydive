@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { createSkydiveRuntime, registerCommandRoutes, registerRoutes, registerTools } from './lib/host.js'
 import { createHotkeyService } from './lib/hotkey.js'
+import { createDeepSeekStreamService } from './lib/deepseek-stream.js'
 import { resolveDshHome } from './lib/state.js'
 
 export const name = 'dsh-skydive'
@@ -32,7 +33,13 @@ export function apply(ctx, _config = {}) {
           },
         })
         : null
-      const disposeRoutes = registerRoutes(scope.webServer, runtime, ctx.logger, hotkey)
+        const pilot = createDeepSeekStreamService({
+          getLlm: () => {
+            try { return typeof ctx.get === 'function' ? ctx.get('llm') : ctx.llm } catch { return null }
+          },
+          logger: ctx.logger,
+        })
+        const disposeRoutes = registerRoutes(scope.webServer, runtime, ctx.logger, hotkey, pilot)
       return () => {
         disposeRoutes()
         hotkey?.dispose?.()

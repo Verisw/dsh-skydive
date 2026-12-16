@@ -1797,6 +1797,15 @@ var STYLES = `
 .sd-cua-speed { margin: 0 0 8px; padding: 7px 9px; border-radius: 11px; border: 1px solid rgba(130, 207, 255, .18); background: rgba(11, 29, 58, .5); }
 .sd-cua-speed-title { font-size: 10.5px; font-weight: 700; color: #bfe8ff; margin-bottom: 3px; }
 .sd-cua-speed .sd-check { margin-top: 0; }
+.sd-pilot { margin: 9px 13px 0; padding: 11px 12px 10px; border-radius: 17px; border: 1px solid rgba(132, 207, 255, .2); background: rgba(3, 11, 28, .48); animation: sd-settings-in .18s ease; display: flex; flex-direction: column; gap: 7px; }
+.sd-pilot-meta { font-size: 10px; color: #7892b8; line-height: 1.5; }
+.sd-pilot-output { white-space: pre-wrap; word-break: break-word; font-size: 12px; line-height: 1.65; color: #e6f7ff; background: rgba(12, 27, 55, .55); border: 1px solid rgba(127, 201, 255, .16); border-radius: 10px; padding: 8px 10px; min-height: 34px; max-height: 150px; overflow-y: auto; }
+.sd-pilot-row { display: flex; gap: 7px; align-items: flex-end; }
+.sd-pilot-row textarea { flex: 1; min-height: 38px; max-height: 90px; resize: vertical; border-radius: 10px; border: 1px solid rgba(127, 201, 255, .19); background: rgba(4, 14, 34, .74); color: #e1f2ff; padding: 6px 8px; outline: none; font-size: 11.5px; line-height: 1.5; }
+.sd-pilot-row textarea:focus { border-color: rgba(103, 220, 255, .58); }
+.sd-pilot-row button { padding: 7px 12px; border-radius: 10px; cursor: pointer; border: 1px solid rgba(130, 207, 255, .24); background: rgba(105, 180, 255, .12); color: #dcf5ff; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.sd-pilot-row button:hover { background: rgba(105, 180, 255, .22); }
+.sd-pilot-row button:disabled { opacity: .45; cursor: default; }
 .sd-hotkey-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .sd-hotkey-grid .sd-hotkey-stop { grid-column: 1 / -1; }
 .sd-hotkey-btn { width: 100%; text-align: center; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(127, 201, 255, .24); background: rgba(4, 14, 34, .74); color: #dff5ff; font-size: 12px; font-weight: 650; letter-spacing: .04em; cursor: pointer; }
@@ -1895,11 +1904,19 @@ function WhaleSkydive(props) {
   const [cuaAnimationsBlocked, setCuaAnimationsBlocked] = (0, import_react.useState)(null);
   const [cuaToggleBusy, setCuaToggleBusy] = (0, import_react.useState)(false);
   const [cuaToggleError, setCuaToggleError] = (0, import_react.useState)("");
+  const [showPilot, setShowPilot] = (0, import_react.useState)(false);
+  const [pilotDraft, setPilotDraft] = (0, import_react.useState)("");
+  const [pilotBusy, setPilotBusy] = (0, import_react.useState)(false);
+  const [pilotText, setPilotText] = (0, import_react.useState)("");
+  const [pilotError, setPilotError] = (0, import_react.useState)("");
+  const [pilotMeta, setPilotMeta] = (0, import_react.useState)(null);
   const cardRef = (0, import_react.useRef)(null);
   const textareaRef = (0, import_react.useRef)(null);
   const dragRef = (0, import_react.useRef)(null);
   const positionRef = (0, import_react.useRef)(position);
   const historyOpenRef = (0, import_react.useRef)(false);
+  const pilotBusyRef = (0, import_react.useRef)(false);
+  const pilotAbortRef = (0, import_react.useRef)(null);
   const phaseRef = (0, import_react.useRef)(phase);
   const runningRef = (0, import_react.useRef)(running);
   const expandedRef = (0, import_react.useRef)(expanded);
@@ -2395,6 +2412,76 @@ function WhaleSkydive(props) {
       setHistoryLoading(false);
     }
   }, []);
+  const askPilot = (0, import_react.useCallback)(async () => {
+    if (pilotBusyRef.current) {
+      pilotAbortRef.current?.abort();
+      return;
+    }
+    const question = pilotDraft.trim();
+    if (!question) return;
+    const controller = new AbortController();
+    pilotAbortRef.current = controller;
+    pilotBusyRef.current = true;
+    setPilotBusy(true);
+    setPilotText("");
+    setPilotError("");
+    setPilotMeta(null);
+    try {
+      const response = await fetch("/api/skydive/pilot/stream", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: question }),
+        signal: controller.signal
+      });
+      if (!response.ok || !response.body) {
+        let data = {};
+        try {
+          data = await safeJson(response);
+        } catch {
+        }
+        throw new Error(data.message || `快答接口不可用（HTTP ${response.status}）`);
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let acc = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let index = buffer.indexOf("\n");
+        while (index >= 0) {
+          const line = buffer.slice(0, index).trim();
+          buffer = buffer.slice(index + 1);
+          index = buffer.indexOf("\n");
+          if (!line) continue;
+          let event;
+          try {
+            event = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          if (event.type === "delta") {
+            acc += String(event.delta || "");
+            setPilotText(acc);
+          } else if (event.type === "done") {
+            acc = String(event.text || acc);
+            setPilotText(acc);
+            setPilotMeta(event);
+            say(`快答完成啦，${event.elapsedMs ?? "…"}ms～`, "done");
+          } else if (event.type === "error") {
+            setPilotError(String(event.message || "快答失败"));
+          }
+        }
+      }
+    } catch (error) {
+      if (error?.name !== "AbortError") setPilotError(String(error?.message || error));
+    } finally {
+      pilotBusyRef.current = false;
+      pilotAbortRef.current = null;
+      setPilotBusy(false);
+    }
+  }, [pilotDraft, say]);
   (0, import_react.useEffect)(() => {
     historyOpenRef.current = showHistory;
     if (showHistory) void loadHistory();
@@ -3164,13 +3251,32 @@ function WhaleSkydive(props) {
           h("span", { className: "sd-status" }, h("span", { className: "sd-status-dot" }), statusText),
           h("button", {
             type: "button",
+            className: cx("sd-icon-btn", showPilot && "is-active"),
+            "data-testid": "skydive-pilot-toggle",
+            "aria-label": "DeepSeek 快答（流式）",
+            title: "DeepSeek 快答 · 直连流式",
+            onClick: () => setShowPilot((v) => {
+              const next = !v;
+              if (next) {
+                setShowSettings(false);
+                setShowHistory(false);
+              }
+              return next;
+            }),
+            onPointerDown: (e) => e.stopPropagation()
+          }, h(Icon, { name: "sparkle", size: 17 })),
+          h("button", {
+            type: "button",
             className: cx("sd-icon-btn", showHistory && "is-active"),
             "data-testid": "skydive-history-toggle",
             "aria-label": "最近发令记录",
             title: "最近发令（仅本机文本记录）",
             onClick: () => setShowHistory((v) => {
               const next = !v;
-              if (next) setShowSettings(false);
+              if (next) {
+                setShowSettings(false);
+                setShowPilot(false);
+              }
               return next;
             }),
             onPointerDown: (e) => e.stopPropagation()
@@ -3183,7 +3289,10 @@ function WhaleSkydive(props) {
             title: "偏好设置",
             onClick: () => setShowSettings((v) => {
               const next = !v;
-              if (next) setShowHistory(false);
+              if (next) {
+                setShowHistory(false);
+                setShowPilot(false);
+              }
               return next;
             }),
             onPointerDown: (e) => e.stopPropagation()
@@ -3519,6 +3628,51 @@ function WhaleSkydive(props) {
           h("button", { type: "button", "data-testid": "skydive-history-refresh", onClick: () => void loadHistory() }, "刷新"),
           h("button", { type: "button", "data-testid": "skydive-history-clear", onClick: () => void clearHistory() }, "清除记录"),
           h("button", { type: "button", onClick: () => setShowHistory(false) }, "收起")
+        )
+      ) : null,
+      showPilot ? h(
+        "div",
+        { className: "sd-pilot", "aria-label": "DeepSeek 快答（流式）", "data-testid": "skydive-pilot-panel" },
+        h("div", { className: "sd-settings-title" }, "DeepSeek 快答 · 流式", h("span")),
+        h(
+          "div",
+          { className: "sd-pilot-meta", "data-testid": "skydive-pilot-meta" },
+          pilotMeta ? `${pilotMeta.model || "deepseek-flash"} · 推理 ${pilotMeta.reasoningEffort || "low"} · 首字 ${pilotMeta.firstTokenMs ?? "…"}ms · 完成 ${pilotMeta.elapsedMs ?? "…"}ms${pilotMeta.usage?.outputTokens !== void 0 ? ` · ${pilotMeta.usage.outputTokens} 输出 tokens` : ""}` : "直连 ctx.llm.stream（DeepSeek，低推理强度），逐字返回，不经过 DSH Agent 回合。"
+        ),
+        h(
+          "div",
+          { className: "sd-pilot-output", "data-testid": "skydive-pilot-output" },
+          pilotText || (pilotBusy ? "鲸鱼娘正在想…" : "输入问题后点「快问」，答案会逐字显示在这里。")
+        ),
+        h(
+          "div",
+          { className: "sd-pilot-row" },
+          h("textarea", {
+            "data-testid": "skydive-pilot-input",
+            value: pilotDraft,
+            rows: 2,
+            maxLength: 2e3,
+            placeholder: "例如：用两句话解释什么是闭包？",
+            onChange: (e) => setPilotDraft(e.target.value)
+          }),
+          h("button", {
+            type: "button",
+            "data-testid": "skydive-pilot-ask",
+            disabled: !pilotBusy && !pilotDraft.trim(),
+            onClick: () => void askPilot()
+          }, pilotBusy ? "停止" : "快问")
+        ),
+        pilotError ? h("div", { className: "sd-history-error", role: "status" }, `快答未完成：${pilotError}`) : null,
+        h(
+          "div",
+          { className: "sd-settings-actions" },
+          h("button", {
+            type: "button",
+            onClick: () => {
+              if (pilotBusyRef.current) pilotAbortRef.current?.abort();
+              setShowPilot(false);
+            }
+          }, "收起")
         )
       ) : null,
       h(

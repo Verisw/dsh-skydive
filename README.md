@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#兼容性与限制)
-[![Tests](https://img.shields.io/badge/tests-42%20unit%20%2B%2025%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/tests-47%20unit%20%2B%2026%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
 **[English](README.en.md) · [最新版本](https://github.com/Verisw/dsh-skydive/releases/latest) · [测试记录](docs/TESTING.md) · [素材说明](docs/ASSETS.md)**
 
@@ -74,6 +74,7 @@ DSH 已经有不少优秀能力，本插件**不重复造轮子，也不替换�
 - **最近发令**：HUD 顶栏历史按钮打开「最近发令」，按时间列出最近 40 条本机指令（用户原文、发令/转舵、时间与取消状态）；点一条把它放回输入框再编辑或重发，支持一键清除。只记录用户文本，不保存完整系统提示词、截图或音频；记录保存在本机 `~/.dsh/skydive/history.json`（权限 0600）。
 - **电脑操作提速（默认开启）**：默认鼠标速度为「快」；HUD 首次挂载时也会自动通过 DSH 官方 `configForms` 把 `ui-cua.blockAnimations` 设为 `true`（关闭操作动画，保留静态窗口边框与虚拟指针，减少动画等待与冷却），并用本机标记记住已应用。设置抽屉里的开关仍可手动关闭，关闭后会记住选择，不会在下次挂载时被重新打开。「快」提示词要求模型在一次观察后对已确认且连续可预测的简单动作批量执行、优先键盘快捷键等低往返方式、避免为确认同一状态重复截图；关键危险动作仍须确认并核对结果。该模式是模型行为优化，不改变 DSH CUA 引擎的底层时序。
 - **本机秒办通道（macOS，不经过模型/CUA）**：`打开计算器`、`打开 Safari 浏览器`、`打开 orca` 等常见 App、`打开 GitHub` 等网站直达、`搜索 xxx`（Bing）/`百度一下 xxx`/`谷歌一下 xxx`、`打开下载文件夹`/`打开桌面`、`打开 https://…`、`静音`/`取消静音`、`音量 30%`/`音量调高`/`小点声`、`现在几点`/`今天几号`/`今天星期几` 等严格匹配的小指令，由 Host 直接调用 macOS 系统 `open` / `osascript` 完成（参数数组、不用 shell），不唤醒模型、不经过 DSH Computer Use，适合真正的即时响应；最近发令里会标记为「秒办」。本地秒办失败或任何复杂/模糊任务都会自动回退到普通 Agent + CUA 流程。「快」模式还要求模型在同一轮 `cua_run_code` 里批量执行连续可预测动作，并减少播报/标注回合。
+- **DeepSeek 流式快答（L2 核心）**：HUD 顶栏星形按钮打开「DeepSeek 快答 · 流式」，Host 直接调用 DSH 官方 `ctx.llm.stream`（`deepseek-official` / `deepseek-flash`，默认 `reasoningEffort: low`、512 输出 token 上限、紧凑 system），逐 token 通过 NDJSON 返回并在面板实时显示首字/完成耗时与输出 token；不经过 DSH Agent 回合，也不会伪造桌面操作。`GET /api/skydive/pilot/stream` 报告可用性，`POST` 流式调用；未提供 LLM 服务时返回 503 并由 HUD 显示错误。
 - **接管与停止**：点预览、点「接管」、红色停止键或 1 秒内连按两次 `Esc`；停止由 DSH 会话取消接口处理。
 
 ### 语音与持续跟航
@@ -232,6 +233,7 @@ HUD 展开状态与拖动位置存储在 DSH 窗口的 `localStorage`（`dsh.sky
 | `GET /api/skydive/frame` | owner | 获取当前工作屏幕 JPEG 预览帧 |
 | `POST /api/skydive/clear` | owner | 清空全部/临时状态；传 `annotationId` 只移除一条标注 |
 | `GET\|POST /api/skydive/history` | owner | 读取最近发令记录（GET）或清除全部本地记录（POST） |
+| `GET\|POST /api/skydive/pilot/stream` | owner | DeepSeek 流式快答状态（GET）与 NDJSON 增量回答（POST） |
 | `GET|HEAD /api/skydive/avatar` | 同源公开 | 返回内置原创立绘 JPEG（静态资源镜像） |
 | `GET /api/skydive/hotkey` | owner | 热键助手状态、当前组合与事件版本 |
 | `GET /api/skydive/hotkey/events` | owner | SSE：hello 快照与实时热键事件 |
@@ -279,8 +281,8 @@ npm run verify      # build + unit + package hygiene + UI fixture
 
 当前验证基线（v0.4.0）：
 
-- **42 项单元 / 契约测试**：状态/配置/标注/发令历史持久化、抓帧助手、工具与路由、本机秒办指令解析/执行与回退（App/网站/搜索/文件夹/音量步进/日期时间）、提示词、快捷键规范化与热键服务、语音 WAV/字典/错误映射、VAD 分段、包卫生；
-- **25 项无头 UI 检查**：真实 React + `src/client.jsx` 挂载、预览/标注/发令/转舵/接管、假麦克风单次与持续跟航、自定义热键录制/冲突拒绝、隐私模式锁定与恢复、最近发令回填与清除、本机秒办即时气泡、快速上手指引、头像加载与回退、无第三方图片请求；
+- **47 项单元 / 契约测试**：状态/配置/标注/发令历史持久化、抓帧助手、工具与路由、本机秒办指令解析/执行与回退、DeepSeek 流式服务（增量/错误/中止/懒查服务/推理强度）、提示词、快捷键规范化与热键服务、语音 WAV/字典/错误映射、VAD 分段、包卫生；
+- **26 项无头 UI 检查**：真实 React + `src/client.jsx` 挂载、预览/标注/发令/转舵/接管、假麦克风单次与持续跟航、自定义热键录制/冲突拒绝、隐私模式锁定与恢复、最近发令回填与清除、本机秒办即时气泡、DeepSeek 快答 NDJSON 流式面板与耗时指标、快速上手指引、头像加载与回退、无第三方图片请求；
 - **实机验证**：在 macOS 26.6.2 + DSH Desktop `0.3.0-rc.2` 中完成发令、转舵、`skydive_say/annotate/clear`、预览开关、接管/双 Esc/停止、语音往返、持续跟航后台热键唤醒、原创头像显示。详细记录见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 项目结构

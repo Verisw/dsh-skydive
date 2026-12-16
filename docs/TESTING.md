@@ -10,22 +10,23 @@ SKYDIVE_LIVE_CAPTURE=1 npm test
 npm run verify
 ```
 
-当前 `node:test` 覆盖 42 项：
+当前 `node:test` 覆盖 47 项：
 
 - `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；自定义热键规范化/去重/持久化；隐私模式强制关闭看屏并持久化；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）；最近发令历史（空白归一化、仅记录用户原文、取消最近一条、40 条上限、0600 持久化与重启恢复）。
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
-- `host.test.mjs`：状态/配置/抓帧/清理/最近发令 5 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；`/api/skydive/clear` 支持 `annotationId` 只删除指定标注且保留其它标注与播报；`/api/skydive/history` 读取/清除本地历史并拒绝非 Owner；命令成功后记录用户展示原文（不记录完整系统提示词）、取消时把该会话最近一条已发令标为已取消；本机秒办路由（命中「打开计算器」时不调用 agent/CUA、返回 quick 气泡消息并记入历史；本地秒办失败时自动回退到 followup 完整提示词）；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；`updateHotkeys` 规范化更新三个组合并拒绝任意重复；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
+- `host.test.mjs`：状态/配置/抓帧/清理/最近发令/DeepSeek 快答状态与流式 6 条 Owner-only 路由、非 Owner 403、方法 405、截图失败 503；`/api/skydive/clear` 支持 `annotationId` 只删除指定标注且保留其它标注与播报；`/api/skydive/history` 读取/清除本地历史并拒绝非 Owner；命令成功后记录用户展示原文（不记录完整系统提示词）、取消时把该会话最近一条已发令标为已取消；本机秒办路由（命中「打开计算器」时不调用 agent/CUA、返回 quick 气泡消息并记入历史；本地秒办失败时自动回退到 followup 完整提示词）；`/api/skydive/pilot/stream` 状态/NDJSON 流（start/delta/done、耗时与 usage）、Owner-only、空输入 400、LLM 缺失 503；同源静态头像路由 `/api/skydive/avatar`（`auth: anonymous`）返回仓库内置 JPEG 字节、`private` 缓存头与 `nosniff`；全局热键状态与 SSE 路由（Owner-only、hello/热键事件、断开退订）；非 macOS 热键服务状态；`updateHotkeys` 规范化更新三个组合并拒绝任意重复；命令/取消路由对 `followup/steer/cancel` 的调用、空文本与未知会话校验；3 个工具注册、JSON Schema、执行结果及与共享 store 的一致性。
 - `hotkey-keys.test.mjs`：快捷键别名规范化（ctrl/alt/cmd、字母/数字/Space/Period/F1–F12、修饰键顺序）、非法/不安全组合拒绝（仅 Shift+字母、Enter、未知修饰键）、键盘事件到规范组合的映射与显示格式（⌃⌥Space、⇧⌘.）。
 - `quick-actions.test.mjs`：严格整句解析本机秒办指令（中文/英文 App 别名、网站直达、Bing/百度/Google 搜索、下载/桌面/文稿文件夹、URL、静音/取消静音、音量 0–100 与相对音量步进、时间/日期/星期）；模糊/含注入/超长/非 http(s) 输入返回 null 交给 Agent；执行器只用参数数组调用 macOS `/usr/bin/open` 与 `/usr/bin/osascript`，相对音量先读取当前值并夹取到 0–100，失败返回 `ok:false` 供宿主回退，未知动作返回 null。
+- `deepseek-stream.test.mjs`：`ctx.llm.stream` 请求形状（`deepseek-official`/`deepseek-flash`/默认 low reasoning/512 输出上限/紧凑 system/用户消息）、text-delta 增量与首字/完成耗时、usage 透传、终止错误/中止/抛出 TRANSPORT、缺失服务/空输入/空响应、懒查 LLM 服务与推理强度覆盖。
 - `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入（「快」模式包含同一轮 `cua_run_code` 批量执行/优先键盘快捷键/避免同状态重复截图/减少播报与标注回合，同时保留敏感动作确认）、隐私模式说明注入（完整/转舵）、敏感操作确认、只依据最新截图/不猜坐标/不重复过期点击、船长接管与键鼠释放规则、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v0.5.7）：
+已记录结果（v0.5.8）：
 
-- 标准验证：单元/契约 41 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **25 项全过**，包卫生检查通过。
-- 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 42 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
+- 标准验证：单元/契约 46 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **26 项全过**，包卫生检查通过。
+- 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 47 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
 - Carbon 热键助手修复版持续编译/ready 冒烟；真实物理按键由用户在 DSH 中确认。
 - 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
 
@@ -37,7 +38,7 @@ npm run test:ui
 npm run verify
 ```
 
-`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable、`/api/skydive/*`（含 `command`/`cancel`/quick 响应、`history`、`hotkey`、`config`）以及 DSH 语音 Remote（`remote.speech.catalog/transcribe`）；角色素材由 esbuild 的 `dataurl` loader 在构建时打进测试包。`pluginNavigation` 夹具记录 `openItem('ui-cua')` 调用；`configForms` 夹具提供 `ui-cua` 的 `blockAnimations` 偏好。屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。无头 Chrome 以 `--use-fake-device-for-media-stream` 与 `--use-file-for-fake-audio-capture` 提供确定性假麦克风：假音频含 1.0/0.8/0.9 s 的 330 Hz 音段与 >0.9 s 的静音间隔；单次录音走 `getUserMedia → MediaRecorder → AudioContext.decodeAudioData → OfflineAudioContext → encodeWave`，持续跟航走常驻 Web Audio PCM/VAD → `encodeWave`。夹具还用假 `EventSource` 模拟宿主热键 SSE。角色主图使用仓库内置原创 Q 版立绘，加载失败回退到内置矢量 SVG；不模拟或请求第三方挂件角色图片。测试运行 **25 项检查**：
+`test/ui/fixture-entry.jsx` 使用真实 React 19 + 真实 `src/client.jsx`，模拟 DSH 的 slot 注册、当前会话 observable、`/api/skydive/*`（含 `command`/`cancel`/quick 响应、`history`、`pilot/stream` NDJSON、`hotkey`、`config`）以及 DSH 语音 Remote（`remote.speech.catalog/transcribe`）；角色素材由 esbuild 的 `dataurl` loader 在构建时打进测试包。`pluginNavigation` 夹具记录 `openItem('ui-cua')` 调用；`configForms` 夹具提供 `ui-cua` 的 `blockAnimations` 偏好。屏幕预览是浏览器 Canvas 合成的演示桌面，不读取真实屏幕。无头 Chrome 以 `--use-fake-device-for-media-stream` 与 `--use-file-for-fake-audio-capture` 提供确定性假麦克风：假音频含 1.0/0.8/0.9 s 的 330 Hz 音段与 >0.9 s 的静音间隔；单次录音走 `getUserMedia → MediaRecorder → AudioContext.decodeAudioData → OfflineAudioContext → encodeWave`，持续跟航走常驻 Web Audio PCM/VAD → `encodeWave`。夹具还用假 `EventSource` 模拟宿主热键 SSE。角色主图使用仓库内置原创 Q 版立绘，加载失败回退到内置矢量 SVG；不模拟或请求第三方挂件角色图片。测试运行 **26 项检查**：
 
 1. React + client.jsx 夹具可启动，没有 boot error。
 2. 折叠态鲸鱼娘胶囊可见，含「鲸鱼娘领航」「Skydive」。
@@ -62,8 +63,9 @@ npm run verify
 21. 收起按钮与 `Ctrl+Space` 可折叠/展开（真实窗口另有 `Cmd+Shift+Space` 兜底）。
 22. 点击顶栏历史按钮加载最近发令：最新一条是已取消的转舵「把设置打开」，列表只含用户原文、不含完整系统提示词；点击条目把它回填到输入框且不自动发送；清除记录后列表为空并显示空状态提示。
 23. 发出「打开计算器」时夹具返回本机秒办 quick 响应：气泡立即显示「秒开」，输入框清空、不触发 `prompt` 事件、不唤醒 Agent（running 保持 false）；打开最近发令可见该条标记为「秒办」。
-24. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
-25. 整个流程无未捕获页面异常或控制台错误。
+24. 点击顶栏星形按钮打开 DeepSeek 快答面板，输入问题后夹具返回 NDJSON 流：输出区逐字显示「你好，船长！」，指标区显示 `deepseek-flash`、首字 9ms、完成 42ms、6 输出 tokens；不触发 `prompt` 事件、不唤醒会话 Agent。
+25. 构建后的 client bundle 不含 `dangerouslySetInnerHTML`。
+26. 整个流程无未捕获页面异常或控制台错误。
 
 生成的合成截图在 [screenshot.png](screenshot.png)（由 `SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui` 更新）。它使用假会话、合成桌面和本仓库内置的原创 Q 版立绘，不含用户真实数据，可安全公开。
 
@@ -113,11 +115,12 @@ npm run verify
 18. **提速原来需要手动勾选**：v0.5.5 默认开启提速：默认鼠标速度改为「快」；HUD 首次挂载自动将 DSH `ui-cua.blockAnimations` 置为 `true`（静态边框与虚拟指针保留、动画等待/冷却移除），应用后用本机 `dsh.skydive.cuaStaticDefaultApplied` 标记记住；用户手动关闭后该标记阻止再次自动开启。
 19. **每个小动作都等待模型思考与工具往返**：v0.5.6 增加本机秒办快速通道（`lib/quick-actions.js`）：打开常见 App（中文别名/英文应用名）、打开 http(s) URL、静音/取消静音、音量 0–100 等严格匹配的小指令由 Host 直接调用 `open` / `osascript`（参数数组、无 shell）完成，不唤醒模型、不经过 DSH Computer Use；本地执行失败或任何模糊/复杂输入自动回退到 Agent+CUA。`快` 模式提示词进一步要求模型在同一轮 `cua_run_code` 内串行批量执行已确认的连续可预测动作，并把 `skydive_say` / `skydive_annotate` 压缩到必要节点，减少模型回合。
 20. **macOS 本地秒办覆盖面不够**：v0.5.7 扩展本机零 token 路径：更多原生 App 中文别名、Bilibili/GitHub/YouTube/知乎/微博/百度/Google/淘宝/京东等网站直达、Bing/百度/Google 搜索、下载/桌面/文稿/应用程序/主目录文件夹打开、音量相对调高/调低（先读取当前值并夹取 0–100）、当前时间/日期/星期；发令历史将快速通道记录标记为「秒办」。全部仅通过 macOS `open` / `osascript` 参数数组执行，失败仍回退 DSH Agent+CUA。
+21. **缺少不经 DSH 回合的流式模型反馈（L2）**：v0.5.8 增加插件自有 DeepSeek 流式快答核心：Host 直接调用 `ctx.llm.stream`（`deepseek-official`/`deepseek-flash`、低推理强度、紧凑 system、512 输出上限，支持懒获取 LLM 服务），提供 Owner-only `GET/POST /api/skydive/pilot/stream` NDJSON 流；HUD 星形按钮打开快答面板逐字显示回答并展示首字/完成耗时与输出 token，不唤醒会话 Agent。流式错误/中止/空响应返回结构化错误，服务缺失返回 503。
 
 ## 四、发布前检查
 
 - [x] 解锁桌面后回填实机结果
-- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（42 项单元/契约全过 + 25 无头 UI 检查 + 包卫生）
+- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（47 项单元/契约全过 + 26 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
 - [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致

@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#compatibility--limits)
-[![Tests](https://img.shields.io/badge/tests-42%20unit%20%2B%2025%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/tests-47%20unit%20%2B%2026%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
 **[简体中文](README.md) · [Latest release](https://github.com/Verisw/dsh-skydive/releases/latest) · [Testing](docs/TESTING.md) · [Assets](docs/ASSETS.md)**
 
@@ -64,6 +64,7 @@ In short: **DSH already provides plugins for pets, bookkeeping, voice, and deskt
 - **Recent commands**: the history button in the HUD header lists the last 40 local commands with your original wording, send/steer mode, time and cancellation state. Click an entry to put it back into the composer for editing or resending; clear all records in one click. Only user-facing text is stored, never the full system prompt, screenshots or audio; the local file is `~/.dsh/skydive/history.json` (0600).
 - **Faster computer use (on by default)**: Mouse speed defaults to “fast”. On first mount the HUD also sets DSH's official `ui-cua.blockAnimations` to `true` through `configForms` (static window borders and pointer feedback, no animation holds/cooldowns) and remembers that the default was applied locally. The Settings switch can still be turned off manually; that explicit choice is preserved on later mounts. “Fast” tells the model to batch already-verified predictable simple steps after one observation, prefer low-round-trip keyboard shortcuts and skip redundant re-observation of the same state, while still pausing for confirmation on sensitive actions and verifying outcomes. This is prompt policy, not a change to the DSH CUA engine timings.
 - **Local instant lane (macOS, no model / no CUA)**: Strict short utterances such as `打开计算器`, `打开 Safari 浏览器`, `打开 orca`, `打开 GitHub`, `搜索 xxx` (Bing), `百度一下 xxx`, `谷歌一下 xxx`, `打开下载文件夹`, `打开桌面`, `打开 https://…`, `静音` / `取消静音`, `音量 30%` / `音量调高` / `小点声`, or `现在几点` / `今天几号` / `今天星期几` run directly in the host through argument-array macOS `open` / `osascript` calls (never a shell), with no model turn and no DSH Computer Use; history marks them `秒办`. Failures and anything ambiguous fall back to the normal Agent + CUA path. “Fast” mode also asks the model to batch consecutive predictable actions inside one `cua_run_code` script and to cut unnecessary say/annotate turns.
+- **DeepSeek streaming quick answers (L2 core)**: The star button in the HUD header opens a streaming panel where the host calls DSH's official `ctx.llm.stream` (`deepseek-official` / `deepseek-flash`, default `reasoningEffort: low`, 512 output-token cap, compact system prompt) and streams NDJSON tokens without a DSH Agent turn. The panel shows time-to-first-token, completion time and output tokens; it never pretends to perform desktop actions. `GET /api/skydive/pilot/stream` reports availability and `POST` streams the answer.
 - **Takeover and stop**: preview click, “接管”, stop button, or Esc twice within one second.
 
 ### Voice and continuous follow
@@ -202,6 +203,7 @@ Expanded state and HUD position live in DSH window `localStorage`.
 | `GET /api/skydive/frame` | owner | Working-display JPEG preview frame |
 | `POST /api/skydive/clear` | owner | Clear all annotations or transient state; pass `annotationId` to remove one mark |
 | `GET\|POST /api/skydive/history` | owner | Read recent local commands (GET) or clear the whole local history (POST) |
+| `GET\|POST /api/skydive/pilot/stream` | owner | DeepSeek streaming quick-answer status (GET) and NDJSON token stream (POST) |
 | `GET|HEAD /api/skydive/avatar` | same-origin public | Bundled original portrait JPEG mirror |
 | `GET /api/skydive/hotkey` | owner | Hotkey helper readiness, active combos, event revision |
 | `GET /api/skydive/hotkey/events` | owner | SSE hello snapshot and real-time hotkey events |
@@ -230,7 +232,7 @@ SKYDIVE_UPDATE_SCREENSHOT=1 npm run test:ui   # update docs/screenshot.png
 npm run verify      # build + unit + package hygiene + UI fixture
 ```
 
-Baseline (v0.5.7): **42 unit/contract tests + 25 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
+Baseline (v0.5.8): **47 unit/contract tests + 26 headless UI checks**, plus live DSH verification on macOS 26.6.2 + DSH Desktop `0.3.0-rc.2`. Details: [docs/TESTING.md](docs/TESTING.md).
 
 ## Project layout
 
