@@ -23,14 +23,14 @@ npm run verify
 - `deepseek-stream.test.mjs`：`ctx.llm.stream` 请求形状（`deepseek-official`/`deepseek-flash`/默认 low reasoning/512 输出上限/紧凑 system/用户消息）、text-delta 增量与首字/完成耗时、usage 透传、终止错误/中止/抛出 TRANSPORT、缺失服务/空输入/空响应、懒查 LLM 服务与推理强度覆盖；看屏流式：真实抓屏返回的 JPEG buffer 经 `attachments.saveImage` 保存为附件、用户消息含 `{type:'image', attachment}`、结果带截图尺寸，缺失看屏服务/capture 失败返回结构化错误；tool schema 透传与 `tool-call-delta` 组装；动作循环：暴露 `skydive_local_action` 与 `skydive_desktop_action` → 白名单 quickRunner 或注入 desktopRunner 执行 → `action`/`desktop-action` 事件 → 重新抓屏并继续多轮决策；最多 4 个有序短语整批预校验后按序执行、原生动作多轮（click → 重新抓屏 → type → 重新抓屏 → 文本汇报）、maxRounds 截断后的结果汇总；禁用桌面 keyCode/修饰键与同一轮中任一非法动作都会在整轮执行前拒绝；注入 stateReader 时提示词带本地状态卡（前台应用/bundleId/窗口）；注入 OCR 时提示词带本地 OCR 状态卡（(x,y,w×h) 文本）与 `result.ocr`；无工具调用直接回复、未知动作 unsupported-action、非法 JSON invalid-action-arguments、超过数量 too-many-actions 均在执行前拒绝。
 - `DeepSeek 遥测/预算/交接`（同在 `deepseek-stream.test.mjs`）：多次 `stream` 后 `telemetry()` / `snapshot().stats` 聚合 calls/ok/errors、input/output/total/cache tokens、平均首字延迟与 lastError；`act` 超过 `maxTotalTokens`（测试 100）后不再发起下一次模型请求，返回 `budgetExceeded:true`、已执行步骤与 usage；模型回复完整桌面领航/交给 DSH/确认时返回 `handoff:true`、`handoffReason:'dsh-agent'`。
 - `屏幕帧缓存与语音打断`（同在 `deepseek-stream.test.mjs` / `src/client.jsx`）：`streamWithScreen` 对相同截图字节（SHA-256）连续调用时复用附件引用与 OCR 结果，`capture` 统计 captures/cacheHits/ocrRuns 正确；截图字节变化后重新 saveImage/OCR；客户端开始录音、切换持续跟航、发起新请求前调用 `pilotStopSpeechRef` 停止 TTS。
-- `按需截图省略`（同在 `deepseek-stream.test.mjs`）：未变化帧且 AX 交互控件≥3/OCR≥6 行时，act 第 2 轮消息只有 text block（无 image）、提示词注明未重复附截图、`telemetry().imageOmittedRounds=1`、OCR/saveImage 只执行 1 次；文本稀疏的未变化画布场景第 2 轮仍保留 image block，`imageOmittedRounds=0`。
-- `快引擎对话记忆`（同在 `deepseek-stream.test.mjs` 与 `host.test.mjs`）：跨 `stream` 请求携带最近用户/助手对话；显式 `history:[]` 不读写已存记忆；6 轮后历史裁剪为 8 条（起点 q2、末尾回复9）；`clearHistory()` 清空；`act` 两轮工具调用只记录 1 轮用户/最终助手（historyLength=2）；host `/api/skydive/pilot/history` GET/DELETE Owner-only 与 `/pilot/stream` GET status.historyLength 断言；UI 面板显示记忆条数并能点击「清空上下文」触发 DELETE 并把记忆更新为 0 条。
+- `视觉质量优先与可选省略`（同在 `deepseek-stream.test.mjs`）：默认未变化富文本场景第 2 轮仍保留 image block、提示词写「最新屏幕截图已附上」、`imageOmittedRounds=0`（帧缓存仍避免重复 OCR）；显式 `omitUnchangedScreenshot:true` 且 AX 交互控件≥3/OCR≥6 行时第 2 轮只有 text block、提示词注明未重复附截图、`imageOmittedRounds=1`；文本稀疏画布场景即使显式开启也仍附 image。
+- `快引擎对话记忆`（同在 `deepseek-stream.test.mjs` 与 `host.test.mjs`）：跨 `stream` 请求携带最近用户/助手对话；显式 `history:[]` 不读写已存记忆；10 轮后历史裁剪为 16 条（起点 q2、末尾回复13）；`clearHistory()` 清空；`act` 两轮工具调用只记录 1 轮用户/最终助手（historyLength=2）；host `/api/skydive/pilot/history` GET/DELETE Owner-only 与 `/pilot/stream` GET status.historyLength 断言；UI 面板显示记忆条数并能点击「清空上下文」触发 DELETE 并把记忆更新为 0 条。
 - `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入（「快」模式包含同一轮 `cua_run_code` 批量执行/优先键盘快捷键/避免同状态重复截图/减少播报与标注回合，同时保留敏感动作确认）、隐私模式说明注入（完整/转舵）、敏感操作确认、只依据最新截图/不猜坐标/不重复过期点击、船长接管与键鼠释放规则、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v0.5.29）：
+已记录结果（v0.5.30）：
 
 - 标准验证：单元/契约 66 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **31 项全过**，包卫生检查通过。
 - 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 67 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
@@ -151,9 +151,10 @@ npm run verify
 37. **浏览器/WebView 文本输入与首次聚焦时序未验证**：v0.5.24 增加 WKWebView 离屏探针 `scripts/native-web-selftest.swift`：页面按钮点击 JS 计数 1、`<textarea>` 中文写入 JS 读回 `Web-测试-42`、activeElement 为 t、剪贴板恢复；`skydive-input type` 在直接读取焦点失败时扫描前台应用 AX 树寻找 focused 文本控件（≤300 节点），提升 WebView 首次聚焦稳定性；`npm run test:native-live` 现在同时运行 native 与 web 两个真机探针。
 38. **快引擎累计遥测只在接口里，HUD 不可见**：v0.5.25 在快答面板增加 `skydive-pilot-stats` 遥测行（调用/成功/错误、平均首字、输入输出 tokens、截图缓存命中、最近错误），打开面板与每次快答完成自动请求 GET `/api/skydive/pilot/stream` 刷新；UI 测试断言夹具累计统计渲染。
 39. **TTS 要等整段回答结束才开始朗读**：v0.5.26 在 askPilot 解析 NDJSON delta 时实时切句（中文句末/换行/英文句末标点），每句 ≤160 字符立即入队；共享 AudioContext 的队列 worker 顺序拉取 /api/skydive/pilot/speak PCM 片段并无缝调度，避免句间音频上下文重启；语音自动朗读不再等 done 整段，barge-in/新请求会清空队列并中止当前合成。UI 测试断言两句话场景首次 TTS 请求只含首个完整句 `已帮船长打开计算器！`，不发送整段拼接文本。
-40. **重复未变化屏幕仍每轮上传整图消耗视觉 token**：v0.5.27 在动作循环中仅对「帧缓存命中（画面字节完全相同）+ 本地文本上下文丰富（AX 交互控件≥3 或 OCR≥6 行）+ 非首轮」省略图片附件，提示词说明屏幕未变化并依赖 OCR/控件状态卡+执行步骤；文本稀疏的画布/游戏场景继续附整图；遥测新增 `imageOmittedRounds`。测试覆盖富/贫上下文两条分支。
+40. **重复未变化屏幕仍每轮上传整图消耗视觉 token**：v0.5.27 曾自动省略未变化富文本屏幕截图；v0.5.30 质量优先修正：**默认每轮都附完整截图**，帧缓存只避免重复保存/OCR；省略重复图片改为显式可选 `omitUnchangedScreenshot:true` 且仅对帧未变+本地文本上下文丰富场景生效，文本稀疏的画布/游戏场景始终附整图；遥测 `imageOmittedRounds` 默认 0。
 41. **原生滚动偶发未送达（依赖默认事件 location）**：v0.5.28 的 `skydive-input scroll` 显式将滚动事件 location 设为当前鼠标位置；自测探针增加应用级 `.scrollWheel` local monitor（与 canvas 命中计数合并），连续 3 轮 native+web 真机自测全过（native scrollEvents 2–4、lastScrollY 120）。
-42. **快引擎跨请求无上下文，只会理解当前一句**：v0.5.29 在 `createDeepSeekStreamService` 内维护最近 4 轮（≤8 条、每条 ≤800 字符）对话记忆，附在当前请求文本前的「最近对话上下文」中；单次/连续语音与面板共享记忆，`act` 多轮工具循环只记录最终一轮用户/助手结果；新增 Owner-only `/api/skydive/pilot/history`（GET 长度/DELETE 清空）与 HUD 记忆条数 + 清空按钮，避免隐私残留。测试覆盖跨轮指代上下文、窗口裁剪、显式隔离、act 单轮记录、HTTP 路由与 UI 清空。
+42. **快引擎跨请求无上下文，只会理解当前一句**：v0.5.29 在 `createDeepSeekStreamService` 内维护有界对话记忆，v0.5.30 扩充为最近 8 轮（≤16 条、每条≤1200字符），附在当前请求文本前的「最近对话上下文」中；单次/连续语音与面板共享记忆，`act` 多轮工具循环只记录最终一轮用户/助手结果；Owner-only `/api/skydive/pilot/history`（GET 长度/DELETE 清空）与 HUD 记忆条数 + 清空按钮；测试覆盖跨轮指代上下文、窗口裁剪、显式隔离、act 单轮记录、HTTP 路由与 UI 清空。
+43. **为降延迟自动省略截图可能损害视觉效果**：v0.5.30 质量回退修正：默认动作循环每轮都附完整截图（帧字节相同的缓存仅复用附件与 OCR，不省去图片）；重复截图省略变为 opt-in `omitUnchangedScreenshot:true`；对话记忆从 4 轮提升到 8 轮/1200 字符；TTS 长句在 80–160 字符窗口优先于逗号/顿号/空格/冒号处切分，减少词组被截断。测试断言默认第 2 轮仍有 image block，opt-in 才省略。
 - [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（67 项单元/契约全过 + 31 无头 UI 检查 + 包卫生）
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）

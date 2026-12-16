@@ -630,9 +630,9 @@ test('DeepSeek vision capture reuses attachment and OCR when screenshot bytes ar
   assert.deepEqual(service.telemetry().capture, { captures: 3, cacheHits: 1, ocrRuns: 2 })
 })
 
-test('DeepSeek act omits repeated screenshots only when frame is unchanged and local text state is rich', async () => {
+test('DeepSeek act keeps screenshots by default and omits repeated ones only when explicitly enabled with rich local context', async () => {
   const buffer = Buffer.from([1, 2, 3, 4])
-  async function runScenario({ rich }) {
+  async function runScenario({ rich, omit }) {
     const requests = []
     let captures = 0
     let ocrCalls = 0
@@ -667,6 +667,7 @@ test('DeepSeek act omits repeated screenshots only when frame is unchanged and l
     })
     const result = await service.act('静音', {
       withScreen: true,
+      omitUnchangedScreenshot: omit,
       quickParser: () => ({ kind: 'mute' }),
       quickRunner: async () => ({ ok: true, message: '已静音' }),
       stateReader: async () => ({
@@ -683,20 +684,28 @@ test('DeepSeek act omits repeated screenshots only when frame is unchanged and l
     return { result, requests, captures, ocrCalls, stats: service.telemetry() }
   }
 
-  const rich = await runScenario({ rich: true })
+  const defaultRich = await runScenario({ rich: true, omit: false })
+  assert.equal(defaultRich.result.ok, true)
+  assert.equal(defaultRich.requests[1].messages[0].content.length, 2, 'default behavior keeps full screenshots every round for visual quality')
+  assert.equal(defaultRich.requests[1].messages[0].content[1].type, 'image')
+  assert.match(defaultRich.requests[1].messages[0].content[0].text, /最新屏幕截图已附上/)
+  assert.equal(defaultRich.stats.imageOmittedRounds, 0)
+  assert.equal(defaultRich.ocrCalls, 1, 'frame cache still avoids duplicate OCR')
+
+  const rich = await runScenario({ rich: true, omit: true })
   assert.equal(rich.result.ok, true)
   assert.equal(rich.requests.length, 2)
   assert.equal(rich.requests[0].messages[0].content.length, 2, 'first round always attaches the screenshot')
-  assert.equal(rich.requests[1].messages[0].content.length, 1, 'unchanged rich-context follow-up omits the repeated image')
+  assert.equal(rich.requests[1].messages[0].content.length, 1, 'explicit opt-in omits repeated image on unchanged rich context')
   assert.equal(rich.requests[1].messages[0].content[0].type, 'text')
   assert.match(rich.requests[1].messages[0].content[0].text, /本轮屏幕与上一轮完全相同，未重复附截图/)
   assert.equal(rich.stats.imageOmittedRounds, 1)
   assert.equal(rich.stats.capture.cacheHits, 1)
   assert.equal(rich.ocrCalls, 1)
 
-  const poor = await runScenario({ rich: false })
+  const poor = await runScenario({ rich: false, omit: true })
   assert.equal(poor.result.ok, true)
-  assert.equal(poor.requests[1].messages[0].content.length, 2, 'text-poor unchanged screen keeps the image for visual reasoning')
+  assert.equal(poor.requests[1].messages[0].content.length, 2, 'text-poor unchanged screen keeps the image even with opt-in')
   assert.equal(poor.requests[1].messages[0].content[1].type, 'image')
   assert.equal(poor.stats.imageOmittedRounds, 0)
 })
@@ -731,10 +740,10 @@ test('DeepSeek pilot conversation memory carries prior turns, stays bounded, rec
 
   service.clearHistory()
   assert.equal(service.historyLength(), 0)
-  for (let i = 0; i < 6; i += 1) await service.stream(`q${i}`)
-  assert.equal(service.historyLength(), 8)
+  for (let i = 0; i < 10; i += 1) await service.stream(`q${i}`)
+  assert.equal(service.historyLength(), 16)
   assert.equal(service.history()[0].content, 'q2')
-  assert.equal(service.history().at(-1).content, '回复9')
+  assert.equal(service.history().at(-1).content, '回复13')
 
   let actCalls = 0
   const actService = createDeepSeekStreamService({

@@ -2006,7 +2006,13 @@ function WhaleSkydive(props) {
       let rest = String(raw || '').replace(/\s+/g, ' ').trim()
       if (!rest || typeof pilotSpeakRef.current !== 'function') return
       while (rest.length > 0) {
-        const piece = rest.slice(0, 160)
+        let cut = Math.min(160, rest.length)
+        if (rest.length > 160) {
+          const window = rest.slice(0, 160)
+          const boundary = Math.max(window.lastIndexOf('，'), window.lastIndexOf(','), window.lastIndexOf('、'), window.lastIndexOf(' '), window.lastIndexOf(':：'))
+          if (boundary >= 80) cut = boundary + 1
+        }
+        const piece = rest.slice(0, cut)
         rest = rest.slice(piece.length)
         void pilotSpeakRef.current(piece, { append: streamSpeechStarted })
         streamSpeechStarted = true
