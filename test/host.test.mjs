@@ -324,6 +324,17 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
       result.screen = { width: 1920, height: 1080, bytes: 999, capturedAt: 77 }
       return result
     },
+    async act(text, { onDelta, onEvent }) {
+      onEvent({ type: 'action', utterance: '打开计算器' })
+      onDelta('已打开计算器', '已打开计算器')
+      return {
+        ok: true, kind: 'action', text: '已打开计算器', action: { utterance: '打开计算器', result: '秒开 计算器 啦～' },
+        screen: { width: 1920, height: 1080, bytes: 999, capturedAt: 88 },
+        elapsedMs: 20, firstTokenMs: 8, reasoningChars: 0,
+        usage: { inputTokens: 10, outputTokens: 4, totalTokens: 14 },
+        provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', finish: 'stop',
+      }
+    },
   }
   const dispose = registerRoutes(web, runtime, { info() {}, warn() {} }, null, fakePilot)
   assert.equal(web.routes.size, 7)
@@ -354,6 +365,17 @@ test('DeepSeek pilot stream route is owner-only, streams NDJSON deltas and repor
   assert.equal(visionEvents[0].vision, true)
   assert.equal(visionEvents.at(-1).type, 'done')
   assert.deepEqual(visionEvents.at(-1).screen, { width: 1920, height: 1080, bytes: 999, capturedAt: 77 })
+
+  const actionStreamed = await web.call('/api/skydive/pilot/stream', { method: 'POST', body: { text: '打开计算器', withScreen: true, mode: 'act' } })
+  assert.equal(actionStreamed.statusCode, 200)
+  const actionEvents = actionStreamed.text.trim().split('\n').map(line => JSON.parse(line))
+  assert.equal(actionEvents[0].mode, 'act')
+  assert.equal(actionEvents[0].vision, true)
+  assert.deepEqual(actionEvents.find(event => event.type === 'action'), { type: 'action', utterance: '打开计算器' })
+  assert.equal(actionEvents.at(-1).type, 'done')
+  assert.equal(actionEvents.at(-1).kind, 'action')
+  assert.deepEqual(actionEvents.at(-1).action, { utterance: '打开计算器', result: '秒开 计算器 啦～' })
+  assert.equal(actionEvents.at(-1).screen.capturedAt, 88)
 
   const guest = await web.call('/api/skydive/pilot/stream', { peer: { principal: { kind: 'guest' } } })
   assert.equal(guest.statusCode, 403)

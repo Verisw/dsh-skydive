@@ -580,6 +580,21 @@ async function main() {
     await pilotPanel.waitFor({ state: 'detached' })
     pass('DeepSeek pilot panel streams NDJSON answer without waking the session agent')
 
+    await page.getByTestId('skydive-pilot-toggle').click()
+    await pilotPanel.waitFor({ state: 'visible' })
+    await page.getByTestId('skydive-pilot-input').fill('打开计算器')
+    await page.getByTestId('skydive-pilot-act').click()
+    await page.waitForFunction(() => document.querySelector('[data-testid="skydive-pilot-action"]')?.textContent.includes('已执行'), null, { timeout: 4000 })
+    const actionLine = await page.getByTestId('skydive-pilot-action').innerText()
+    assert.match(actionLine, /打开计算器/)
+    assert.match(actionLine, /秒开 计算器/)
+    assert.match(await page.getByTestId('skydive-pilot-output').innerText(), /已帮船长打开计算器/)
+    assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'pilot' && e.mode === 'act').length), 1)
+    assert.equal(await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length), pilotPromptsBefore)
+    await page.getByTestId('skydive-pilot-toggle').click()
+    await pilotPanel.waitFor({ state: 'detached' })
+    pass('DeepSeek pilot action mode performs an allowlisted local action and streams the report')
+
     // Model output is always plain text; no innerHTML is used for model copy.
     const htmlSource = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
     assert.equal(htmlSource.includes('dangerouslySetInnerHTML'), false)

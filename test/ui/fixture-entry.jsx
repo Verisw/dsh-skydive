@@ -273,13 +273,23 @@ async function boot() {
         })
       }
       const body = JSON.parse(init.body || '{}')
-      events.push({ type: 'pilot', text: body.text, withScreen: body.withScreen === true })
-      const chunks = [
-        { type: 'start', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', vision: body.withScreen === true },
-        { type: 'delta', delta: '你好，', length: 4 },
-        { type: 'delta', delta: '船长！', length: 7 },
-        { type: 'done', text: '你好，船长！', elapsedMs: 42, firstTokenMs: 9, reasoningChars: 0, usage: { inputTokens: 12, outputTokens: 6, totalTokens: 18 }, provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', finish: 'stop', screen: body.withScreen === true ? { width: 1920, height: 1080, bytes: 12345, capturedAt: 1 } : null },
-      ]
+      const mode = body.mode === 'act' ? 'act' : 'answer'
+      events.push({ type: 'pilot', text: body.text, withScreen: body.withScreen === true, mode })
+      const screen = body.withScreen === true ? { width: 1920, height: 1080, bytes: 12345, capturedAt: 1 } : null
+      const chunks = mode === 'act'
+        ? [
+            { type: 'start', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', vision: body.withScreen === true, mode: 'act' },
+            { type: 'action', utterance: '打开计算器' },
+            { type: 'delta', delta: '已帮船长', length: 4 },
+            { type: 'delta', delta: '打开计算器，并确认窗口出现了！', length: 20 },
+            { type: 'done', kind: 'action', action: { utterance: '打开计算器', result: '秒开 计算器 啦～' }, text: '已帮船长打开计算器，并确认窗口出现了！', elapsedMs: 55, firstTokenMs: 12, reasoningChars: 0, usage: { inputTokens: 20, outputTokens: 9, totalTokens: 29 }, provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', finish: 'stop', screen },
+          ]
+        : [
+            { type: 'start', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', vision: body.withScreen === true, mode: 'answer' },
+            { type: 'delta', delta: '你好，', length: 4 },
+            { type: 'delta', delta: '船长！', length: 7 },
+            { type: 'done', text: '你好，船长！', elapsedMs: 42, firstTokenMs: 9, reasoningChars: 0, usage: { inputTokens: 12, outputTokens: 6, totalTokens: 18 }, provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', finish: 'stop', screen },
+          ]
       const encoder = new TextEncoder()
       const stream = new ReadableStream({
         start(controller) {

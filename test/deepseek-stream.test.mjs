@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createDeepSeekStreamService, DEEPSEEK_MODEL, DEEPSEEK_PROVIDER, PILOT_SYSTEM_PROMPT } from '../lib/deepseek-stream.js'
+import { createDeepSeekStreamService, DEEPSEEK_MODEL, DEEPSEEK_PROVIDER, LOCAL_ACTION_TOOL, PILOT_SYSTEM_PROMPT } from '../lib/deepseek-stream.js'
 
 test('DeepSeek streaming service calls ctx.llm.stream with compact low-reasoning request and emits deltas', async () => {
   let tick = 0
@@ -169,4 +169,124 @@ test('DeepSeek vision stream captures the screen, saves a durable attachment and
   })
   const failed = await captureFailure.streamWithScreen('看看屏幕')
   assert.deepEqual([failed.ok, failed.code, failed.message], [false, 'capture-failed', 'no screen'])
+})
+
+test('DeepSeek streaming service assembles streamed tool-call deltas and passes tool schemas', async () => {
+  let captured = null
+  const llm = {
+    stream(options) {
+      captured = options
+      return (async function* () {
+        yield { type: 'block-start', index: 0, blockType: 'tool-call' }
+        yield { type: 'tool-call-delta', index: 0, id: 'call-1', name: LOCAL_ACTION_TOOL.name, argumentsDelta: '{"utter' }
+        yield { type: 'tool-call-delta', index: 0, id: 'call-1', argumentsDelta: 'ance":"打开计算器"}' }
+        yield { type: 'finish', reason: { kind: 'tool-calls' } }
+      })()
+    },
+  }
+  const result = await createDeepSeekStreamService({ llm }).stream('打开计算器', { tools: [LOCAL_ACTION_TOOL] })
+  assert.equal(result.ok, true)
+  assert.equal(result.text, '')
+  assert.equal(result.finish, 'tool-calls')
+  assert.deepEqual(result.toolCalls, [{ id: 'call-1', name: 'skydive_local_action', arguments: '{"utterance":"打开计算器"}' }])
+  assert.deepEqual(captured.tools, [LOCAL_ACTION_TOOL])
+  assert.equal(LOCAL_ACTION_TOOL.parameters.additionalProperties, false)
+})
+
+test('DeepSeek act loop executes an allowlisted local action then streams a screen report', async () => {
+  const requests = []
+  const llm = {
+    stream(options) {
+      requests.push(options)
+      if (requests.length === 1) {
+        return (async function* () {
+          yield { type: 'tool-call-delta', index: 0, id: 'call-1', name: LOCAL_ACTION_TOOL.name, argumentsDelta: '{"utterance":"打开计算器"}' }
+          yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        })()
+      }
+      return (async function* () {
+        yield { type: 'text-delta', index: 0, text: '已经打开计算器，' }
+        yield { type: 'text-delta', index: 0, text: '船长。' }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })()
+    },
+  }
+  let captures = 0
+  const ref = { id: 'att-screen', mediaType: 'image/jpeg' }
+  const service = createDeepSeekStreamService({
+    llm,
+    capture: {
+      capture: async () => ({
+        buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]), mediaType: 'image/jpeg', width: 1440, height: 900, bytes: 4, capturedAt: ++captures,
+      }),
+    },
+    getAttachments: () => ({ saveImage: async () => ref }),
+  })
+  const events = []
+  const deltas = []
+  const executed = []
+  const result = await service.act('帮我打开计算器', {
+    withScreen: true,
+    onEvent: event => events.push(event),
+    onDelta: (delta, full) => deltas.push([delta, full]),
+    quickParser: utterance => utterance === '打开计算器' ? { kind: 'open-app', target: 'Calculator', message: '秒开 计算器 啦～' } : null,
+    quickRunner: async action => { executed.push(action); return { ok: true, kind: action.kind, message: action.message } },
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.kind, 'action')
+  assert.equal(result.text, '已经打开计算器，船长。')
+  assert.deepEqual(result.action, { utterance: '打开计算器', result: '秒开 计算器 啦～' })
+  assert.deepEqual(executed, [{ kind: 'open-app', target: 'Calculator', message: '秒开 计算器 啦～' }])
+  assert.deepEqual(events, [{ type: 'action', utterance: '打开计算器' }])
+  assert.deepEqual(deltas, [['已经打开计算器，', '已经打开计算器，'], ['船长。', '已经打开计算器，船长。']])
+  assert.equal(result.screen.capturedAt, 2)
+  assert.equal(captures, 2)
+  assert.equal(requests.length, 2)
+  assert.equal(requests[0].tools[0].name, LOCAL_ACTION_TOOL.name)
+  assert.equal(requests[1].tools, undefined)
+  assert.match(requests[1].system, /汇报动作结果/)
+  assert.match(requests[1].messages[0].content[0].text, /已执行本机动作：打开计算器/)
+  assert.deepEqual(requests[1].messages[0].content[1], { type: 'image', attachment: ref })
+})
+
+test('DeepSeek act loop replies without tool calls and rejects unsupported or malformed tool calls', async () => {
+  const replyService = createDeepSeekStreamService({
+    llm: {
+      stream() {
+        return (async function* () {
+          yield { type: 'text-delta', index: 0, text: '这个动作需要完整桌面领航，请用发送按钮交给 DSH 桌面执行。' }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+        })()
+      },
+    },
+  })
+  const replyDeltas = []
+  const reply = await replyService.act('帮我拖拽窗口', { withScreen: false, onDelta: delta => replyDeltas.push(delta) })
+  assert.equal(reply.ok, true)
+  assert.equal(reply.kind, 'reply')
+  assert.equal(replyDeltas.length, 1)
+
+  const toolService = (argsText) => createDeepSeekStreamService({
+    llm: {
+      stream() {
+        return (async function* () {
+          yield { type: 'tool-call-delta', index: 0, id: 'call-1', name: LOCAL_ACTION_TOOL.name, argumentsDelta: argsText }
+          yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        })()
+      },
+    },
+  })
+  let quickCalls = 0
+  const unsupported = await toolService('{"utterance":"帮我写一封邮件"}').act('帮我写一封邮件', {
+    withScreen: false,
+    quickParser: () => null,
+    quickRunner: async () => { quickCalls++; return { ok: true } },
+  })
+  assert.equal(unsupported.ok, false)
+  assert.equal(unsupported.code, 'unsupported-action')
+  assert.equal(quickCalls, 0)
+
+  const malformed = await toolService('{not json').act('打开计算器', { withScreen: false })
+  assert.equal(malformed.ok, false)
+  assert.equal(malformed.code, 'invalid-action-arguments')
 })

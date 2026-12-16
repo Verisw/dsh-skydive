@@ -1350,6 +1350,7 @@ const STYLES = `
 .sd-pilot-row button { padding: 7px 12px; border-radius: 10px; cursor: pointer; border: 1px solid rgba(130, 207, 255, .24); background: rgba(105, 180, 255, .12); color: #dcf5ff; font-size: 11px; font-weight: 650; white-space: nowrap; }
 .sd-pilot-row button:hover { background: rgba(105, 180, 255, .22); }
 .sd-pilot-row button:disabled { opacity: .45; cursor: default; }
+.sd-pilot-action { font-size: 10.5px; color: #9ce8c8; background: rgba(33, 120, 92, .16); border: 1px solid rgba(100, 225, 172, .24); border-radius: 8px; padding: 5px 8px; line-height: 1.5; word-break: break-word; }
 .sd-hotkey-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .sd-hotkey-grid .sd-hotkey-stop { grid-column: 1 / -1; }
 .sd-hotkey-btn { width: 100%; text-align: center; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(127, 201, 255, .24); background: rgba(4, 14, 34, .74); color: #dff5ff; font-size: 12px; font-weight: 650; letter-spacing: .04em; cursor: pointer; }
@@ -1457,6 +1458,7 @@ function WhaleSkydive(props) {
   const [pilotError, setPilotError] = useState('')
   const [pilotMeta, setPilotMeta] = useState(null)
   const [pilotWithScreen, setPilotWithScreen] = useState(true)
+  const [pilotAction, setPilotAction] = useState('')
 
   const cardRef = useRef(null)
   const textareaRef = useRef(null)
@@ -1939,7 +1941,7 @@ function WhaleSkydive(props) {
     }
   }, [])
 
-  const askPilot = useCallback(async () => {
+  const askPilot = useCallback(async (mode = 'answer') => {
     if (pilotBusyRef.current) {
       pilotAbortRef.current?.abort()
       return
@@ -1953,11 +1955,12 @@ function WhaleSkydive(props) {
     setPilotText('')
     setPilotError('')
     setPilotMeta(null)
+    setPilotAction('')
     try {
       const response = await fetch('/api/skydive/pilot/stream', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text: question, withScreen: pilotWithScreen }),
+        body: JSON.stringify({ text: question, withScreen: pilotWithScreen, mode }),
         signal: controller.signal,
       })
       if (!response.ok || !response.body) {
@@ -1984,10 +1987,13 @@ function WhaleSkydive(props) {
           if (event.type === 'delta') {
             acc += String(event.delta || '')
             setPilotText(acc)
+          } else if (event.type === 'action') {
+            setPilotAction(`正在执行本机秒办：${event.utterance}…`)
           } else if (event.type === 'done') {
             acc = String(event.text || acc)
             setPilotText(acc)
             setPilotMeta(event)
+            if (event.action?.utterance) setPilotAction(`已执行：${event.action.utterance} → ${event.action.result || '完成'}`)
             say(`快答完成啦，${event.elapsedMs ?? '…'}ms～`, 'done')
           } else if (event.type === 'error') {
             setPilotError(String(event.message || '快答失败'))
@@ -3078,8 +3084,15 @@ function WhaleSkydive(props) {
             type: 'button',
             'data-testid': 'skydive-pilot-ask',
             disabled: !pilotBusy && !pilotDraft.trim(),
-            onClick: () => void askPilot(),
+            onClick: () => void askPilot('answer'),
           }, pilotBusy ? '停止' : '快问'),
+          h('button', {
+            type: 'button',
+            'data-testid': 'skydive-pilot-act',
+            disabled: pilotBusy || !pilotDraft.trim(),
+            title: '让 DeepSeek 看屏后直接执行一个本机白名单快捷动作',
+            onClick: () => void askPilot('act'),
+          }, '执行'),
         ),
         h('label', { className: 'sd-check' },
           h('input', {
@@ -3090,6 +3103,7 @@ function WhaleSkydive(props) {
           }),
           '看屏截图：把当前屏幕画面（不含 DSH 自身窗口）作为图片附件一起发给 DeepSeek 分析',
         ),
+        pilotAction ? h('div', { className: 'sd-pilot-action', 'data-testid': 'skydive-pilot-action' }, pilotAction) : null,
         pilotError ? h('div', { className: 'sd-history-error', role: 'status' }, `快答未完成：${pilotError}`) : null,
         h('div', { className: 'sd-settings-actions' },
           h('button', {
