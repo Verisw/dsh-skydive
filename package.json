@@ -1,6 +1,6 @@
 {
   "name": "dsh-skydive",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Skydive 风格的 DSH 实时桌面领航插件：鲸鱼娘帮你干活，支持连续看屏、steer 转向、预览标注、语音/打字输入、随时接管与停止。",
   "type": "module",
   "main": "index.js",
