@@ -4,6 +4,7 @@ import { createHotkeyService } from './lib/hotkey.js'
 import { createDeepSeekStreamService } from './lib/deepseek-stream.js'
 import { createDshDelegate, createGeminiLiveService, readGeminiApiKey, readGeminiSettings, saveGeminiSettings } from './lib/gemini-live.js'
 import { classifyFrontmostSafety, createDesktopObserver } from './lib/desktop-observer.js'
+import { readBrowserDom } from './lib/browser-dom.js'
 import { parseQuickAction, runQuickAction } from './lib/quick-actions.js'
 import { accessibilityTree, executeDesktopAction, frontmostState } from './lib/native-input.js'
 import { recognizeImageBuffer } from './lib/ocr.js'
@@ -76,6 +77,7 @@ export function apply(ctx, _config = {}) {
           recognizeImage: recognizeImageBuffer,
           getFrontmostState: frontmostState,
           getAccessibilityTree: accessibilityTree,
+          getBrowserDom: readBrowserDom,
         }),
         getSafety: async () => classifyFrontmostSafety(await frontmostState()),
         autoReconnect: true,

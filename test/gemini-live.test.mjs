@@ -64,7 +64,7 @@ function makeService(overrides = {}) {
 }
 
 test('Gemini Live setup declares native audio, transcription and realtime tools', () => {
-  const setup = buildGeminiSetupMessage({ model: 'gemini-3.8-live', voice: 'Puck' }).setup
+  const setup = buildGeminiSetupMessage({ model: 'gemini-3.8-live', voice: 'Puck', enableDshFallback: true }).setup
   assert.equal(setup.model, 'models/gemini-3.8-live')
   assert.deepEqual(setup.generationConfig.responseModalities, ['AUDIO'])
   assert.ok(setup.inputAudioTranscription)
@@ -74,6 +74,11 @@ test('Gemini Live setup declares native audio, transcription and realtime tools'
   assert.equal(GEMINI_LIVE_DEFAULT_MODEL, 'gemini-3.8-live')
   assert.match(setup.systemInstruction.parts[0].text, /dsh_computer_use/)
   assert.match(setup.systemInstruction.parts[0].text, /skydive_desktop_action/)
+  const defaultSetup = buildGeminiSetupMessage({ model: 'gemini-3.8-live' }).setup
+  const defaultNames = defaultSetup.tools[0].functionDeclarations.map(item => item.name)
+  assert.equal(defaultNames.includes('dsh_computer_use'), false, 'DSH fallback is off by default')
+  assert.ok(defaultNames.includes('skydive_observe'))
+  assert.ok(defaultNames.includes('skydive_desktop_batch'))
 })
 
 test('Gemini Live connection queues audio until setupComplete, then streams audio, text, transcripts and usage', async () => {
@@ -372,4 +377,20 @@ test('realtime desktop actions and batches are blocked while a secure field or r
   assert.equal(responses[1].response.completed, 0)
   assert.equal(events.some(item => item.type === 'tool-result' && item.ok === false), true)
   service.stop()
+})
+
+test('browser DOM bridge stays silent without CDP and observer includes web snapshot when provided', async () => {
+  const { readBrowserDom } = await import('../lib/browser-dom.js')
+  const { createDesktopObserver } = await import('../lib/desktop-observer.js')
+  assert.equal(await readBrowserDom({ cdpUrl: '' }), null)
+  assert.equal(await readBrowserDom({ cdpUrl: 'http://127.0.0.1:1' }), null)
+  const observer = createDesktopObserver({
+    getFrontmostState: async () => ({ ok: true, appName: 'Google Chrome', bundleId: 'com.google.Chrome', focusedRole: 'AXGroup' }),
+    getBrowserDom: async () => ({ title: '哔哩哔哩排行榜', url: 'https://www.bilibili.com/v/popular/rank/all', items: [{ text: '在宿舍举办了一场校运会！ 742.8万', href: 'https://www.bilibili.com/video/BV1sYUvz7EyQ/', x: 100, y: 400, width: 600, height: 80 }] }),
+  })
+  const snap = await observer({})
+  assert.equal(snap.ok, true)
+  assert.equal(snap.web.title, '哔哩哔哩排行榜')
+  assert.equal(snap.web.count, 1)
+  assert.match(snap.web.items[0].href, /BV1sYUvz7EyQ/)
 })

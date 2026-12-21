@@ -2152,6 +2152,7 @@ function WhaleSkydive(props) {
   const realtimeToggleRef = (0, import_react.useRef)(null);
   const realtimeManualStopRef = (0, import_react.useRef)(false);
   const autoStartingRealtimeRef = (0, import_react.useRef)(false);
+  const geminiDraftInitRef = (0, import_react.useRef)(false);
   const phaseRef = (0, import_react.useRef)(phase);
   const runningRef = (0, import_react.useRef)(running);
   const expandedRef = (0, import_react.useRef)(expanded);
@@ -2608,7 +2609,8 @@ function WhaleSkydive(props) {
         const data = await safeJson(response);
         if (cancelled || !response.ok || !data.ok) return;
         setGeminiStatus(data);
-        if (showSettings) {
+        if (showSettings && !geminiDraftInitRef.current) {
+          geminiDraftInitRef.current = true;
           if (data.defaultModel || data.model) setGeminiModelDraft(data.defaultModel || data.model);
           if (typeof data.voice === "string") setGeminiVoiceDraft(data.voice);
         }
