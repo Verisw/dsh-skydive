@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#兼容性与限制)
-[![Tests](https://img.shields.io/badge/tests-91%20unit%20%2B%2010%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/tests-92%20unit%20%2B%2010%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
 **[English](README.en.md) · [最新版本](https://github.com/Verisw/dsh-skydive/releases/latest) · [测试记录](docs/TESTING.md) · [素材说明](docs/ASSETS.md)**
 
@@ -127,6 +127,7 @@ npm run build
 - **默认模型**：`gemini-3.8-live`，可在窗口设置中修改（保存到 `~/.dsh/skydive/gemini.json`）；音色同样可在窗口配置，也兼容环境变量 `SKYDIVE_GEMINI_MODEL` / `SKYDIVE_GEMINI_VOICE`。
 - **默认行为**：配置好 Gemini Key 后展开 HUD 自动开启全双工；底部「全双工」或麦克风按钮可用于手动停/开；停止键与全局停止快捷键优先打断实时语音并取消当前任务。启动后 HUD 显示连接状态、实时字幕（你 / 鲸鱼娘）、工具执行状态，直接开口即可打断鲸鱼娘；文字输入发送给全双工模型。退出全双工或开启隐私模式即释放麦克风并停止看屏推送；敏感输入框（`AXSecureTextField`）与终端/系统设置/密码管理器等受保护应用会自动暂停看屏推送与桌面动作；连接异常会尝试用 session resumption 自动恢复。
 - **默认纯 Gemini 自主循环**：简单与复杂任务默认全部由 Gemini Live 连续调用本机工具（observe/rank_items/desktop_action/desktop_batch/local_action/annotate）完成，不调用 DSH Agent、不消耗 DSH 模型额度；`dsh_computer_use` 默认不向模型声明，仅设置 `SKYDIVE_ENABLE_DSH_FALLBACK=1` 时作为可选回退启用。原生按键支持 shift/alt/option/ctrl/cmd 组合。
+- **完整电脑权限（纯 Gemini 默认）**：新增 `skydive_files`（list/read/write/append/mkdir/move/copy/delete/stat，支持 ~ 与绝对路径）与 `skydive_terminal`（以当前用户身份 `/bin/zsh -lc` 执行任意命令/脚本，可指定 cwd 与最长 600s 超时，返回 exitCode/stdout/stderr）；由 Host 直接执行，不走 DSH、不消耗 DSH 额度。
 - **可选浏览器 DOM 桥**：Chrome 以 `--remote-debugging-port=9222` 启动并设置 `SKYDIVE_CDP_URL=http://127.0.0.1:9222` 后，`skydive_observe` 额外返回页面可见文本/链接/按钮与坐标（最多 200 条），未开启时继续保持 AX+本地 OCR 回退。
 
 HUD 展开状态与位置保存在 DSH 窗口 `localStorage`（`dsh.skydive.expanded`、`dsh.skydive.position`）。
@@ -151,7 +152,7 @@ npm run test:ui                      # 无头 Chrome UI 夹具检查
 npm run verify                       # build + unit + package hygiene + UI fixture
 ```
 
-当前基线：**91 项单元/契约测试**（默认 90 pass + 1 skipped，live capture 全过）、**10 项无头 UI 检查**；包含真实 DeepSeek 端到端任务验收记录（见 [docs/TESTING.md](docs/TESTING.md)）。原生输入助手还有可选的 `npm run test:native-live` 真机探针（会短暂打开自动关闭的测试窗口）。
+当前基线：**92 项单元/契约测试**（默认 91 pass + 1 skipped，live capture 全过）、**10 项无头 UI 检查**；包含真实 DeepSeek 端到端任务验收记录（见 [docs/TESTING.md](docs/TESTING.md)）。原生输入助手还有可选的 `npm run test:native-live` 真机探针（会短暂打开自动关闭的测试窗口）。
 
 <details>
 <summary>项目结构（简）</summary>

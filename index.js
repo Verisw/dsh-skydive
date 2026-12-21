@@ -5,6 +5,7 @@ import { createDeepSeekStreamService } from './lib/deepseek-stream.js'
 import { createDshDelegate, createGeminiLiveService, readGeminiApiKey, readGeminiSettings, saveGeminiSettings } from './lib/gemini-live.js'
 import { classifyFrontmostSafety, createDesktopObserver } from './lib/desktop-observer.js'
 import { readBrowserDom } from './lib/browser-dom.js'
+import { createHostTools } from './lib/host-tools.js'
 import { parseQuickAction, runQuickAction } from './lib/quick-actions.js'
 import { accessibilityTree, executeDesktopAction, frontmostState } from './lib/native-input.js'
 import { recognizeImageBuffer } from './lib/ocr.js'
@@ -66,6 +67,7 @@ export function apply(ctx, _config = {}) {
   ctx.inject(['webServer', 'agents'], (scope) => {
     scope.effect(() => registerCommandRoutes(scope.webServer, runtime, scope.agents, ctx.logger), 'dsh-skydive: command routes')
     scope.effect(() => {
+      const hostTools = createHostTools({ cwd: process.cwd() })
       const geminiLive = createGeminiLiveService({
         getApiKey: () => readGeminiApiKey(dataDir),
         capture: runtime.capture,
@@ -80,6 +82,8 @@ export function apply(ctx, _config = {}) {
           getBrowserDom: readBrowserDom,
         }),
         getSafety: async () => classifyFrontmostSafety(await frontmostState()),
+        fileTool: args => hostTools.fileTool(args),
+        shellTool: args => hostTools.runShell(args),
         autoReconnect: true,
         getModel: () => readGeminiSettings(dataDir).model,
         getVoice: () => readGeminiSettings(dataDir).voice,

@@ -10,7 +10,7 @@ SKYDIVE_LIVE_CAPTURE=1 npm test
 npm run verify
 ```
 
-当前 `node:test` 覆盖 91 项：
+当前 `node:test` 覆盖 92 项：
 
 - `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；自定义热键规范化/去重/持久化；隐私模式强制关闭看屏并持久化；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）；最近发令历史（空白归一化、仅记录用户原文、取消最近一条、40 条上限、0600 持久化与重启恢复）。
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
@@ -36,13 +36,13 @@ npm run verify
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v1.1.0）：
+已记录结果（v1.2.0）：
 
-- 标准验证：单元/契约 90 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **10 项全过**，包卫生检查通过。
+- 标准验证：单元/契约 91 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **10 项全过**，包卫生检查通过。
 - 真实快引擎提速与语义目标验收（v0.5.34）：受控 SkydiveTaskProbe App 前台，真实 `pilot.act`：①「点击「任务按钮」两次」命中 AX 唯一标签直通：`fastPath:'exact-label'`、`modelMs:0`、usage 0 tokens、总耗时 1.17s（captureMs 918 / stateMs 103 / actionMs 145），探针 `clicks:2`；②原始完整多步任务（真实 DeepSeek 视觉循环，状态卡 E# 引用 + 每轮刷新）完成：13.08s，`clicks:2`、`fieldValue:'完成-42'`、`budgetExceeded:false`，stage timing capture 2326 / state 399 / model 9733 / action 620 ms。临时调试入口与探针已移除。
 - 真实 Gemini Live 全双工协议验收（v0.6.0，真实 key，`gemini-3.8-live`）：①WebSocket setupComplete；②真实 16 kHz 语音分片触发 `voiceActivity`、输入转写、24 kHz 音频回包（约 316 KB）和输出转写；③真实 JPEG 帧 + 语音询问画面颜色，模型回答「红色」；④强制 function call 返回 `skydive_test_tool{"text":"你好"}`，toolResponse 被接受；⑤完整 `createGeminiLiveService` 端到端（合成 JPEG 画面 + 真实 Gemini API + 真实音频）：10.27s 内 `ready`、发送 9 帧、识别语音并调用 `skydive_desktop_action`（`count:2`, `role:AXButton`, `title:"任务"`），工具结果 `ok:true`、tokens 5137；真实原生执行器沿用 v0.5.34 已通过的 SkydiveTaskProbe 真机验收。
 - 真实 Gemini 结构化观察 + 确定性排序验收（v0.6.1，真实 key，`gemini-3.8-live`）：音频指令后模型依次调用 `skydive_observe`（返回 6 条排行榜 OCR 行 + AX 控件）与 `skydive_rank_items`（传入 6 条 `{id,label,valueText}`），宿主 parse 中文单位并排序，winner 为 `O2`「雨爱，但是冻雨」`735.4万`（7,354,000），response 中 `invalid=[]`；模型开始播报最高播放量结果。该次探针耗时 16.14s 包含完整 14.6s 语音/静音发送，不作为端到端延迟基准。
-- 带真实抓屏验证：桌面解锁后 `SKYDIVE_LIVE_CAPTURE=1 npm test` 91 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
+- 带真实抓屏验证：桌面解锁后 `SKYDIVE_LIVE_CAPTURE=1 npm test` 92 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
 - Carbon 热键助手修复版持续编译/ready 冒烟；真实物理按键由用户在 DSH 中确认。
 - 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
 
