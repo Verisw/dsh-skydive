@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
-  createSkydiveRuntime, registerCommandRoutes, registerRoutes, registerTools,
+  createSkydiveRuntime, registerCommandRoutes, registerRealtimeRoutes, registerRoutes, registerTools,
 } from '../lib/host.js'
 import { CaptureError } from '../lib/capture.js'
 import { createHotkeyService } from '../lib/hotkey.js'
@@ -630,4 +630,77 @@ test('hotkey service normalizes updated combos and rejects conflicts', async () 
   await assert.rejects(() => service.updateHotkeys({ continuous: 'Control+Option+V', single: 'Shift+Command+F8', stop: 'Shift+Command+F8' }), /不同/)
   assert.equal(service.snapshot().shortcuts.continuous, 'Control+Option+V')
   service.dispose()
+})
+
+test('realtime HTTP routes are owner-only and expose status/start/events/audio/text/config/stop', async () => {
+  const web = fakeWebServer()
+  const calls = { start: [], audio: [], text: [], withScreen: [], stop: 0 }
+  const listeners = new Set()
+  let state = { configured: true, available: true, active: false, ready: false, model: 'gemini-3.8-live', sessionId: null, turns: 0, usage: {}, stats: {} }
+  const fake = {
+    status: () => ({ ...state }),
+    snapshot: () => ({ ...state }),
+    start(options) {
+      calls.start.push(options)
+      state = { ...state, active: true, sessionId: options.sessionId, model: options.model || 'gemini-3.8-live' }
+      for (const listener of listeners) listener({ type: 'starting', model: state.model })
+      return { ok: true, ...state }
+    },
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
+    pushAudio(data) {
+      calls.audio.push(data)
+      return data ? { ok: true } : { ok: false, code: 'invalid-audio', message: '音频分片为空或过大。' }
+    },
+    sendText(text) {
+      calls.text.push(text)
+      return text ? { ok: true } : { ok: false, code: 'empty-text', message: '文本内容为空。' }
+    },
+    setWithScreen(enabled) {
+      calls.withScreen.push(enabled)
+      state = { ...state, withScreen: enabled }
+      return { ok: true, withScreen: enabled }
+    },
+    stop() {
+      calls.stop += 1
+      state = { ...state, active: false, ready: false }
+      for (const listener of listeners) listener({ type: 'stopped', reason: 'user' })
+      return { ok: true, ...state }
+    },
+  }
+  const dispose = registerRealtimeRoutes(web, fake, {})
+  assert.equal(web.routes.size, 7)
+  const guest = await web.call('/api/skydive/realtime/status', { peer: { principal: { kind: 'guest' } } })
+  assert.equal(guest.statusCode, 403)
+  const status = await web.call('/api/skydive/realtime/status')
+  assert.equal(status.statusCode, 200)
+  assert.equal(status.json().configured, true)
+  const wrong = await web.call('/api/skydive/realtime/start')
+  assert.equal(wrong.statusCode, 405)
+  assert.equal(wrong.headers.allow, 'POST')
+  const start = await web.call('/api/skydive/realtime/start', { method: 'POST', body: { sessionId: 'demo-session', withScreen: false, greet: false, model: 'gemini-4-live', voice: 'Puck' } })
+  assert.equal(start.statusCode, 200)
+  assert.deepEqual(calls.start[0], { sessionId: 'demo-session', model: 'gemini-4-live', voice: 'Puck', withScreen: false, greet: false })
+  const events = await web.call('/api/skydive/realtime/events')
+  assert.equal(events.statusCode, 200)
+  assert.match(events.headers['content-type'], /ndjson/)
+  assert.equal(JSON.parse(events.text.trim().split('\n')[0]).type, 'snapshot')
+  const audio = await web.call('/api/skydive/realtime/audio', { method: 'POST', body: { audioBase64: 'QUFBQQ==' } })
+  assert.equal(audio.statusCode, 200)
+  assert.equal(calls.audio.at(-1), 'QUFBQQ==')
+  const emptyAudio = await web.call('/api/skydive/realtime/audio', { method: 'POST', body: {} })
+  assert.equal(emptyAudio.statusCode, 409)
+  const text = await web.call('/api/skydive/realtime/text', { method: 'POST', body: { text: '你好' } })
+  assert.equal(text.statusCode, 200)
+  assert.equal(calls.text.at(-1), '你好')
+  const config = await web.call('/api/skydive/realtime/config', { method: 'POST', body: { withScreen: false } })
+  assert.equal(config.statusCode, 200)
+  assert.equal(calls.withScreen.at(-1), false)
+  const stop = await web.call('/api/skydive/realtime/stop', { method: 'POST', body: {} })
+  assert.equal(stop.statusCode, 200)
+  assert.equal(calls.stop, 1)
+  const lines = events.text.trim().split('\n').map(line => JSON.parse(line))
+  assert.equal(lines.at(-1).type, 'stopped')
+  assert.equal(events.writableEnded, true)
+  dispose()
+  assert.equal(web.routes.size, 0)
 })

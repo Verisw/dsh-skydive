@@ -1,7 +1,10 @@
 import path from 'node:path'
-import { createSkydiveRuntime, registerCommandRoutes, registerRoutes, registerTools } from './lib/host.js'
+import { createSkydiveRuntime, registerCommandRoutes, registerRealtimeRoutes, registerRoutes, registerTools } from './lib/host.js'
 import { createHotkeyService } from './lib/hotkey.js'
 import { createDeepSeekStreamService } from './lib/deepseek-stream.js'
+import { createDshDelegate, createGeminiLiveService, readGeminiApiKey } from './lib/gemini-live.js'
+import { parseQuickAction, runQuickAction } from './lib/quick-actions.js'
+import { executeDesktopAction } from './lib/native-input.js'
 import { recognizeImageBuffer } from './lib/ocr.js'
 import { resolveDshHome } from './lib/state.js'
 
@@ -60,5 +63,24 @@ export function apply(ctx, _config = {}) {
 
   ctx.inject(['webServer', 'agents'], (scope) => {
     scope.effect(() => registerCommandRoutes(scope.webServer, runtime, scope.agents, ctx.logger), 'dsh-skydive: command routes')
+    scope.effect(() => {
+      const geminiLive = createGeminiLiveService({
+        getApiKey: () => readGeminiApiKey(dataDir),
+        capture: runtime.capture,
+        quickParser: parseQuickAction,
+        quickRunner: runQuickAction,
+        desktopRunner: executeDesktopAction,
+        addAnnotation: args => runtime.store.addAnnotation(args),
+        delegate: createDshDelegate(() => scope.agents, {
+          onRecord: record => runtime.store.recordCommand?.(record),
+        }),
+        logger: ctx.logger,
+      })
+      const disposeRoutes = registerRealtimeRoutes(scope.webServer, geminiLive, ctx.logger)
+      return () => {
+        try { geminiLive.stop('plugin-dispose') } catch { /* ignore */ }
+        disposeRoutes()
+      }
+    }, 'dsh-skydive: realtime routes')
   })
 }

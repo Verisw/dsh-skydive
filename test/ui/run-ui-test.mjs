@@ -683,6 +683,24 @@ async function main() {
     assert.equal(prewarmEvent.withScreen, true)
     pass('single push-to-talk voice routes to pilot act with auto-speech by default')
 
+    // Full-duplex Gemini Live mode: streaming mic PCM, transcript updates, and clean stop.
+    await page.getByTestId('skydive-realtime-toggle').click()
+    await page.getByTestId('skydive-realtime-panel').waitFor({ state: 'visible', timeout: 5000 })
+    await page.waitForFunction(() => window.__fixture.events.some(e => e.type === 'realtime-start'), null, { timeout: 5000 })
+    await page.waitForFunction(() => window.__fixture.events.some(e => e.type === 'realtime-audio' && e.bytes > 0), null, { timeout: 8000 })
+    await page.waitForFunction(() => document.querySelector('[data-testid="skydive-realtime-status"]')?.textContent.includes('全双工已连接'), null, { timeout: 5000 })
+    await page.waitForFunction(() => document.querySelector('[data-testid="skydive-realtime-assistant"]')?.textContent.includes('鲸鱼娘在听'), null, { timeout: 5000 })
+    const realtimeStart = await page.evaluate(() => window.__fixture.events.find(e => e.type === 'realtime-start'))
+    assert.equal(realtimeStart.sessionId, 'demo-session')
+    assert.equal(realtimeStart.withScreen, true)
+    assert.equal(realtimeStart.greet, true)
+    const realtimeUser = await page.getByTestId('skydive-realtime-user').textContent()
+    assert.match(realtimeUser, /帮我点击任务按钮/)
+    await page.getByTestId('skydive-realtime-toggle').click()
+    await page.getByTestId('skydive-realtime-panel').waitFor({ state: 'detached', timeout: 5000 })
+    await page.waitForFunction(() => window.__fixture.events.some(e => e.type === 'realtime-stop'), null, { timeout: 5000 })
+    pass('full-duplex Gemini Live streams mic audio, renders transcripts, and stops cleanly')
+
     // Complex voice tasks that exhaust the pilot must hand off to DSH with progress context.
     const promptsBeforeAutoHandoff = await page.evaluate(() => window.__fixture.events.filter(e => e.type === 'prompt').length)
     await page.evaluate(() => window.__fixture.setVoiceTranscript('复杂交接：整理所有窗口并生成报告'))

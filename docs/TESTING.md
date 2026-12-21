@@ -10,7 +10,7 @@ SKYDIVE_LIVE_CAPTURE=1 npm test
 npm run verify
 ```
 
-当前 `node:test` 覆盖 75 项：
+当前 `node:test` 覆盖 82 项：
 
 - `state.test.mjs`：默认设置、边界、持久化与损坏文件恢复；自定义热键规范化/去重/持久化；隐私模式强制关闭看屏并持久化；百分比/归一化标注、类型与错误输入；16 条上限与选择性清除；快照隔离；鲸鱼娘播报（截断、mood 校验、清空）；最近发令历史（空白归一化、仅记录用户原文、取消最近一条、40 条上限、0600 持久化与重启恢复）。
 - `capture.test.mjs`：JPEG SOF 尺寸解析；临时目录清理；跨平台错误；带 `SIGKILL` 的失败路径；缓存 age；`SKYDIVE_LIVE_CAPTURE=1` 时的真实 ScreenCaptureKit 助手编译+抓屏。
@@ -29,16 +29,18 @@ npm run verify
 - `真实任务效果修复`（`deepseek-stream.test.mjs`）：动作轮 `maxOutputTokens` 1024、`maxRounds` 默认 6/上限 8、`maxTotalTokens` 默认 32000；推理耗尽时 finish `max-tokens` 返回明确 `code:'max-tokens'`（不再误报 empty-response）；同轮重复桌面动作去重（两个相同 type 调用只执行 1 次）；press 支持 count 1..3 并做 1..3 校验；对应真实 DeepSeek E2E 验收见下方记录。
 - `复杂任务自动交接`（`deepseek-stream.test.mjs`、`host.test.mjs`、无头 UI）：`act` 预算耗尽返回 `handoff:true/handoffReason:'budget-exceeded'/handoffRecommended:true` 且保留已执行步骤和 `budgetExceeded:true`；轮次耗尽返回 `handoffReason:'rounds-exhausted'` 并保留步骤；已执行部分步骤后模型说需要完整桌面领航也会触发 handoff；host `/pilot/stream` 的 `done` 带 `handoffRecommended`，`error`（如 max-tokens、桌面动作失败）带 `executed` 与 `handoff:true`；单次语音「复杂交接」自动发送 prompt，包含原任务、已执行步骤（AX 触发任务按钮 ×2 / 输入文字「完成-42」）及完整领航提示词；手动面板交接同样带已执行步骤上下文。
 - `精确标签直通、语义目标、预热与阶段计时`（`deepseek-stream.test.mjs`、`host.test.mjs`、无头 UI）：`parseExactLabelCommand` 覆盖「请帮我点击「任务按钮」两次」「点一下计算器」、拒绝风险词发送/删除与无效「点一下」；唯一 AX 标签走 AXPress（count=2）零模型调用、零 token、返回 `fastPath:'exact-label'` 并记 `fastPathHits=1`；AX 同名歧义与风险标签回退模型；OCR 唯一文本坐标点击中心；`prewarm({withScreen:true})` 预抓帧/OCR 后正式请求命中缓存；模型传入 `targetId:E1/E2` 时分别解析为 AXPress 与控件中心坐标点击、每轮动作后刷新状态卡并要求 `E#` 来自最新观察，未知 E9 返回 invalid-desktop-action；host `/pilot/prewarm` Owner-only POST 与 done 事件透传 `fastPath`/`timings`；UI 语音测试确认转写前触发 `pilot-prewarm`。
+- `Gemini Live 全双工适配与工具执行`（`gemini-live.test.mjs`、`host.test.mjs`、无头 UI）：setup 声明 native audio、输入/输出转写、4 个实时工具；setupComplete 前音频排队、之后以 `realtimeInput.audio`(16 kHz PCM) 发送、`realtimeInput.video`(JPEG) 推送画面、`clientContent` 文本输入；解析 input/output transcription、24k PCM audio、interrupted、turnComplete、usage、sessionResumption；toolCall 顺序执行 `skydive_desktop_action` / `skydive_local_action` / `skydive_annotate` / `dsh_computer_use` 并回传匹配 id 的 functionResponses，非法参数与未知工具返回结构化错误；上游 close 收敛状态并广播 stopped/error；`createDshDelegate` 对当前会话 `followup/steer` 派发含 DSH 官方 Computer Use 指令的委托并记录 taskId；host 7 条 `/api/skydive/realtime/*` 路由 Owner-only、方法/状态码/NDJSON snapshot+stopped/音频与配置；UI 验证真实音频采集上传、全双工字幕渲染与停止清理。
 - `prompt.test.mjs`：完整领航与 `steer` 转舵指令、速度/自定义规则注入（「快」模式包含同一轮 `cua_run_code` 批量执行/优先键盘快捷键/避免同状态重复截图/减少播报与标注回合，同时保留敏感动作确认）、隐私模式说明注入（完整/转舵）、敏感操作确认、只依据最新截图/不猜坐标/不重复过期点击、船长接管与键鼠释放规则、空输入与长度上限。
 - `package.test.mjs`：在 mock `window.__ModuleLoader__` 中加载构建后的 `client.js`，验证模块 id 与 `apply/inject` 导出；manifest 与 bundle patch 接口。
 - `voice.test.mjs`：16 kHz 单声道 16-bit PCM WAV 头与采样/削波、长录音 base64 规范化、云端/本地 provider 语言提示选择、所有准备阶段（ready/standby/unavailable/unprepared/failed/downloading/loading）、已知语音错误码的中文可操作提示。
 - `voice-vad.test.mjs`：能量 RMS；320 ms 预录保留；两帧起点与尾部静音切句；过短噪声丢弃；超长独白自动切段；重置后可继续下一句。
 
-已记录结果（v0.5.34）：
+已记录结果（v0.6.0）：
 
-- 标准验证：单元/契约 74 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **32 项全过**，包卫生检查通过。
+- 标准验证：单元/契约 81 pass / 0 fail / 1 skipped（实时抓屏默认跳过），无头 UI **33 项全过**，包卫生检查通过。
 - 真实快引擎提速与语义目标验收（v0.5.34）：受控 SkydiveTaskProbe App 前台，真实 `pilot.act`：①「点击「任务按钮」两次」命中 AX 唯一标签直通：`fastPath:'exact-label'`、`modelMs:0`、usage 0 tokens、总耗时 1.17s（captureMs 918 / stateMs 103 / actionMs 145），探针 `clicks:2`；②原始完整多步任务（真实 DeepSeek 视觉循环，状态卡 E# 引用 + 每轮刷新）完成：13.08s，`clicks:2`、`fieldValue:'完成-42'`、`budgetExceeded:false`，stage timing capture 2326 / state 399 / model 9733 / action 620 ms。临时调试入口与探针已移除。
-- 带真实抓屏验证：`SKYDIVE_LIVE_CAPTURE=1 npm test` 75 项全部通过；真实 ScreenCaptureKit 抓屏临时文件读取后删除。
+- 真实 Gemini Live 全双工协议验收（v0.6.0，真实 key，`gemini-3.8-live`）：①WebSocket setupComplete；②真实 16 kHz 语音分片触发 `voiceActivity`、输入转写、24 kHz 音频回包（约 316 KB）和输出转写；③真实 JPEG 帧 + 语音询问画面颜色，模型回答「红色」；④强制 function call 返回 `skydive_test_tool{"text":"你好"}`，toolResponse 被接受；⑤完整 `createGeminiLiveService` 端到端（合成 JPEG 画面 + 真实 Gemini API + 真实音频）：10.27s 内 `ready`、发送 9 帧、识别语音并调用 `skydive_desktop_action`（`count:2`, `role:AXButton`, `title:"任务"`），工具结果 `ok:true`、tokens 5137；真实原生执行器沿用 v0.5.34 已通过的 SkydiveTaskProbe 真机验收。
+- 带真实抓屏验证：默认 `npm test` 为 81 pass + 1 skipped；v0.6.0 尝试 `SKYDIVE_LIVE_CAPTURE=1 npm test` 时桌面处于锁屏（`loginwindow`），ScreenCaptureKit 返回 `no display available`，该 1 项未执行成功，解锁后需重跑（v0.5.34 时该项通过；本轮改动未触及 capture 代码）。
 - Carbon 热键助手修复版持续编译/ready 冒烟；真实物理按键由用户在 DSH 中确认。
 - 包卫生检查 `scripts/check-package.mjs` 扫描代码/文档中的本机绝对路径与常见凭据模式，并用 `vm.Script` 校验 client bundle 可解析。
 
@@ -164,7 +166,8 @@ npm run verify
 45. **真实任务只停在打开 App，动作轮空响应、预算/轮次过小与重复动作**：v0.5.32 真机真实 DeepSeek 复现 `empty-response`：动作轮 maxOutputTokens=320 被 low reasoning 耗尽；同时默认 4 轮/12000 token 预算不足以完成多步任务，重复 type/click 造成重复输入。修复：动作轮输出上限 1024 tokens、finish max-tokens 明确错误、默认 maxRounds 6（上限 8）/预算 32000、同轮完全重复桌面动作去重、press 增加 count 1..3 并强化提示词（用 count 重复、不要同一轮重复动作、完成后立即汇报）。真实 E2E：临时本机调试入口调用真实 `pilot.act` 与受控 SkydiveTaskProbe App——真实模型完成「AXPress 任务按钮 ×2、点击输入框、输入 完成-42」，耗时 12.2s，探针 `clicks:2, fieldValue:'完成-42'`，`budgetExceeded:false`；调试入口与探针在验证后已移除/关闭。
 46. **复杂任务只在前台快答里硬扛，不会自动续接 DSH Agent**：v0.5.33 增加自动升级闭环：`act` 的预算耗尽/轮次耗尽/模型明确交接均返回 `handoff:true`、`handoffRecommended:true` 和 `handoffReason` 并保留 `executed` 步骤；遇到 `max-tokens`、`unsupported-action`、`desktop-unavailable`、桌面/AX 动作失败等错误时 host `error` 事件同样带 `executed` 与 `handoff:true`；手动按钮与语音自动交接都把「原任务 + 已尝试/已完成步骤 + 完整领航提示词」发给当前 DSH 会话继续，避免重复已成功动作。UI 夹具新增复杂语音自动交接测试（32 项 UI 全过）。
 47. **常见点击仍绕模型、动作目标靠猜坐标、转写等待期间空闲**：v0.5.34 借鉴 OpenSkydive/Freefall：①`parseExactLabelCommand` + `resolveExactLabelTarget` 在当前 AX 控件树/OCR 中查找唯一精确标签，安全可逆则直接 AXPress（pressable）或点击中心，零模型零 token；歧义/未找到/风险词回退现有快引擎；②状态卡控件编号 `E1/E2…`，桌面工具新增 `targetId`（press/click/scroll），宿主解析到最新观察控件并拒绝未知/过期编号，每轮动作后重新读取 AX 状态卡；③语音转写前并行调用 `/api/skydive/pilot/prewarm` 预抓帧/OCR/AX，`captureForVision` 缓存命中复用；④`act` 结果返回阶段 `timings`，遥测增加 `fastPathHits` 与 `capture.prewarms`。真实探针验证：简单标签任务 1.17s / 0 tokens / clicks=2；原多步任务 13.08s / clicks=2 / fieldValue=完成-42。
-- [x] `npm run verify` 与 `SKYDIVE_LIVE_CAPTURE=1 npm test` 全部通过（75 项单元/契约全过 + 32 无头 UI 检查 + 包卫生）
+48. **仍是分段语音、没有持续听/看/说，复杂操作也没有实时交回 DSH Computer Use**：v0.6.0 增加 Gemini Live 全双工模式：HUD「全双工」按钮打开持续 16 kHz PCM 上行 + 24 kHz 原生语音下行 + host 约 1 fps JPEG 看屏，服务端 VAD 自动检测打断，`interrupted` 立即清空未播放音频；实时工具 `skydive_desktop_action` 直接原生操作、`skydive_local_action` 本机秒办、`skydive_annotate` 标注、`dsh_computer_use` 委托当前 DSH Agent 用官方 Computer Use 执行；Host 提供 owner-only `/api/skydive/realtime/*`（start/stop/events/audio/text/config/status），API key 只存 `~/.dsh/skydive/gemini.key` 或环境变量，不下发浏览器；与单次语音/持续跟航互斥，隐私模式立即释放麦克风并停屏。
+- [x] `npm run verify` 通过（81 pass + 1 skipped + 33 无头 UI 检查 + 包卫生）；`SKYDIVE_LIVE_CAPTURE=1 npm test` 因当前桌面锁屏 `no display available` 未通过，解锁后复跑
 - [x] `git status` 无 node_modules / 临时截屏 / 本机凭据
 - [x] 合成截图可公开（假会话 + Canvas 合成桌面）
 - [x] 安装说明与仓库 `Verisw/dsh-skydive` 一致

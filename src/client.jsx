@@ -376,6 +376,146 @@ class ContinuousVoiceSession {
   }
 }
 
+class ContinuousPcmCapture {
+  constructor({ onChunk }) {
+    this.onChunk = onChunk
+    this.stream = null
+    this.context = null
+    this.source = null
+    this.node = null
+    this.gain = null
+    this.stopped = false
+    this.pending = new Float32Array(0)
+    this.emitSamples = 1600 // 100ms @ 16kHz mono PCM16
+  }
+
+  resample(input, inputRate, targetRate = 16000) {
+    if (!input || input.length === 0) return new Float32Array(0)
+    if (inputRate === targetRate) return input
+    const ratio = inputRate / targetRate
+    const length = Math.max(1, Math.floor(input.length / ratio))
+    const output = new Float32Array(length)
+    for (let i = 0; i < length; i += 1) {
+      const position = i * ratio
+      const index = Math.floor(position)
+      const next = Math.min(input.length - 1, index + 1)
+      const fraction = position - index
+      output[i] = input[index] * (1 - fraction) + input[next] * fraction
+    }
+    return output
+  }
+
+  pushFloat(frame) {
+    if (this.stopped) return
+    const merged = new Float32Array(this.pending.length + frame.length)
+    merged.set(this.pending)
+    merged.set(frame, this.pending.length)
+    this.pending = merged
+    while (this.pending.length >= this.emitSamples) {
+      const slice = this.pending.slice(0, this.emitSamples)
+      this.pending = this.pending.slice(this.emitSamples)
+      const bytes = new Uint8Array(slice.length * 2)
+      const view = new DataView(bytes.buffer)
+      for (let i = 0; i < slice.length; i += 1) {
+        const sample = clamp(slice[i], -1, 1)
+        view.setInt16(i * 2, sample < 0 ? Math.round(sample * 32768) : Math.round(sample * 32767), true)
+      }
+      try { this.onChunk?.(bytes) } catch { /* observer */ }
+    }
+  }
+
+  async start() {
+    const devices = navigator.mediaDevices
+    if (!devices || typeof devices.getUserMedia !== 'function') throw new Error('当前环境不支持麦克风采集。')
+    const AC = window.AudioContext || window.webkitAudioContext
+    if (!AC) throw new Error('当前 DSH 前端不支持实时音频采集。')
+    this.stopped = false
+    const stream = await devices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: false,
+    })
+    if (this.stopped) {
+      for (const track of stream.getTracks()) { try { track.stop() } catch { /* ignore */ } }
+      return
+    }
+    this.stream = stream
+    let context
+    try { context = new AC({ sampleRate: 16000 }) } catch { context = new AC() }
+    this.context = context
+    try {
+      const source = context.createMediaStreamSource(stream)
+      let node = null
+      const canUseWorklet = typeof AudioWorkletNode !== 'undefined'
+        && context.audioWorklet
+        && typeof context.audioWorklet.addModule === 'function'
+        && typeof Blob !== 'undefined'
+        && typeof URL !== 'undefined'
+        && typeof URL.createObjectURL === 'function'
+      if (canUseWorklet) {
+        let moduleUrl = null
+        try {
+          moduleUrl = URL.createObjectURL(new Blob([PCM_CAPTURE_WORKLET], { type: 'application/javascript' }))
+          await context.audioWorklet.addModule(moduleUrl)
+          node = new AudioWorkletNode(context, 'skydive-pcm-capture', {
+            numberOfInputs: 1,
+            numberOfOutputs: 1,
+            outputChannelCount: [1],
+          })
+        } catch {
+          node = null
+        } finally {
+          if (moduleUrl) { try { URL.revokeObjectURL(moduleUrl) } catch { /* ignore */ } }
+        }
+      }
+      if (!node) node = context.createScriptProcessor(1024, 1, 1)
+      const gain = context.createGain()
+      gain.gain.value = 0
+      source.connect(node)
+      node.connect(gain)
+      gain.connect(context.destination)
+      this.source = source
+      this.node = node
+      this.gain = gain
+      const handleFrame = (input) => {
+        if (this.stopped) return
+        this.pushFloat(this.resample(input, context.sampleRate, 16000))
+      }
+      if (typeof AudioWorkletNode !== 'undefined' && node instanceof AudioWorkletNode) {
+        node.port.onmessage = event => handleFrame(event.data)
+        try { node.port.start?.() } catch { /* ignore */ }
+      } else {
+        node.onaudioprocess = event => handleFrame(event.inputBuffer.getChannelData(0))
+      }
+      if (context.state === 'suspended') {
+        try { await context.resume() } catch { /* ignore */ }
+      }
+    } catch (error) {
+      await this.stop()
+      throw error
+    }
+  }
+
+  async stop() {
+    this.stopped = true
+    try { if (this.node) this.node.onaudioprocess = null } catch { /* ignore */ }
+    try { if (this.node?.port) this.node.port.onmessage = null } catch { /* ignore */ }
+    try { this.node?.port?.close?.() } catch { /* ignore */ }
+    try { this.source?.disconnect() } catch { /* ignore */ }
+    try { this.node?.disconnect() } catch { /* ignore */ }
+    try { this.gain?.disconnect() } catch { /* ignore */ }
+    if (this.stream) {
+      for (const track of this.stream.getTracks()) { try { track.stop() } catch { /* ignore */ } }
+      this.stream = null
+    }
+    const context = this.context
+    this.context = null
+    if (context) {
+      try { await context.close() } catch { /* ignore */ }
+    }
+    this.pending = new Float32Array(0)
+  }
+}
+
 function mapMicrophoneError(error) {
   if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') {
     return '麦克风权限还没允许，点系统弹窗里的“允许”再叫我～'
@@ -1276,6 +1416,13 @@ const STYLES = `
 .sd-placeholder.is-privacy { background: radial-gradient(90% 80% at 50% 30%, rgba(126, 103, 255, .28), transparent 75%), linear-gradient(145deg, #0c1233, #080d22); }
 .sd-placeholder.is-privacy .sd-ph-orb { color: #d7c8ff; background: rgba(143, 121, 255, .14); border-color: rgba(183, 170, 255, .3); }
 
+.sd-realtime-panel { margin: 8px 13px 0; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(121, 255, 214, .24); background: rgba(6, 29, 33, .55); font-size: 11.5px; line-height: 1.55; color: #b7f8e8; }
+.sd-realtime-head { display: flex; align-items: center; gap: 6px; color: #d9fff4; font-weight: 650; font-size: 11px; }
+.sd-realtime-dot { width: 7px; height: 7px; border-radius: 50%; background: #ffd166; box-shadow: 0 0 8px rgba(255, 209, 102, .6); flex: none; }
+.sd-realtime-dot.is-live { background: #72ffcf; box-shadow: 0 0 9px rgba(114, 255, 207, .75); animation: sdPulse 1.5s ease-in-out infinite; }
+.sd-realtime-line { margin-top: 3px; color: #9fd9ee; overflow-wrap: anywhere; }
+.sd-realtime-line.is-assistant { color: #e7fffb; }
+.sd-realtime-chip.is-on { border-color: rgba(114, 255, 207, .55); background: rgba(34, 136, 117, .25); color: #d8fff5; }
 .sd-composer { display: flex; align-items: flex-end; gap: 7px; margin: 10px 13px 0; padding: 6px; border-radius: 18px; border: 1px solid rgba(122, 201, 255, .26); background: rgba(3, 11, 27, .61); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035); transition: border-color .18s ease, box-shadow .18s ease; }
 .sd-composer:focus-within { border-color: rgba(102, 221, 255, .62); box-shadow: 0 0 0 3px rgba(69, 165, 255, .09), inset 0 1px 0 rgba(255, 255, 255, .04); }
 .sd-mic-btn { flex: none; width: 37px; height: 37px; border-radius: 12px; border: 1px solid rgba(125, 200, 255, .22); background: rgba(255, 255, 255, .055); color: #b7dbff; display: grid; place-items: center; cursor: pointer; transition: all .16s ease; }
@@ -1477,6 +1624,11 @@ function WhaleSkydive(props) {
   const [pilotSpeechNote, setPilotSpeechNote] = useState('')
   const [pilotVoiceMode, setPilotVoiceMode] = useState(true)
   const [pilotHandoff, setPilotHandoff] = useState(false)
+  const [realtimeActive, setRealtimeActive] = useState(false)
+  const [realtimeReady, setRealtimeReady] = useState(false)
+  const [realtimeNote, setRealtimeNote] = useState('')
+  const [realtimeUserText, setRealtimeUserText] = useState('')
+  const [realtimeAssistantText, setRealtimeAssistantText] = useState('')
 
   const cardRef = useRef(null)
   const textareaRef = useRef(null)
@@ -1495,6 +1647,9 @@ function WhaleSkydive(props) {
   const pilotStopSpeechRef = useRef(null)
   const pilotSpeechSessionRef = useRef(null)
   const pilotSpeechQueueRef = useRef([])
+  const realtimeActiveRef = useRef(false)
+  const realtimeSessionRef = useRef(null)
+  const realtimeStopRef = useRef(null)
   const phaseRef = useRef(phase)
   const runningRef = useRef(running)
   const expandedRef = useRef(expanded)
@@ -1554,7 +1709,7 @@ function WhaleSkydive(props) {
     setTaskActive(Boolean(value))
   }, [])
   const active = Boolean(sending || taskActive)
-  const mood = (listening || (continuous && ['idle', 'done', 'paused'].includes(phase)))
+  const mood = (listening || realtimeActive || (continuous && ['idle', 'done', 'paused'].includes(phase)))
     ? 'listening'
     : (phase === 'starting' ? 'working' : phase)
   const privacyMode = host?.settings?.privacyMode === true
@@ -1566,6 +1721,7 @@ function WhaleSkydive(props) {
   useEffect(() => {
     if (!privacyMode) return
     if (continuousRef.current) void continuousStopRef.current?.('privacy')
+    if (realtimeActiveRef.current) void realtimeStopRef.current?.('privacy')
     const capture = recRef.current
     if (capture) {
       recRef.current = null
@@ -1584,6 +1740,7 @@ function WhaleSkydive(props) {
     const previousSessionId = lastSessionIdRef.current
     lastSessionIdRef.current = currentId
     if (continuousRef.current) void continuousStopRef.current?.('session-switched')
+    if (realtimeActiveRef.current) void realtimeStopRef.current?.('session-switched')
     if (previousSessionId !== null && previousSessionId !== currentId) {
       // Annotations belong to the session that created them; discard stale
       // desktop marks before the next session paints anything new.
@@ -1997,6 +2154,285 @@ function WhaleSkydive(props) {
       }).catch(() => {})
     } catch { /* prewarm is best-effort */ }
   }, [])
+
+  function stopRealtimePlayback(session) {
+    if (!session) return
+    for (const source of session.playbackSources || []) {
+      try { source.stop() } catch { /* already ended */ }
+    }
+    try { session.playbackSources?.clear?.() } catch { /* ignore */ }
+    session.nextPlayTime = 0
+  }
+
+  async function playRealtimeAudioChunk(session, base64) {
+    if (!session || session.stopped || !base64) return
+    const AudioCtor = window.AudioContext || window.webkitAudioContext
+    if (!AudioCtor) return
+    if (!session.playbackCtx) {
+      try { session.playbackCtx = new AudioCtor({ sampleRate: 24000 }) } catch { session.playbackCtx = new AudioCtor() }
+      try { await session.playbackCtx.resume?.() } catch { /* ignore */ }
+      session.nextPlayTime = session.playbackCtx.currentTime + 0.03
+    }
+    const ctx = session.playbackCtx
+    if (!ctx || session.stopped) return
+    if (ctx.state === 'suspended') { try { void ctx.resume?.() } catch { /* ignore */ } }
+    let binary
+    try { binary = atob(String(base64)) } catch { return }
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
+    const usable = bytes.length - (bytes.length % 2)
+    if (usable <= 0) return
+    const view = new DataView(bytes.buffer, bytes.byteOffset, usable)
+    const samples = usable / 2
+    const floats = new Float32Array(samples)
+    for (let i = 0; i < samples; i += 1) floats[i] = view.getInt16(i * 2, true) / 32768
+    const buffer = ctx.createBuffer(1, samples, 24000)
+    buffer.copyToChannel(floats, 0)
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.connect(ctx.destination)
+    const now = ctx.currentTime
+    if (session.nextPlayTime < now) session.nextPlayTime = now + 0.02
+    try { source.start(session.nextPlayTime) } catch { return }
+    session.nextPlayTime += buffer.duration
+    session.playbackSources.add(source)
+    source.onended = () => { try { session.playbackSources.delete(source) } catch { /* ignore */ } }
+  }
+
+  async function pumpRealtimeAudio(session) {
+    if (!session || session.stopped || session.audioSending) return
+    session.audioSending = true
+    try {
+      while (!session.stopped && session.audioQueue.length > 0) {
+        const bytes = session.audioQueue.shift()
+        const response = await fetch('/api/skydive/realtime/audio', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ audioBase64: bytesToBase64(bytes) }),
+          signal: session.audioAbort.signal,
+        })
+        if (!response.ok) {
+          let data = {}
+          try { data = await safeJson(response) } catch { /* ignore */ }
+          if (!session.stopped && response.status !== 409) setRealtimeNote(data.message || `音频发送失败（HTTP ${response.status}）`)
+        }
+      }
+    } catch (error) {
+      if (!session.stopped && error?.name !== 'AbortError') setRealtimeNote(`音频发送失败：${String(error?.message || error)}`)
+    } finally {
+      session.audioSending = false
+      if (!session.stopped && session.audioQueue.length > 0) void pumpRealtimeAudio(session)
+    }
+  }
+
+  function queueRealtimeAudio(session, bytes) {
+    if (!session || session.stopped) return
+    session.audioQueue.push(bytes)
+    if (session.audioQueue.length > 8) session.audioQueue.splice(0, session.audioQueue.length - 6)
+    if (!session.audioSending) void pumpRealtimeAudio(session)
+  }
+
+  async function cleanupRealtimeSession(session, { notifyServer = false, announce = false, reason = 'user' } = {}) {
+    if (!session || session.stopped) return
+    session.stopped = true
+    if (realtimeSessionRef.current === session) realtimeSessionRef.current = null
+    realtimeActiveRef.current = false
+    try { session.eventsAbort?.abort?.() } catch { /* ignore */ }
+    try { session.audioAbort?.abort?.() } catch { /* ignore */ }
+    try { await session.mic?.stop?.() } catch { /* ignore */ }
+    stopRealtimePlayback(session)
+    const ctx = session.playbackCtx
+    session.playbackCtx = null
+    if (ctx) { try { await ctx.close?.() } catch { /* ignore */ } }
+    session.audioQueue = []
+    setRealtimeActive(false)
+    setRealtimeReady(false)
+    setRealtimeNote('')
+    setRealtimeUserText('')
+    setRealtimeAssistantText('')
+    if (notifyServer) {
+      try {
+        await fetch('/api/skydive/realtime/stop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+      } catch { /* ignore */ }
+    }
+    if (announce) {
+      setPhase('idle')
+      const text = reason === 'privacy' || reason === 'switch' || reason === 'session-switched'
+        ? ''
+        : (reason === 'upstream-closed' ? '全双工连接断了，点一下「全双工」可以重连～' : '全双工已停，鲸鱼娘待命～')
+      if (text) say(text, 'idle')
+    }
+  }
+
+  async function stopRealtime(reason = 'user') {
+    const session = realtimeSessionRef.current
+    if (!session) {
+      realtimeActiveRef.current = false
+      setRealtimeActive(false)
+      setRealtimeReady(false)
+      return
+    }
+    await cleanupRealtimeSession(session, {
+      notifyServer: true,
+      announce: !['switch', 'privacy', 'session-switched'].includes(reason),
+      reason,
+    })
+  }
+  realtimeStopRef.current = stopRealtime
+
+  function handleRealtimeEvent(session, event) {
+    if (!session || session.stopped || realtimeSessionRef.current !== session || !event) return
+    if (event.type === 'snapshot') {
+      if (event.active) {
+        setRealtimeNote(event.ready ? `全双工已连接 · ${event.model || 'Gemini Live'}` : '正在连接 Gemini Live…')
+        if (event.ready) setRealtimeReady(true)
+      }
+      return
+    }
+    if (event.type === 'starting') {
+      setRealtimeNote('正在连接 Gemini Live…')
+    } else if (event.type === 'ready') {
+      setRealtimeReady(true)
+      setRealtimeNote(`全双工已连接 · ${event.model || 'Gemini Live'}`)
+      setPhase('listening')
+      say('全双工连上啦，船长直接说，我边听边看屏幕，随时可以打断我～', 'listening')
+    } else if (event.type === 'audio') {
+      void playRealtimeAudioChunk(session, event.data)
+    } else if (event.type === 'interrupted') {
+      stopRealtimePlayback(session)
+      setRealtimeAssistantText('')
+      setRealtimeNote('已打断，鲸鱼娘在听…')
+    } else if (event.type === 'activity-start') {
+      setRealtimeUserText('')
+    } else if (event.type === 'user-transcript' && event.text) {
+      setRealtimeUserText(prev => prev + event.text)
+    } else if (event.type === 'assistant-transcript' && event.text) {
+      setRealtimeAssistantText(prev => prev + event.text)
+    } else if (event.type === 'tool-start') {
+      setRealtimeNote(`鲸鱼娘正在调用 ${event.name}…`)
+    } else if (event.type === 'tool-result') {
+      setRealtimeNote(event.ok ? '工具已执行，继续听船长说～' : `工具失败：${event.response?.message || event.name}`)
+    } else if (event.type === 'delegated') {
+      setRealtimeNote(event.ok ? '已交给 DSH Computer Use，大副接手了' : `委托失败：${event.message || ''}`)
+    } else if (event.type === 'turn-complete') {
+      setRealtimeNote(`全双工已连接 · 第 ${event.turns || 0} 轮`)
+      setPhase('listening')
+    } else if (event.type === 'warning') {
+      setRealtimeNote(event.message || '实时连接提醒')
+    } else if (event.type === 'error') {
+      setRealtimeNote(`出错：${event.message || event.code}`)
+      say(`全双工出错了：${event.message || event.code}`, 'error')
+    } else if (event.type === 'stopped') {
+      const announce = !['user', 'privacy', 'switch', 'session-switched', 'plugin-dispose'].includes(event.reason)
+      void cleanupRealtimeSession(session, { notifyServer: false, announce, reason: event.reason || 'stopped' })
+    }
+  }
+
+  async function startRealtime() {
+    if (privacyMode) {
+      say('隐私模式已开启，麦克风和看屏都关着；先关掉隐私模式再开全双工～', 'idle')
+      return
+    }
+    if (!hostRef.current) {
+      say('鲸鱼娘领航后端还没连接，稍等一下再开全双工～', 'idle')
+      return
+    }
+    if (realtimeActiveRef.current) return
+    pilotStopSpeechRef.current?.()
+    if (continuousRef.current) { try { await continuousStopRef.current?.('switch') } catch { /* ignore */ } }
+    const activeRec = recRef.current
+    if (activeRec) {
+      recRef.current = null
+      voiceCancelledRef.current = true
+      try { activeRec.cancel?.() } catch { /* ignore */ }
+      setListening(false)
+    }
+    const session = {
+      stopped: false,
+      eventsAbort: new AbortController(),
+      audioAbort: new AbortController(),
+      audioQueue: [],
+      audioSending: false,
+      backgroundAudio: null,
+      playbackCtx: null,
+      playbackSources: new Set(),
+      nextPlayTime: 0,
+      mic: null,
+    }
+    session.mic = new ContinuousPcmCapture({ onChunk: bytes => queueRealtimeAudio(session, bytes) })
+    realtimeSessionRef.current = session
+    realtimeActiveRef.current = true
+    setRealtimeActive(true)
+    setRealtimeReady(false)
+    setRealtimeUserText('')
+    setRealtimeAssistantText('')
+    setRealtimeNote('正在连接 Gemini Live…')
+    setPhase('listening')
+    say('全双工连接中，鲸鱼娘马上开始听～', 'working')
+    const withScreen = hostRef.current?.settings?.captureEnabled !== false && hostRef.current?.settings?.privacyMode !== true
+    const eventPump = (async () => {
+      const response = await fetch('/api/skydive/realtime/events', { signal: session.eventsAbort.signal })
+      if (!response.ok || !response.body) {
+        let data = {}
+        try { data = await safeJson(response) } catch { /* ignore */ }
+        throw new Error(data.message || `事件流连接失败（HTTP ${response.status}）`)
+      }
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      while (!session.stopped) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        let index = buffer.indexOf('\n')
+        while (index >= 0) {
+          const line = buffer.slice(0, index).trim()
+          buffer = buffer.slice(index + 1)
+          index = buffer.indexOf('\n')
+          if (!line) continue
+          let event
+          try { event = JSON.parse(line) } catch { continue }
+          handleRealtimeEvent(session, event)
+        }
+      }
+      if (!session.stopped) throw new Error('全双工事件流已结束')
+    })().catch((error) => {
+      if (session.stopped || error?.name === 'AbortError') return
+      setRealtimeNote(`全双工事件连接中断：${String(error?.message || error)}`)
+      void cleanupRealtimeSession(session, { notifyServer: true, announce: true, reason: 'event-stream-closed' })
+    })
+    session.eventPump = eventPump
+    try {
+      const response = await fetch('/api/skydive/realtime/start', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId: currentId || null, withScreen, greet: true }),
+      })
+      const data = await safeJson(response)
+      if (!response.ok || !data.ok) throw new Error(data.message || `全双工启动失败（HTTP ${response.status}）`)
+    } catch (error) {
+      setRealtimeNote(String(error?.message || error))
+      say(`全双工启动失败：${String(error?.message || error)}`, 'error')
+      await cleanupRealtimeSession(session, { notifyServer: true, announce: false })
+      setPhase('idle')
+      return
+    }
+    try {
+      await session.mic.start()
+    } catch (error) {
+      say(mapMicrophoneError(error), 'error')
+      await cleanupRealtimeSession(session, { notifyServer: true, announce: false })
+      setPhase('idle')
+    }
+  }
+
+  async function toggleRealtime() {
+    if (realtimeActiveRef.current) {
+      await stopRealtime('user')
+    } else {
+      await startRealtime()
+    }
+  }
   useEffect(() => {
     if (showPilot) void refreshPilotStats()
   }, [showPilot, refreshPilotStats])
@@ -2535,6 +2971,15 @@ function WhaleSkydive(props) {
       if (!response.ok || !data.ok) throw new Error(data.message || `HTTP ${response.status}`)
       setHost(data)
       setHostError('')
+      if (realtimeActiveRef.current && typeof patch?.captureEnabled === 'boolean') {
+        try {
+          await fetch('/api/skydive/realtime/config', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ withScreen: patch.captureEnabled !== false }),
+          })
+        } catch { /* realtime stream continues with voice */ }
+      }
       if (toastText) {
         const keep = ['working', 'starting', 'listening'].includes(phaseRef.current)
         say(toastText, keep ? undefined : 'idle')
@@ -2640,6 +3085,10 @@ function WhaleSkydive(props) {
       return
     }
     pilotStopSpeechRef.current?.()
+    if (realtimeActiveRef.current) {
+      await realtimeStopRef.current?.('switch')
+      return
+    }
     if (continuousRef.current) {
       await continuousStopRef.current?.('user')
       return
@@ -2781,6 +3230,9 @@ function WhaleSkydive(props) {
     if (hostRef.current?.settings?.privacyMode === true) {
       say('隐私模式已开启，麦克风关着；先在底部关掉隐私模式再说话～', 'idle')
       return
+    }
+    if (realtimeActiveRef.current) {
+      await realtimeStopRef.current?.('switch')
     }
     if (continuousRef.current) return
     if (voiceStartingRef.current) {
@@ -3056,7 +3508,7 @@ function WhaleSkydive(props) {
     : { left: '50%', top: '12px', transform: 'translateX(-50%)' }
 
   const statusText = continuous && !listening ? '持续跟航中' : listening ? MOOD_STATUS.listening : (MOOD_STATUS[mood] || MOOD_STATUS.idle)
-  const activeStatus = active || listening || continuous
+  const activeStatus = active || listening || continuous || realtimeActive
   const annotations = host?.annotations || []
   const previewAspect = `${frameMeta.width} / ${frameMeta.height}`
   const title = host ? `船长指令请说给我听 · 当前会话${currentId ? '' : '未选择'}` : '正在连接鲸鱼娘领航后端…'
@@ -3543,6 +3995,20 @@ function WhaleSkydive(props) {
         ),
       )
       : null,
+    realtimeActive
+      ? h('div', { className: 'sd-realtime-panel', 'data-testid': 'skydive-realtime-panel', role: 'status' },
+        h('div', { className: 'sd-realtime-head' },
+          h('span', { className: cx('sd-realtime-dot', realtimeReady && 'is-live') }),
+          h('span', { 'data-testid': 'skydive-realtime-status' }, realtimeNote || '正在连接 Gemini Live…'),
+        ),
+        realtimeUserText
+          ? h('div', { className: 'sd-realtime-line', 'data-testid': 'skydive-realtime-user' }, `你：${realtimeUserText}`)
+          : null,
+        realtimeAssistantText
+          ? h('div', { className: 'sd-realtime-line is-assistant', 'data-testid': 'skydive-realtime-assistant' }, `鲸鱼娘：${realtimeAssistantText}`)
+          : null,
+      )
+      : null,
     h('div', { className: 'sd-composer', 'data-testid': 'skydive-composer' },
       h('button', {
         type: 'button',
@@ -3616,6 +4082,18 @@ function WhaleSkydive(props) {
       ),
       h('button', {
         type: 'button',
+        className: cx('sd-chip', 'sd-realtime-chip', realtimeActive && 'is-on'),
+        'data-testid': 'skydive-realtime-toggle',
+        disabled: !host || privacyMode,
+        title: privacyMode
+          ? '隐私模式中：全双工和麦克风已关闭'
+          : realtimeActive
+            ? '停止全双工（Gemini Live 实时语音 + 看屏）'
+            : '开启全双工：Gemini Live 持续听、看、说；随时打断，简单动作直接执行，复杂任务交给 DSH Computer Use',
+        onClick: () => void toggleRealtime(),
+      }, realtimeActive ? '停止全双工' : '全双工'),
+      h('button', {
+        type: 'button',
         className: cx('sd-chip', 'sd-continuous-chip', continuous && 'is-on is-continuous'),
         'data-testid': 'skydive-continuous-toggle',
         disabled: !host || privacyMode,
@@ -3644,7 +4122,7 @@ function WhaleSkydive(props) {
     )
     : h('button', {
       type: 'button',
-      className: cx('sd-pill', `sd-phase-${mood}`, active && 'is-working', (listening || continuous) && 'is-listening', `is-${mood}`),
+      className: cx('sd-pill', `sd-phase-${mood}`, active && 'is-working', (listening || continuous || realtimeActive) && 'is-listening', `is-${mood}`),
       onClick: toggleExpanded,
       'aria-label': '打开 Skydive 鲸鱼娘领航',
       title: '打开 Skydive · Ctrl+Space（或 Cmd+Shift+Space）',

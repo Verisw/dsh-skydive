@@ -266,6 +266,67 @@ async function boot() {
       if (init.method === 'POST') historyCommands.length = 0
       return json({ limit: 40, commands: historyCommands.map(entry => ({ ...entry })) })
     }
+    if (path === '/api/skydive/realtime/status') {
+      return json({ configured: true, available: true, active: false, ready: false, model: 'gemini-3.8-live' })
+    }
+    if (path === '/api/skydive/realtime/start') {
+      const body = JSON.parse(init.body || '{}')
+      events.push({ type: 'realtime-start', sessionId: body.sessionId, withScreen: body.withScreen, greet: body.greet })
+      return json({ ok: true, active: true, ready: false, model: 'gemini-3.8-live', sessionId: body.sessionId || null })
+    }
+    if (path === '/api/skydive/realtime/events') {
+      const encoder = new TextEncoder()
+      let timer = null
+      let closed = false
+      let controllerRef = null
+      const stream = new ReadableStream({
+        start(controller) {
+          controllerRef = controller
+          const send = (value) => {
+            if (closed) return
+            try { controller.enqueue(encoder.encode(`${JSON.stringify(value)}\n`)) } catch { /* closed */ }
+          }
+          window.__fixture.realtimeSend = send
+          const close = () => {
+            if (closed) return
+            closed = true
+            if (timer) clearTimeout(timer)
+            try { init.signal?.removeEventListener('abort', close) } catch { /* ignore */ }
+            try { controller.close() } catch { /* ignore */ }
+          }
+          window.__fixture.realtimeClose = close
+          try { init.signal?.addEventListener('abort', close, { once: true }) } catch { /* ignore */ }
+          send({ type: 'snapshot', active: false, at: 1 })
+          send({ type: 'starting', model: 'gemini-3.8-live' })
+          timer = setTimeout(() => {
+            send({ type: 'ready', model: 'gemini-3.8-live' })
+            send({ type: 'user-transcript', text: '帮我点击任务按钮' })
+            send({ type: 'assistant-transcript', text: '好的，鲸鱼娘在听～' })
+            send({ type: 'turn-complete', turns: 1 })
+          }, 30)
+        },
+        cancel() {
+          closed = true
+          if (timer) clearTimeout(timer)
+        },
+      })
+      return new Response(stream, { status: 200, headers: { 'content-type': 'application/x-ndjson; charset=utf-8' } })
+    }
+    if (path === '/api/skydive/realtime/audio') {
+      const body = JSON.parse(init.body || '{}')
+      const bytes = Math.floor((String(body.audioBase64 || '').length * 3) / 4)
+      events.push({ type: 'realtime-audio', bytes })
+      return json({ ok: true })
+    }
+    if (path === '/api/skydive/realtime/config') {
+      const body = JSON.parse(init.body || '{}')
+      events.push({ type: 'realtime-config', withScreen: body.withScreen !== false })
+      return json({ ok: true, withScreen: body.withScreen !== false })
+    }
+    if (path === '/api/skydive/realtime/stop') {
+      events.push({ type: 'realtime-stop' })
+      return json({ ok: true, active: false, ready: false })
+    }
     if (path === '/api/skydive/pilot/history') {
       events.push({ type: 'pilot-history-clear' })
       return json({ ok: true, cleared: true, historyLength: 0 })
