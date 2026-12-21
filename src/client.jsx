@@ -1658,6 +1658,8 @@ function WhaleSkydive(props) {
   const realtimeSessionRef = useRef(null)
   const realtimeStopRef = useRef(null)
   const realtimeToggleRef = useRef(null)
+  const realtimeManualStopRef = useRef(false)
+  const autoStartingRealtimeRef = useRef(false)
   const phaseRef = useRef(phase)
   const runningRef = useRef(running)
   const expandedRef = useRef(expanded)
@@ -2083,7 +2085,6 @@ function WhaleSkydive(props) {
   }, [props.voice])
 
   useEffect(() => {
-    if (!showSettings) return undefined
     let cancelled = false
     ;(async () => {
       try {
@@ -2091,12 +2092,25 @@ function WhaleSkydive(props) {
         const data = await safeJson(response)
         if (cancelled || !response.ok || !data.ok) return
         setGeminiStatus(data)
-        if (data.defaultModel || data.model) setGeminiModelDraft(data.defaultModel || data.model)
-        if (typeof data.voice === 'string') setGeminiVoiceDraft(data.voice)
+        if (showSettings) {
+          if (data.defaultModel || data.model) setGeminiModelDraft(data.defaultModel || data.model)
+          if (typeof data.voice === 'string') setGeminiVoiceDraft(data.voice)
+        }
       } catch { /* status is best-effort */ }
     })()
     return () => { cancelled = true }
-  }, [showSettings])
+  }, [showSettings, expanded, host?.revision, realtimeActive])
+
+  // Full-duplex is the default operating mode: expanding the HUD with a configured key starts listening automatically.
+  useEffect(() => {
+    if (!expanded || !host || privacyMode) return undefined
+    if (realtimeActiveRef.current || autoStartingRealtimeRef.current) return undefined
+    if (realtimeManualStopRef.current) return undefined
+    if (!geminiStatus?.configured) return undefined
+    autoStartingRealtimeRef.current = true
+    Promise.resolve(startRealtime()).finally(() => { autoStartingRealtimeRef.current = false })
+    return undefined
+  }, [expanded, host, privacyMode, geminiStatus?.configured, realtimeActive])
 
   useEffect(() => {
     function onResize() {
@@ -2186,6 +2200,15 @@ function WhaleSkydive(props) {
     }
     try { session.playbackSources?.clear?.() } catch { /* ignore */ }
     session.nextPlayTime = 0
+  }
+
+  function interruptRealtimeOutput() {
+    const session = realtimeSessionRef.current
+    if (!session) return false
+    stopRealtimePlayback(session)
+    setRealtimeAssistantText('')
+    setRealtimeNote('已打断，鲸鱼娘在听…')
+    return true
   }
 
   async function playRealtimeAudioChunk(session, base64) {
@@ -2289,6 +2312,7 @@ function WhaleSkydive(props) {
   }
 
   async function stopRealtime(reason = 'user') {
+    if (reason === 'user') realtimeManualStopRef.current = true
     const session = realtimeSessionRef.current
     if (!session) {
       realtimeActiveRef.current = false
@@ -2362,6 +2386,7 @@ function WhaleSkydive(props) {
       return
     }
     if (realtimeActiveRef.current) return
+    realtimeManualStopRef.current = false
     pilotStopSpeechRef.current?.()
     if (continuousRef.current) { try { await continuousStopRef.current?.('switch') } catch { /* ignore */ } }
     const activeRec = recRef.current
@@ -2930,7 +2955,14 @@ function WhaleSkydive(props) {
   sendRef.current = sendRealtimeTyped
 
   const toggleExpanded = useCallback(() => {
-    setExpanded(v => !v)
+    setExpanded(v => {
+      const next = !v
+      if (next) {
+        realtimeManualStopRef.current = false
+        autoStartingRealtimeRef.current = false
+      }
+      return next
+    })
   }, [])
 
   // Keyboard: in-app Ctrl+Space toggles; double Esc while expanded means stop/takeover.
@@ -3057,6 +3089,7 @@ function WhaleSkydive(props) {
       if (typeof data.model === 'string') setGeminiModelDraft(data.model)
       if (typeof data.voice === 'string') setGeminiVoiceDraft(data.voice)
       setGeminiNotice(data.message || 'Gemini 配置已保存。')
+      realtimeManualStopRef.current = false
       say(data.configured === false ? 'Gemini 配置已保存，记得填写 API Key 才能开启全双工～' : 'Gemini 配置已保存，点底部「全双工」就能开始～', 'idle')
     } catch (error) {
       const message = String(error?.message || error)
@@ -3405,7 +3438,7 @@ function WhaleSkydive(props) {
   const stopAllFromHotkey = useCallback(async () => {
     let acted = false
     if (realtimeActiveRef.current) {
-      await realtimeStopRef.current?.('user')
+      interruptRealtimeOutput()
       acted = true
     }
     if (continuousRef.current) {
@@ -4174,7 +4207,7 @@ function WhaleSkydive(props) {
           type: 'button', className: 'sd-stop-btn', title: '停止鲸鱼娘当前任务（不关闭面板）',
           'data-testid': 'skydive-stop',
           'aria-label': '停止鲸鱼娘当前任务',
-          onClick: () => void stopRef.current?.(false),
+          onClick: () => { interruptRealtimeOutput(); void stopRef.current?.(false) },
         }, h(Icon, { name: 'stop', size: 16 }))
         : null,
     ),

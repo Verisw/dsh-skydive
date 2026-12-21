@@ -220,9 +220,8 @@ async function main() {
     await page.getByTestId('skydive-settings').waitFor({ state: 'detached', timeout: 5000 })
     pass('Gemini API key, model and voice can be configured in the HUD without key echo')
 
-    // Full-duplex is the only voice mode: mic starts streaming audio, transcripts appear, typing goes to Gemini.
-    await page.getByTestId('skydive-mic').click()
-    await page.getByTestId('skydive-realtime-panel').waitFor({ state: 'visible', timeout: 5000 })
+    // Full-duplex is the default mode: saving a configured key with the HUD open starts listening automatically.
+    await page.getByTestId('skydive-realtime-panel').waitFor({ state: 'visible', timeout: 8000 })
     await page.waitForFunction(() => window.__fixture.events.some(e => e.type === 'realtime-start'), null, { timeout: 5000 })
     await page.waitForFunction(() => window.__fixture.events.some(e => e.type === 'realtime-audio' && e.bytes > 0), null, { timeout: 8000 })
     await page.waitForFunction(() => document.querySelector('[data-testid="skydive-realtime-status"]')?.textContent.includes('全双工已连接'), null, { timeout: 5000 })

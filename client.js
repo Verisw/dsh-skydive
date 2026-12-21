@@ -2150,6 +2150,8 @@ function WhaleSkydive(props) {
   const realtimeSessionRef = (0, import_react.useRef)(null);
   const realtimeStopRef = (0, import_react.useRef)(null);
   const realtimeToggleRef = (0, import_react.useRef)(null);
+  const realtimeManualStopRef = (0, import_react.useRef)(false);
+  const autoStartingRealtimeRef = (0, import_react.useRef)(false);
   const phaseRef = (0, import_react.useRef)(phase);
   const runningRef = (0, import_react.useRef)(running);
   const expandedRef = (0, import_react.useRef)(expanded);
@@ -2599,7 +2601,6 @@ function WhaleSkydive(props) {
     setVoiceSupported(Boolean(props.voice?.available));
   }, [props.voice]);
   (0, import_react.useEffect)(() => {
-    if (!showSettings) return void 0;
     let cancelled = false;
     (async () => {
       try {
@@ -2607,15 +2608,28 @@ function WhaleSkydive(props) {
         const data = await safeJson(response);
         if (cancelled || !response.ok || !data.ok) return;
         setGeminiStatus(data);
-        if (data.defaultModel || data.model) setGeminiModelDraft(data.defaultModel || data.model);
-        if (typeof data.voice === "string") setGeminiVoiceDraft(data.voice);
+        if (showSettings) {
+          if (data.defaultModel || data.model) setGeminiModelDraft(data.defaultModel || data.model);
+          if (typeof data.voice === "string") setGeminiVoiceDraft(data.voice);
+        }
       } catch {
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [showSettings]);
+  }, [showSettings, expanded, host?.revision, realtimeActive]);
+  (0, import_react.useEffect)(() => {
+    if (!expanded || !host || privacyMode) return void 0;
+    if (realtimeActiveRef.current || autoStartingRealtimeRef.current) return void 0;
+    if (realtimeManualStopRef.current) return void 0;
+    if (!geminiStatus?.configured) return void 0;
+    autoStartingRealtimeRef.current = true;
+    Promise.resolve(startRealtime()).finally(() => {
+      autoStartingRealtimeRef.current = false;
+    });
+    return void 0;
+  }, [expanded, host, privacyMode, geminiStatus?.configured, realtimeActive]);
   (0, import_react.useEffect)(() => {
     function onResize() {
       if (!positionRef.current || !cardRef.current) return;
@@ -2710,6 +2724,14 @@ function WhaleSkydive(props) {
     } catch {
     }
     session.nextPlayTime = 0;
+  }
+  function interruptRealtimeOutput() {
+    const session = realtimeSessionRef.current;
+    if (!session) return false;
+    stopRealtimePlayback(session);
+    setRealtimeAssistantText("");
+    setRealtimeNote("已打断，鲸鱼娘在听…");
+    return true;
   }
   async function playRealtimeAudioChunk(session, base64) {
     if (!session || session.stopped || !base64) return;
@@ -2849,6 +2871,7 @@ function WhaleSkydive(props) {
     }
   }
   async function stopRealtime(reason = "user") {
+    if (reason === "user") realtimeManualStopRef.current = true;
     const session = realtimeSessionRef.current;
     if (!session) {
       realtimeActiveRef.current = false;
@@ -2920,6 +2943,7 @@ function WhaleSkydive(props) {
       return;
     }
     if (realtimeActiveRef.current) return;
+    realtimeManualStopRef.current = false;
     pilotStopSpeechRef.current?.();
     if (continuousRef.current) {
       try {
@@ -3519,7 +3543,14 @@ ${steps}
   }
   sendRef.current = sendRealtimeTyped;
   const toggleExpanded = (0, import_react.useCallback)(() => {
-    setExpanded((v) => !v);
+    setExpanded((v) => {
+      const next = !v;
+      if (next) {
+        realtimeManualStopRef.current = false;
+        autoStartingRealtimeRef.current = false;
+      }
+      return next;
+    });
   }, []);
   (0, import_react.useEffect)(() => {
     function onKeyDown(event) {
@@ -3646,6 +3677,7 @@ ${steps}
       if (typeof data.model === "string") setGeminiModelDraft(data.model);
       if (typeof data.voice === "string") setGeminiVoiceDraft(data.voice);
       setGeminiNotice(data.message || "Gemini 配置已保存。");
+      realtimeManualStopRef.current = false;
       say(data.configured === false ? "Gemini 配置已保存，记得填写 API Key 才能开启全双工～" : "Gemini 配置已保存，点底部「全双工」就能开始～", "idle");
     } catch (error) {
       const message = String(error?.message || error);
@@ -4005,7 +4037,7 @@ ${steps}
   const stopAllFromHotkey = (0, import_react.useCallback)(async () => {
     let acted = false;
     if (realtimeActiveRef.current) {
-      await realtimeStopRef.current?.("user");
+      interruptRealtimeOutput();
       acted = true;
     }
     if (continuousRef.current) {
@@ -4903,7 +4935,10 @@ ${steps}
           title: "停止鲸鱼娘当前任务（不关闭面板）",
           "data-testid": "skydive-stop",
           "aria-label": "停止鲸鱼娘当前任务",
-          onClick: () => void stopRef.current?.(false)
+          onClick: () => {
+            interruptRealtimeOutput();
+            void stopRef.current?.(false);
+          }
         }, h(Icon, { name: "stop", size: 16 })) : null
       ),
       h(

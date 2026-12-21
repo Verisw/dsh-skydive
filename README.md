@@ -91,7 +91,7 @@ npm run build
 | **看屏动作循环** | 工具 `skydive_local_action` 执行白名单快捷动作，`skydive_desktop_action` 执行 macOS 原生操作；每轮附**完整截图 + 本地 Vision OCR 文本卡 + AX 控件树状态卡**。`press` 优先通过 AXPress 后台触发唯一匹配控件，支持 `count` 1–3；`click/move/drag/scroll/key/type` 作为补充，其中 `type` 优先 AX 写入并回读，失败回退剪贴板粘贴并恢复。 |
 | **唯一标签直通与预热** | 「点击/点一下/按下 X [两次]」在当前 AX/OCR 中唯一匹配且非敏感标签时，宿主直接 AXPress 或点击中心，零模型、零 token；标签歧义、找不到或命中发送/删除/支付等风险词时自动回退快引擎。语音转写期间并行预采集屏幕 + OCR 并预热 AX 状态卡（`POST /api/skydive/pilot/prewarm`）。 |
 | **语义目标引用与阶段计时** | 状态卡控件带 E1/E2… 编号，模型可用 `skydive_desktop_action.targetId` 执行 press/click/scroll，由宿主解析为当前观察到的最新控件；每轮动作后刷新 AX 状态卡和编号。动作结果返回 `timings{captureMs,stateMs,modelMs,actionMs,totalMs}`，遥测累计 `fastPathHits` 与 `capture.prewarms`。 |
-| **Gemini Live 全双工** | HUD 点「全双工」或麦克风后持续上行 16 kHz PCM、下行 24 kHz 原生语音；host 约 1 fps 推送最新 JPEG 屏幕帧，支持自动打断（`interrupted` 立即清空未播音频）、实时输入/输出转写与原生工具调用。工具包括 `skydive_desktop_action`、`skydive_local_action`、`skydive_annotate`、`dsh_computer_use`（委托当前 DSH Agent 的官方 Computer Use）。 |
+| **Gemini Live 全双工** | 全双工是默认运行形态：已配置 Gemini Key 时展开 HUD 即自动开始持续上行 16 kHz PCM、下行 24 kHz 原生语音；host 约 1 fps 推送最新 JPEG 屏幕帧，支持自动打断（`interrupted` 立即清空未播音频）、实时输入/输出转写与原生工具调用。工具包括 `skydive_desktop_action`、`skydive_local_action`、`skydive_annotate`、`dsh_computer_use`（委托当前 DSH Agent 的官方 Computer Use）。 |
 | **结构化观察与确定性提速** | 新增 `skydive_observe`（一次返回前台 App/窗口 + E# AX 控件 + O# OCR 行与像素坐标）、`skydive_rank_items`（宿主解析 `657.2万/735.4万/1.2亿/12.3k/1,234` 等并确定性排序，返回 winner）、`skydive_desktop_batch`（先整体校验、再顺序执行最多 8 步原生动作，失败即停）。DSH 侧新增 `skydive_report`，Computer Use 完成/失败后把结果回注 Gemini 全双工会话，让鲸鱼娘主动语音汇报。 |
 | **效果优先** | 默认每轮保留完整截图；动作轮输出上限 1024 tokens，默认最多 6 轮（上限 8）、单任务预算 32000 tokens；同轮重复桌面动作自动去重；对话记忆保留最近 8 轮（≤16 条、每条 ≤1200 字符），HUD 显示「记忆 N 条」并可一键清空。 |
 | **复杂任务自动交接** | 当快引擎达到预算或轮次上限、出现 `max-tokens`/不支持动作/AX 失败，或模型明确表示需要完整桌面领航时：面板显示「交给 DSH 执行」，语音模式自动把**原始任务 + 快引擎已执行步骤 + 完整领航提示词**发回当前 DSH 会话继续（运行中 `steer`、空闲 `queue`），避免重复已完成步骤。它继续使用 DSH 的完整 Computer Use 权限、审计与多轮规划。 |
@@ -125,7 +125,7 @@ npm run build
 
 - **API Key（窗口内配置，仅 Host 读取，不回显浏览器）**：点 HUD 右上角设置，在「Gemini Live 全双工」区域填写 API Key / 模型 / 音色并保存；Key 只写入 `~/.dsh/skydive/gemini.key`（0600），窗口只显示「已配置」。也兼容环境变量 `GEMINI_API_KEY` / `GOOGLE_API_KEY`。
 - **默认模型**：`gemini-3.8-live`，可在窗口设置中修改（保存到 `~/.dsh/skydive/gemini.json`）；音色同样可在窗口配置，也兼容环境变量 `SKYDIVE_GEMINI_MODEL` / `SKYDIVE_GEMINI_VOICE`。
-- **HUD 开关**：底部「全双工」或麦克风按钮；启动后 HUD 显示连接状态、实时字幕（你 / 鲸鱼娘）、工具执行状态，直接开口即可打断鲸鱼娘；文字输入发送给全双工模型。退出全双工或开启隐私模式即释放麦克风并停止看屏推送；敏感输入框（`AXSecureTextField`）与终端/系统设置/密码管理器等受保护应用会自动暂停看屏推送与桌面动作；连接异常会尝试用 session resumption 自动恢复。
+- **默认行为**：配置好 Gemini Key 后展开 HUD 自动开启全双工；底部「全双工」或麦克风按钮可用于手动停/开；停止键与全局停止快捷键优先打断实时语音并取消当前任务。启动后 HUD 显示连接状态、实时字幕（你 / 鲸鱼娘）、工具执行状态，直接开口即可打断鲸鱼娘；文字输入发送给全双工模型。退出全双工或开启隐私模式即释放麦克风并停止看屏推送；敏感输入框（`AXSecureTextField`）与终端/系统设置/密码管理器等受保护应用会自动暂停看屏推送与桌面动作；连接异常会尝试用 session resumption 自动恢复。
 - **工具与权限**：简单点击/输入/滚动/按键由 `skydive_desktop_action` 直接走本机原生助手；复杂、多步、跨应用或需要权限审批的任务由 `dsh_computer_use` 委托给当前选中的 DSH 会话，由 DSH Agent 使用官方 Computer Use 工具异步完成。
 
 HUD 展开状态与位置保存在 DSH 窗口 `localStorage`（`dsh.skydive.expanded`、`dsh.skydive.position`）。
