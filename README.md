@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#兼容性与限制)
-[![Tests](https://img.shields.io/badge/tests-87%20unit%20%2B%2033%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/tests-90%20unit%20%2B%2010%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
 **[English](README.en.md) · [最新版本](https://github.com/Verisw/dsh-skydive/releases/latest) · [测试记录](docs/TESTING.md) · [素材说明](docs/ASSETS.md)**
 
@@ -85,13 +85,13 @@ npm run build
 | 模块 | 能力 |
 |---|---|
 | **实时预览与标注** | ScreenCaptureKit 约 1 fps 抓帧，自动跟随当前工作屏幕；HUD 内标注 `circle` / `rectangle` / `arrow` / `note` / `dot`，最多 16 条，支持单条移除或清空；预览只在 owner 同源页面内使用。 |
-| **打字与语音** | 单次语音 16 kHz WAV → DSH 官方转写；持续跟航采用 320 ms 预录 + 能量 VAD，静音约 0.9 秒自动切句，优先 AudioWorklet；空闲时 `queue`，运行中 `steer`。 |
+| **唯一交互模式：Gemini Live 全双工** | HUD 只保留全双工：持续 16 kHz PCM 上行、24 kHz 原生语音下行、约 1 fps 看屏、自动打断与实时字幕；底部麦克风与「全双工」按钮、文字输入、全局跟航/单次快捷键都统一驱动同一 Gemini Live 会话。旧的 DeepSeek 分段快答/持续跟航/独立 pilot 面板已从界面移除。 |
 | **本机秒办** | 严格匹配的小指令零 token 直接执行：打开常见 App/网址、搜索、打开文件夹/桌面、静音/取消静音/调音量、问时间；复制/粘贴/剪切/撤销/重做/全选/保存/回车/删除/最小化/关闭窗口等白名单按键。失败或复杂请求自动回退到完整流程。 |
 | **DeepSeek 快答与朗读** | Host 调用 `ctx.llm.stream`（`deepseek-official` / `deepseek-flash`）流式返回；默认带当前屏幕截图；TTS 按句边生成边播放，朗读内容队列化，支持停止与打断。 |
 | **看屏动作循环** | 工具 `skydive_local_action` 执行白名单快捷动作，`skydive_desktop_action` 执行 macOS 原生操作；每轮附**完整截图 + 本地 Vision OCR 文本卡 + AX 控件树状态卡**。`press` 优先通过 AXPress 后台触发唯一匹配控件，支持 `count` 1–3；`click/move/drag/scroll/key/type` 作为补充，其中 `type` 优先 AX 写入并回读，失败回退剪贴板粘贴并恢复。 |
 | **唯一标签直通与预热** | 「点击/点一下/按下 X [两次]」在当前 AX/OCR 中唯一匹配且非敏感标签时，宿主直接 AXPress 或点击中心，零模型、零 token；标签歧义、找不到或命中发送/删除/支付等风险词时自动回退快引擎。语音转写期间并行预采集屏幕 + OCR 并预热 AX 状态卡（`POST /api/skydive/pilot/prewarm`）。 |
 | **语义目标引用与阶段计时** | 状态卡控件带 E1/E2… 编号，模型可用 `skydive_desktop_action.targetId` 执行 press/click/scroll，由宿主解析为当前观察到的最新控件；每轮动作后刷新 AX 状态卡和编号。动作结果返回 `timings{captureMs,stateMs,modelMs,actionMs,totalMs}`，遥测累计 `fastPathHits` 与 `capture.prewarms`。 |
-| **Gemini Live 全双工** | HUD 点「全双工」后持续上行 16 kHz PCM、下行 24 kHz 原生语音；host 约 1 fps 推送最新 JPEG 屏幕帧，支持自动打断（`interrupted` 立即清空未播音频）、实时输入/输出转写与原生工具调用。工具包括 `skydive_desktop_action`（直接原生操作）、`skydive_local_action`（本机秒办）、`skydive_annotate`（HUD 标注）和 `dsh_computer_use`（把复杂/多步委托交给当前 DSH Agent，使用 DSH 官方 Computer Use 执行）。全双工与单次语音/持续跟航互斥；隐私模式立即停麦停屏。 |
+| **Gemini Live 全双工** | HUD 点「全双工」或麦克风后持续上行 16 kHz PCM、下行 24 kHz 原生语音；host 约 1 fps 推送最新 JPEG 屏幕帧，支持自动打断（`interrupted` 立即清空未播音频）、实时输入/输出转写与原生工具调用。工具包括 `skydive_desktop_action`、`skydive_local_action`、`skydive_annotate`、`dsh_computer_use`（委托当前 DSH Agent 的官方 Computer Use）。 |
 | **结构化观察与确定性提速** | 新增 `skydive_observe`（一次返回前台 App/窗口 + E# AX 控件 + O# OCR 行与像素坐标）、`skydive_rank_items`（宿主解析 `657.2万/735.4万/1.2亿/12.3k/1,234` 等并确定性排序，返回 winner）、`skydive_desktop_batch`（先整体校验、再顺序执行最多 8 步原生动作，失败即停）。DSH 侧新增 `skydive_report`，Computer Use 完成/失败后把结果回注 Gemini 全双工会话，让鲸鱼娘主动语音汇报。 |
 | **效果优先** | 默认每轮保留完整截图；动作轮输出上限 1024 tokens，默认最多 6 轮（上限 8）、单任务预算 32000 tokens；同轮重复桌面动作自动去重；对话记忆保留最近 8 轮（≤16 条、每条 ≤1200 字符），HUD 显示「记忆 N 条」并可一键清空。 |
 | **复杂任务自动交接** | 当快引擎达到预算或轮次上限、出现 `max-tokens`/不支持动作/AX 失败，或模型明确表示需要完整桌面领航时：面板显示「交给 DSH 执行」，语音模式自动把**原始任务 + 快引擎已执行步骤 + 完整领航提示词**发回当前 DSH 会话继续（运行中 `steer`、空闲 `queue`），避免重复已完成步骤。它继续使用 DSH 的完整 Computer Use 权限、审计与多轮规划。 |
@@ -123,9 +123,9 @@ npm run build
 
 ### Gemini Live 全双工配置
 
-- **API Key（仅 Host 读取，不下发浏览器）**：优先读取环境变量 `GEMINI_API_KEY` / `GOOGLE_API_KEY`；否则读取 `~/.dsh/skydive/gemini.key`（建议权限 `0600`）。
-- **默认模型**：`gemini-3.8-live`（可用环境变量 `SKYDIVE_GEMINI_MODEL` 覆盖，例如 `gemini-4-live`）；音色可用 `SKYDIVE_GEMINI_VOICE` 指定。
-- **HUD 开关**：底部「全双工」按钮；启动后 HUD 显示连接状态、实时字幕（你 / 鲸鱼娘）、工具执行状态，直接开口即可打断鲸鱼娘。退出全双工或开启隐私模式即释放麦克风并停止看屏推送。
+- **API Key（窗口内配置，仅 Host 读取，不回显浏览器）**：点 HUD 右上角设置，在「Gemini Live 全双工」区域填写 API Key / 模型 / 音色并保存；Key 只写入 `~/.dsh/skydive/gemini.key`（0600），窗口只显示「已配置」。也兼容环境变量 `GEMINI_API_KEY` / `GOOGLE_API_KEY`。
+- **默认模型**：`gemini-3.8-live`，可在窗口设置中修改（保存到 `~/.dsh/skydive/gemini.json`）；音色同样可在窗口配置，也兼容环境变量 `SKYDIVE_GEMINI_MODEL` / `SKYDIVE_GEMINI_VOICE`。
+- **HUD 开关**：底部「全双工」或麦克风按钮；启动后 HUD 显示连接状态、实时字幕（你 / 鲸鱼娘）、工具执行状态，直接开口即可打断鲸鱼娘；文字输入发送给全双工模型。退出全双工或开启隐私模式即释放麦克风并停止看屏推送；敏感输入框（`AXSecureTextField`）与终端/系统设置/密码管理器等受保护应用会自动暂停看屏推送与桌面动作；连接异常会尝试用 session resumption 自动恢复。
 - **工具与权限**：简单点击/输入/滚动/按键由 `skydive_desktop_action` 直接走本机原生助手；复杂、多步、跨应用或需要权限审批的任务由 `dsh_computer_use` 委托给当前选中的 DSH 会话，由 DSH Agent 使用官方 Computer Use 工具异步完成。
 
 HUD 展开状态与位置保存在 DSH 窗口 `localStorage`（`dsh.skydive.expanded`、`dsh.skydive.position`）。
@@ -135,7 +135,7 @@ HUD 展开状态与位置保存在 DSH 窗口 `localStorage`（`dsh.skydive.expa
 - **DSH 需保持运行**：窗口失焦或最小化时全局热键仍可唤醒 HUD；退出 DSH 应用后 Agent 与语音停止。
 - **macOS 实现范围**：实时预览（ScreenCaptureKit，`screencapture` 回退）与 Carbon 全局热键当前仅支持 macOS。
 - **依赖 DSH 服务**：快答/动作循环需要可用的 DeepSeek LLM；朗读需要 DSH TTS；语音需要 DSH 语音输入提供方；权限与可用性以 DSH 实际配置为准。
-- **实时交互形态**：默认仍为 DeepSeek 快引擎（VAD 分段转写 + 看屏动作循环 + TTS 流式朗读）；开启「全双工」后切换为 Gemini Live 持续监听/看屏/原生语音（WebSocket + PCM/JPEG，非 WebRTC 音视频）。两种模式互斥，全双工中简单操作用原生助手、复杂任务使用 `dsh_computer_use` 交给 DSH Agent。模型看屏与动作优先保证正确性，预算与延迟策略以效果优先。
+- **实时交互形态**：只保留 Gemini Live 全双工（WebSocket + 16/24 kHz PCM + JPEG，非 WebRTC 音视频）。界面已移除 DeepSeek 分段快答、持续跟航与独立 pilot 面板；简单操作用原生助手，结构化读取用 `skydive_observe` / `skydive_rank_items`，批量动作用 `skydive_desktop_batch`，复杂任务通过 `dsh_computer_use` 交给 DSH Agent；受保护输入自动暂停自动化。
 - **单实例 HUD**：跟随当前选中的 DSH 会话；切换会话会停止持续跟航并重置临时任务状态。
 - **标注与界面**：标注意在 HUD 预览上显示，不覆盖其他 App 原生窗口；桌面操作动画复用 DSH 自带偏好设置。
 
@@ -150,7 +150,7 @@ npm run test:ui                      # 无头 Chrome UI 夹具检查
 npm run verify                       # build + unit + package hygiene + UI fixture
 ```
 
-当前基线：**87 项单元/契约测试**（默认 86 pass + 1 skipped，live capture 全过）、**33 项无头 UI 检查**；包含真实 DeepSeek 端到端任务验收记录（见 [docs/TESTING.md](docs/TESTING.md)）。原生输入助手还有可选的 `npm run test:native-live` 真机探针（会短暂打开自动关闭的测试窗口）。
+当前基线：**90 项单元/契约测试**（默认 89 pass + 1 skipped，live capture 全过）、**10 项无头 UI 检查**；包含真实 DeepSeek 端到端任务验收记录（见 [docs/TESTING.md](docs/TESTING.md)）。原生输入助手还有可选的 `npm run test:native-live` 真机探针（会短暂打开自动关闭的测试窗口）。
 
 <details>
 <summary>项目结构（简）</summary>

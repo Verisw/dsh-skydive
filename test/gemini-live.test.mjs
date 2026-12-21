@@ -1,8 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import {
   buildGeminiSetupMessage, createDshDelegate, createGeminiLiveService,
-  GEMINI_LIVE_DEFAULT_MODEL, GEMINI_TOOL_DECLARATIONS, parseHumanNumber, rankValueItems, validateRealtimeDesktopAction,
+  GEMINI_LIVE_DEFAULT_MODEL, GEMINI_TOOL_DECLARATIONS, parseHumanNumber, rankValueItems, readGeminiApiKey, readGeminiSettings, saveGeminiSettings, validateRealtimeDesktopAction,
 } from '../lib/gemini-live.js'
 
 const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms))
@@ -310,5 +313,63 @@ test('desktop batch validates all actions before starting and stops at the first
   assert.equal(response.completed, 1)
   assert.equal(response.results.length, 2)
   assert.ok(events.filter(item => item.type === 'desktop-action').length >= 2)
+  service.stop()
+})
+
+test('Gemini settings persist API key privately and expose only model/voice/config status', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-skydive-gemini-config-'))
+  const saved = saveGeminiSettings(dir, { apiKey: 'test-secret-api-key', model: 'gemini-4-live', voice: 'Puck' })
+  assert.equal(saved.ok, true)
+  assert.equal(saved.configured, true)
+  assert.equal(saved.model, 'gemini-4-live')
+  assert.equal(saved.voice, 'Puck')
+  assert.equal(fs.readFileSync(path.join(dir, 'gemini.key'), 'utf8').trim(), 'test-secret-api-key')
+  assert.equal(fs.statSync(path.join(dir, 'gemini.key')).mode & 0o777, 0o600)
+  assert.equal(readGeminiApiKey(dir), 'test-secret-api-key')
+  const settings = readGeminiSettings(dir)
+  assert.equal(settings.model, 'gemini-4-live')
+  assert.equal(settings.voice, 'Puck')
+  assert.equal(JSON.stringify(settings).includes('test-secret-api-key'), false)
+  const savedAgain = saveGeminiSettings(dir, { apiKey: '', model: 'gemini-3.8-live', voice: '' })
+  assert.equal(savedAgain.configured, true)
+  assert.equal(readGeminiApiKey(dir), 'test-secret-api-key', 'blank key keeps existing key')
+  assert.equal(readGeminiSettings(dir).model, 'gemini-3.8-live')
+  const updates = []
+  const { service } = makeService({
+    saveConfig: patch => { updates.push(patch); return saveGeminiSettings(dir, patch) },
+    getModel: () => readGeminiSettings(dir).model,
+    getVoice: () => readGeminiSettings(dir).voice,
+  })
+  const configured = service.configure({ apiKey: 'new-secret-key', model: 'gemini-3.8-live', voice: 'Zephyr' })
+  assert.equal(configured.ok, true)
+  assert.equal(configured.configured, true)
+  assert.equal(updates.length, 1)
+  assert.equal(service.status().defaultModel, 'gemini-3.8-live')
+  assert.equal(service.status().voice, 'Zephyr')
+  assert.equal(JSON.stringify(service.status()).includes('new-secret-key'), false)
+  assert.equal(service.configure({ apiKey: 'bad key with space' }).ok, false)
+})
+
+test('realtime desktop actions and batches are blocked while a secure field or restricted app is focused', async () => {
+  FakeWebSocket.instances = []
+  const { service, actions, events } = makeService({
+    getSafety: async () => ({ ok: false, code: 'secure-field', message: '当前焦点在密码/安全输入框，已暂停自动化。' }),
+  })
+  service.start({ sessionId: 'safe', withScreen: false, greet: false })
+  const ws = FakeWebSocket.instances[0]
+  ws.open(); ws.message({ setupComplete: {} }); await tick()
+  ws.message({ toolCall: { functionCalls: [
+    { id: 's1', name: 'skydive_desktop_action', args: { kind: 'click', x: 10, y: 20 } },
+    { id: 's2', name: 'skydive_desktop_batch', args: { gapMs: 0, actions: [{ kind: 'click', x: 1, y: 2 }, { kind: 'type', text: 'x' }] } },
+  ] } })
+  await tick(20)
+  assert.equal(actions.length, 0, 'no native action may run while protected input is focused')
+  const responses = ws.sent.find(item => item.toolResponse).toolResponse.functionResponses
+  assert.equal(responses[0].response.ok, false)
+  assert.equal(responses[0].response.error, 'safety-blocked')
+  assert.equal(responses[1].response.ok, false)
+  assert.equal(responses[1].response.failedAt, 1)
+  assert.equal(responses[1].response.completed, 0)
+  assert.equal(events.some(item => item.type === 'tool-result' && item.ok === false), true)
   service.stop()
 })

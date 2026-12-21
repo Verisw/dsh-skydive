@@ -55,3 +55,20 @@ test('desktop observer limits OCR lines and still returns AX when OCR throws', a
   assert.equal(failed.ok, false)
   assert.equal(failed.code, 'state-unavailable')
 })
+
+test('desktop observer safety classification blocks secure fields and restricted apps', async () => {
+  const { classifyFrontmostSafety } = await import('../lib/desktop-observer.js')
+  assert.equal(classifyFrontmostSafety({ ok: true, appName: 'Safari', bundleId: 'com.apple.Safari', focusedRole: 'AXTextField' }).ok, true)
+  const secure = classifyFrontmostSafety({ ok: true, appName: 'Safari', bundleId: 'com.apple.Safari', focusedRole: 'AXSecureTextField' })
+  assert.equal(secure.ok, false)
+  assert.equal(secure.code, 'secure-field')
+  const terminal = classifyFrontmostSafety({ ok: true, appName: 'Terminal', bundleId: 'com.apple.Terminal', focusedRole: 'AXTextArea' })
+  assert.equal(terminal.ok, false)
+  assert.equal(terminal.code, 'restricted-app')
+  const observer = createDesktopObserver({
+    getFrontmostState: async () => ({ ok: true, appName: 'Safari', bundleId: 'com.apple.Safari', focusedRole: 'AXSecureTextField' }),
+  })
+  const blocked = await observer({})
+  assert.equal(blocked.ok, false)
+  assert.equal(blocked.code, 'secure-field')
+})

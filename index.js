@@ -2,8 +2,8 @@ import path from 'node:path'
 import { createSkydiveRuntime, registerCommandRoutes, registerRealtimeRoutes, registerRoutes, registerTools } from './lib/host.js'
 import { createHotkeyService } from './lib/hotkey.js'
 import { createDeepSeekStreamService } from './lib/deepseek-stream.js'
-import { createDshDelegate, createGeminiLiveService, readGeminiApiKey } from './lib/gemini-live.js'
-import { createDesktopObserver } from './lib/desktop-observer.js'
+import { createDshDelegate, createGeminiLiveService, readGeminiApiKey, readGeminiSettings, saveGeminiSettings } from './lib/gemini-live.js'
+import { classifyFrontmostSafety, createDesktopObserver } from './lib/desktop-observer.js'
 import { parseQuickAction, runQuickAction } from './lib/quick-actions.js'
 import { accessibilityTree, executeDesktopAction, frontmostState } from './lib/native-input.js'
 import { recognizeImageBuffer } from './lib/ocr.js'
@@ -77,6 +77,11 @@ export function apply(ctx, _config = {}) {
           getFrontmostState: frontmostState,
           getAccessibilityTree: accessibilityTree,
         }),
+        getSafety: async () => classifyFrontmostSafety(await frontmostState()),
+        autoReconnect: true,
+        getModel: () => readGeminiSettings(dataDir).model,
+        getVoice: () => readGeminiSettings(dataDir).voice,
+        saveConfig: patch => saveGeminiSettings(dataDir, patch),
         addAnnotation: args => runtime.store.addAnnotation(args),
         delegate: createDshDelegate(() => scope.agents, {
           onRecord: record => runtime.store.recordCommand?.(record),

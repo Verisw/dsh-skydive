@@ -666,6 +666,11 @@ test('realtime HTTP routes are owner-only and expose status/start/events/audio/t
       calls.text.push(text)
       return text ? { ok: true } : { ok: false, code: 'empty-text', message: '文本内容为空。' }
     },
+    configure(patch) {
+      calls.configure = patch
+      state = { ...state, model: patch.model || state.model, voice: patch.voice || state.voice }
+      return { ok: true, configured: true, model: state.model, voice: state.voice, message: 'Gemini 配置已保存。' }
+    },
     setWithScreen(enabled) {
       calls.withScreen.push(enabled)
       state = { ...state, withScreen: enabled }
@@ -706,6 +711,11 @@ test('realtime HTTP routes are owner-only and expose status/start/events/audio/t
   const config = await web.call('/api/skydive/realtime/config', { method: 'POST', body: { withScreen: false } })
   assert.equal(config.statusCode, 200)
   assert.equal(calls.withScreen.at(-1), false)
+  const geminiConfig = await web.call('/api/skydive/realtime/config', { method: 'POST', body: { apiKey: 'secret-key', model: 'gemini-3.8-live', voice: 'Puck' } })
+  assert.equal(geminiConfig.statusCode, 200)
+  assert.deepEqual(calls.configure, { apiKey: 'secret-key', model: 'gemini-3.8-live', voice: 'Puck' })
+  assert.equal(geminiConfig.json().configured, true)
+  assert.equal(geminiConfig.json().status.model, 'gemini-3.8-live')
   const stop = await web.call('/api/skydive/realtime/stop', { method: 'POST', body: {} })
   assert.equal(stop.statusCode, 200)
   assert.equal(calls.stop, 1)

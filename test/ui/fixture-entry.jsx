@@ -164,6 +164,11 @@ async function boot() {
   const historyCommands = []
   let historySeq = 1
   const events = []
+  let geminiConfigured = false
+  let geminiModel = 'gemini-3.8-live'
+  let geminiVoice = ''
+  let realtimeActiveFixture = false
+  let realtimeTexts = 0
   const listeners = new Set()
   const state = {
     revision: 1,
@@ -267,12 +272,14 @@ async function boot() {
       return json({ limit: 40, commands: historyCommands.map(entry => ({ ...entry })) })
     }
     if (path === '/api/skydive/realtime/status') {
-      return json({ configured: true, available: true, active: false, ready: false, model: 'gemini-3.8-live' })
+      return json({ configured: geminiConfigured, available: geminiConfigured, active: realtimeActiveFixture, ready: false, model: geminiModel, defaultModel: geminiModel, voice: geminiVoice })
     }
     if (path === '/api/skydive/realtime/start') {
       const body = JSON.parse(init.body || '{}')
+      if (!geminiConfigured) return json({ ok: false, code: 'gemini-key-missing', message: '请点击右上角设置填写 Gemini API Key。' }, 503)
+      realtimeActiveFixture = true
       events.push({ type: 'realtime-start', sessionId: body.sessionId, withScreen: body.withScreen, greet: body.greet })
-      return json({ ok: true, active: true, ready: false, model: 'gemini-3.8-live', sessionId: body.sessionId || null })
+      return json({ ok: true, active: true, ready: false, model: geminiModel, sessionId: body.sessionId || null })
     }
     if (path === '/api/skydive/realtime/events') {
       const encoder = new TextEncoder()
@@ -320,10 +327,24 @@ async function boot() {
     }
     if (path === '/api/skydive/realtime/config') {
       const body = JSON.parse(init.body || '{}')
+      if (typeof body.apiKey === 'string' || typeof body.model === 'string' || typeof body.voice === 'string') {
+        if (body.apiKey && body.apiKey.trim()) geminiConfigured = true
+        if (typeof body.model === 'string' && body.model.trim()) geminiModel = body.model.trim()
+        if (typeof body.voice === 'string') geminiVoice = body.voice.trim()
+        events.push({ type: 'gemini-config', keyLength: typeof body.apiKey === 'string' ? body.apiKey.trim().length : 0, model: geminiModel, voice: geminiVoice })
+        return json({ ok: true, configured: geminiConfigured, model: geminiModel, voice: geminiVoice, message: 'Gemini 配置已保存。', status: { configured: geminiConfigured, model: geminiModel, defaultModel: geminiModel, voice: geminiVoice } })
+      }
       events.push({ type: 'realtime-config', withScreen: body.withScreen !== false })
       return json({ ok: true, withScreen: body.withScreen !== false })
     }
+    if (path === '/api/skydive/realtime/text') {
+      const body = JSON.parse(init.body || '{}')
+      realtimeTexts += 1
+      events.push({ type: 'realtime-text', text: body.text })
+      return json({ ok: true })
+    }
     if (path === '/api/skydive/realtime/stop') {
+      realtimeActiveFixture = false
       events.push({ type: 'realtime-stop' })
       return json({ ok: true, active: false, ready: false })
     }

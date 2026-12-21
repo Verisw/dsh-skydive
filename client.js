@@ -1955,9 +1955,10 @@ var STYLES = `
 .sd-settings-title { font-size: 11.5px; font-weight: 720; color: #c6e9ff; letter-spacing: .03em; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
 .sd-settings-title span { flex: 1; height: 1px; background: linear-gradient(90deg, rgba(126, 204, 255, .22), transparent); }
 .sd-settings label.sd-field-label { display: flex; flex-direction: column; gap: 4px; font-size: 10.5px; color: #91aad1; }
-.sd-settings textarea, .sd-settings select { width: 100%; border-radius: 10px; border: 1px solid rgba(127, 201, 255, .19); background: rgba(4, 14, 34, .74); color: #e1f2ff; padding: 6px 8px; outline: none; font-size: 11.5px; line-height: 1.5; }
+.sd-settings textarea, .sd-settings select, .sd-settings input.sd-input { width: 100%; box-sizing: border-box; border-radius: 10px; border: 1px solid rgba(127, 201, 255, .19); background: rgba(4, 14, 34, .74); color: #e1f2ff; padding: 6px 8px; outline: none; font-size: 11.5px; line-height: 1.5; }
 .sd-settings textarea { resize: vertical; min-height: 42px; max-height: 110px; }
-.sd-settings textarea:focus, .sd-settings select:focus { border-color: rgba(103, 220, 255, .58); }
+.sd-settings textarea:focus, .sd-settings select:focus, .sd-settings input.sd-input:focus { border-color: rgba(103, 220, 255, .58); }
+.sd-gemini-config { margin: 6px 0 10px; padding: 9px 10px; border-radius: 12px; border: 1px solid rgba(114, 255, 207, .22); background: rgba(6, 29, 33, .35); }
 .sd-settings-grid { display: grid; grid-template-columns: 1.05fr .9fr .9fr; gap: 8px; margin-top: 8px; align-items: end; }
 .sd-check { display: inline-flex; align-items: center; gap: 7px; margin-top: 9px; color: #c7def8; font-size: 11px; cursor: pointer; }
 .sd-check input { accent-color: #6edcff; width: 14px; height: 14px; margin: 0; }
@@ -2122,6 +2123,12 @@ function WhaleSkydive(props) {
   const [realtimeNote, setRealtimeNote] = (0, import_react.useState)("");
   const [realtimeUserText, setRealtimeUserText] = (0, import_react.useState)("");
   const [realtimeAssistantText, setRealtimeAssistantText] = (0, import_react.useState)("");
+  const [geminiKeyDraft, setGeminiKeyDraft] = (0, import_react.useState)("");
+  const [geminiModelDraft, setGeminiModelDraft] = (0, import_react.useState)("gemini-3.8-live");
+  const [geminiVoiceDraft, setGeminiVoiceDraft] = (0, import_react.useState)("");
+  const [geminiStatus, setGeminiStatus] = (0, import_react.useState)(null);
+  const [geminiSaving, setGeminiSaving] = (0, import_react.useState)(false);
+  const [geminiNotice, setGeminiNotice] = (0, import_react.useState)("");
   const cardRef = (0, import_react.useRef)(null);
   const textareaRef = (0, import_react.useRef)(null);
   const dragRef = (0, import_react.useRef)(null);
@@ -2142,6 +2149,7 @@ function WhaleSkydive(props) {
   const realtimeActiveRef = (0, import_react.useRef)(false);
   const realtimeSessionRef = (0, import_react.useRef)(null);
   const realtimeStopRef = (0, import_react.useRef)(null);
+  const realtimeToggleRef = (0, import_react.useRef)(null);
   const phaseRef = (0, import_react.useRef)(phase);
   const runningRef = (0, import_react.useRef)(running);
   const expandedRef = (0, import_react.useRef)(expanded);
@@ -2591,6 +2599,24 @@ function WhaleSkydive(props) {
     setVoiceSupported(Boolean(props.voice?.available));
   }, [props.voice]);
   (0, import_react.useEffect)(() => {
+    if (!showSettings) return void 0;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/skydive/realtime/status");
+        const data = await safeJson(response);
+        if (cancelled || !response.ok || !data.ok) return;
+        setGeminiStatus(data);
+        if (data.defaultModel || data.model) setGeminiModelDraft(data.defaultModel || data.model);
+        if (typeof data.voice === "string") setGeminiVoiceDraft(data.voice);
+      } catch {
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showSettings]);
+  (0, import_react.useEffect)(() => {
     function onResize() {
       if (!positionRef.current || !cardRef.current) return;
       const rect = cardRef.current.getBoundingClientRect();
@@ -3003,6 +3029,7 @@ function WhaleSkydive(props) {
       await startRealtime();
     }
   }
+  realtimeToggleRef.current = toggleRealtime;
   (0, import_react.useEffect)(() => {
     if (showPilot) void refreshPilotStats();
   }, [showPilot, refreshPilotStats]);
@@ -3469,7 +3496,28 @@ ${steps}
     say(reply, "working");
     return true;
   }, [hostError, say, setTaskActiveState, loadHistory]);
-  sendRef.current = sendCommand;
+  async function sendRealtimeTyped() {
+    const text = draftRef.current.trim();
+    if (!text) return;
+    if (!realtimeActiveRef.current) {
+      say("先点麦克风开启 Gemini 全双工，再打字给鲸鱼娘～", "idle");
+      return;
+    }
+    try {
+      const response = await fetch("/api/skydive/realtime/text", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: text.slice(0, 4e3) })
+      });
+      const data = await safeJson(response);
+      if (!response.ok || !data.ok) throw new Error(data.message || `发送失败（HTTP ${response.status}）`);
+      setDraft("");
+      if (textareaRef.current) textareaRef.current.style.height = "37px";
+    } catch (error) {
+      say(`全双工文字发送失败：${String(error?.message || error)}`, "error");
+    }
+  }
+  sendRef.current = sendRealtimeTyped;
   const toggleExpanded = (0, import_react.useCallback)(() => {
     setExpanded((v) => !v);
   }, []);
@@ -3578,6 +3626,35 @@ ${steps}
       return false;
     }
   }, [say]);
+  const saveGeminiConfig = (0, import_react.useCallback)(async () => {
+    setGeminiSaving(true);
+    setGeminiNotice("");
+    try {
+      const response = await fetch("/api/skydive/realtime/config", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          apiKey: geminiKeyDraft.trim(),
+          model: geminiModelDraft.trim(),
+          voice: geminiVoiceDraft.trim()
+        })
+      });
+      const data = await safeJson(response);
+      if (!response.ok || !data.ok) throw new Error(data.message || `Gemini 配置保存失败（HTTP ${response.status}）`);
+      setGeminiStatus(data.status || { configured: data.configured !== false, model: data.model, voice: data.voice });
+      setGeminiKeyDraft("");
+      if (typeof data.model === "string") setGeminiModelDraft(data.model);
+      if (typeof data.voice === "string") setGeminiVoiceDraft(data.voice);
+      setGeminiNotice(data.message || "Gemini 配置已保存。");
+      say(data.configured === false ? "Gemini 配置已保存，记得填写 API Key 才能开启全双工～" : "Gemini 配置已保存，点底部「全双工」就能开始～", "idle");
+    } catch (error) {
+      const message = String(error?.message || error);
+      setGeminiNotice(message);
+      say(`Gemini 配置保存失败：${message}`, "error");
+    } finally {
+      setGeminiSaving(false);
+    }
+  }, [geminiKeyDraft, geminiModelDraft, geminiVoiceDraft, say]);
   const clearAnnotations = (0, import_react.useCallback)(async (annotationId) => {
     const targeted = typeof annotationId === "string" && annotationId.length > 0;
     try {
@@ -3927,6 +4004,10 @@ ${steps}
   continuousStopRef.current = stopContinuous;
   const stopAllFromHotkey = (0, import_react.useCallback)(async () => {
     let acted = false;
+    if (realtimeActiveRef.current) {
+      await realtimeStopRef.current?.("user");
+      acted = true;
+    }
     if (continuousRef.current) {
       await continuousStopRef.current?.("user");
       acted = true;
@@ -3998,8 +4079,7 @@ ${steps}
       const fresh = delta > 0 ? events.slice(-delta) : [];
       lastRevision = revision;
       for (const type of fresh) {
-        if (type === "continuous") void continuousToggleRef.current?.();
-        else if (type === "single") void singleToggleRef.current?.();
+        if (type === "continuous" || type === "single") void realtimeToggleRef.current?.();
         else if (type === "stop") void stopHotkeyRef.current?.();
       }
     };
@@ -4019,8 +4099,7 @@ ${steps}
       }
       if (revision <= lastRevision) return;
       lastRevision = revision;
-      if (data.type === "continuous") void continuousToggleRef.current?.();
-      else if (data.type === "single") void singleToggleRef.current?.();
+      if (data.type === "continuous" || data.type === "single") void realtimeToggleRef.current?.();
       else if (data.type === "stop") void stopHotkeyRef.current?.();
     };
     async function pollHotkey() {
@@ -4209,7 +4288,7 @@ ${steps}
           "div",
           { className: "sd-head-actions" },
           h("span", { className: "sd-status" }, h("span", { className: "sd-status-dot" }), statusText),
-          h("button", {
+          false ? h("button", {
             type: "button",
             className: cx("sd-icon-btn", showPilot && "is-active"),
             "data-testid": "skydive-pilot-toggle",
@@ -4224,7 +4303,7 @@ ${steps}
               return next;
             }),
             onPointerDown: (e) => e.stopPropagation()
-          }, h(Icon, { name: "sparkle", size: 17 })),
+          }, h(Icon, { name: "sparkle", size: 17 })) : null,
           h("button", {
             type: "button",
             className: cx("sd-icon-btn", showHistory && "is-active"),
@@ -4321,15 +4400,80 @@ ${steps}
         { className: "sd-settings", "aria-label": "领航偏好设置", "data-testid": "skydive-settings" },
         h("div", { className: "sd-settings-title" }, "领航偏好", h("span")),
         h(
+          "div",
+          { className: "sd-gemini-config", "data-testid": "skydive-gemini-config" },
+          h("div", { className: "sd-settings-title" }, "Gemini Live 全双工", h("span")),
+          h(
+            "label",
+            { className: "sd-field-label" },
+            geminiStatus?.configured ? "Gemini API Key（已配置，留空保持不变）" : "Gemini API Key（必填）",
+            h("input", {
+              type: "password",
+              className: "sd-input",
+              "data-testid": "skydive-gemini-key",
+              value: geminiKeyDraft,
+              autoComplete: "off",
+              spellCheck: false,
+              placeholder: geminiStatus?.configured ? "已保存在本机，留空不修改" : "粘贴 Gemini API Key",
+              onChange: (e) => setGeminiKeyDraft(e.target.value)
+            })
+          ),
+          h(
+            "div",
+            { className: "sd-settings-grid" },
+            h(
+              "label",
+              { className: "sd-field-label" },
+              "Gemini 模型",
+              h("input", {
+                className: "sd-input",
+                "data-testid": "skydive-gemini-model",
+                value: geminiModelDraft,
+                placeholder: "gemini-3.8-live",
+                onChange: (e) => setGeminiModelDraft(e.target.value)
+              })
+            ),
+            h(
+              "label",
+              { className: "sd-field-label" },
+              "音色（可选）",
+              h("input", {
+                className: "sd-input",
+                "data-testid": "skydive-gemini-voice",
+                value: geminiVoiceDraft,
+                placeholder: "默认音色",
+                onChange: (e) => setGeminiVoiceDraft(e.target.value)
+              })
+            )
+          ),
+          h(
+            "div",
+            { className: "sd-settings-actions" },
+            h("button", {
+              type: "button",
+              className: "sd-primary",
+              "data-testid": "skydive-gemini-save",
+              disabled: geminiSaving,
+              onClick: () => void saveGeminiConfig()
+            }, geminiSaving ? "保存中…" : "保存 Gemini 配置")
+          ),
+          geminiNotice ? h("p", { className: "sd-settings-note", role: "status", "data-testid": "skydive-gemini-notice" }, geminiNotice) : null,
+          h(
+            "p",
+            { className: "sd-settings-note" },
+            "Key 只保存在本机 ~/.dsh/skydive/gemini.key（0600），不会回显到窗口或写入日志。保存后点底部「全双工」即可开始。"
+          )
+        ),
+        h(
           "details",
           { className: "sd-guide", "data-testid": "skydive-guide" },
           h("summary", null, "快速上手与自查（点开）"),
           h(
             "ol",
             null,
-            h("li", null, "先在 DSH 开启「自动电脑操作」，给常用 App 授权一次；原生指针与窗口高亮由 DSH 的「显示操作动画」提供。想提升操作速度可在下方关闭「显示操作动画」，静态指针与窗口边框仍保留。"),
-            h("li", null, "语音需要 DSH 官方「语音输入」就绪：点主输入框旁的官方麦克风登录 DeepSeek，或准备本地 SenseVoice。"),
-            h("li", null, "打字/语音发令后，运行中补充会自动转舵；持续跟航仅首句带完整提示词，之后只发识别原文。"),
+            h("li", null, "先在右上角设置里填写 Gemini API Key 并保存；原生指针与窗口高亮由 DSH 的「显示操作动画」提供。想提升操作速度可在下方关闭「显示操作动画」，静态指针与窗口边框仍保留。"),
+            h("li", null, "点底部「全双工」或麦克风即可开启 Gemini Live：持续听、看、说，随时打断；文字输入同样发送给全双工模型。"),
+            h("li", null, "简单界面动作由原生助手直接执行；复杂/多步任务由 dsh_computer_use 委托 DSH Computer Use，完成后通过 skydive_report 回注语音汇报。"),
             h("li", null, "随时接管：点预览、双击 Esc、红色停止键，或在全局任意位置按停止快捷键（默认 ⇧⌘.）。"),
             h("li", null, "隐私模式关闭看屏、预览与麦克风；最近发令只在本机保存用户文本、模式与时间，不保存截图或音频。"),
             h("li", null, "「快」模式让模型在同一轮 cua_run_code 里批量完成连续可预测动作、减少播报/标注回合；打开 App/网址、静音、调音量等简单指令由本机秒办通道直接执行，不经过模型或 DSH CUA。")
@@ -4590,7 +4734,7 @@ ${steps}
           h("button", { type: "button", onClick: () => setShowHistory(false) }, "收起")
         )
       ) : null,
-      showPilot ? h(
+      false ? h(
         "div",
         { className: "sd-pilot", "aria-label": "DeepSeek 快答（流式）", "data-testid": "skydive-pilot-panel" },
         h("div", { className: "sd-settings-title" }, "DeepSeek 快答 · 流式", h("span")),
@@ -4727,20 +4871,20 @@ ${steps}
         { className: "sd-composer", "data-testid": "skydive-composer" },
         h("button", {
           type: "button",
-          className: cx("sd-mic-btn", (listening || voiceTranscribing || continuous) && "is-listening", privacyMode && "is-disabled"),
+          className: cx("sd-mic-btn", realtimeActive && "is-listening", privacyMode && "is-disabled"),
           "data-testid": "skydive-mic",
           disabled: privacyMode,
-          "aria-label": privacyMode ? "隐私模式中，麦克风已关闭" : continuous ? "停止持续跟航" : listening ? "说完了，开始识别" : voiceTranscribing ? "鲸鱼娘正在识别语音" : "语音告诉鲸鱼娘",
-          title: privacyMode ? "隐私模式中：麦克风已关闭，先在底部关掉隐私模式" : continuous ? "持续跟航中：点一下结束（或按全局快捷键）" : voiceSupported ? listening ? "点一下结束录音并识别" : voiceTranscribing ? "鲸鱼娘正在识别…" : "点一下用麦克风说话（DSH 语音识别）" : "请先在插件页启用 DSH 官方「语音输入」",
-          onClick: () => void startVoice()
-        }, h(Icon, { name: listening || voiceTranscribing || continuous ? "wave" : "mic", size: 19 })),
+          "aria-label": privacyMode ? "隐私模式中，麦克风已关闭" : realtimeActive ? "停止全双工" : "开启 Gemini 全双工语音",
+          title: privacyMode ? "隐私模式中：麦克风已关闭，先在底部关掉隐私模式" : realtimeActive ? "停止 Gemini 全双工（随时可打断）" : "开启 Gemini Live 全双工：持续听、看、说",
+          onClick: () => void toggleRealtime()
+        }, h(Icon, { name: realtimeActive ? "wave" : "mic", size: 19 })),
         h("textarea", {
           ref: textareaRef,
           "data-testid": "skydive-input",
           value: draft,
           rows: 1,
           maxLength: 4e3,
-          placeholder: privacyMode ? "隐私模式中：只听你打字发令…（Enter 发送）" : active ? "补充一句，鲸鱼娘立刻转舵…（Enter 发送）" : "告诉鲸鱼娘要做什么…（Enter 发令，Shift+Enter 换行）",
+          placeholder: privacyMode ? "隐私模式中：看屏和麦克风已关闭" : realtimeActive ? "给全双工的鲸鱼娘打字（Enter 发送）…" : "先点麦克风开启全双工，或直接打字…（Enter）",
           onChange: onComposerInput,
           onKeyDown: onComposerKeyDown,
           "aria-label": "给鲸鱼娘的指令"
@@ -4804,14 +4948,6 @@ ${steps}
         }, realtimeActive ? "停止全双工" : "全双工"),
         h("button", {
           type: "button",
-          className: cx("sd-chip", "sd-continuous-chip", continuous && "is-on is-continuous"),
-          "data-testid": "skydive-continuous-toggle",
-          disabled: !host || privacyMode,
-          title: privacyMode ? "隐私模式中：持续跟航和麦克风已关闭" : continuous ? `停止持续跟航（全局快捷键 ${formatHotkeyCombo(host?.settings?.hotkeyContinuous || DEFAULT_HOTKEYS.continuous)}）` : `开启持续跟航：自动分段收音，每句自动发令/转舵（全局快捷键 ${formatHotkeyCombo(host?.settings?.hotkeyContinuous || DEFAULT_HOTKEYS.continuous)}）`,
-          onClick: () => void toggleContinuous()
-        }, continuous ? "停止跟航" : "持续跟航"),
-        h("button", {
-          type: "button",
           className: "sd-chip is-danger",
           disabled: !active,
           "data-testid": "skydive-takeover",
@@ -4826,7 +4962,7 @@ ${steps}
           title: "移除鲸鱼娘在预览上的标注",
           onClick: () => void clearAnnotations()
         }, "清标注"),
-        h("span", { className: "sd-kbd" }, `⌃Space 开合 · ${formatHotkeyCombo(host?.settings?.hotkeyContinuous || DEFAULT_HOTKEYS.continuous)} 持续跟航 · ${formatHotkeyCombo(host?.settings?.hotkeyStop || DEFAULT_HOTKEYS.stop)} 停止`)
+        h("span", { className: "sd-kbd" }, `⌃Space 开合 · ${formatHotkeyCombo(host?.settings?.hotkeyContinuous || DEFAULT_HOTKEYS.continuous)} 全双工 · ${formatHotkeyCombo(host?.settings?.hotkeyStop || DEFAULT_HOTKEYS.stop)} 停止`)
       ),
       hostError ? h("div", { className: "sd-errorbar" }, `鲸鱼娘领航后端未连接：${hostError}`) : null
     ) : h(
