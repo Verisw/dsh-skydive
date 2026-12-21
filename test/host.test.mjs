@@ -521,7 +521,7 @@ test('tools register, expose JSON schemas and execute against the shared store',
   const tools = fakeTools()
   const runtime = makeRuntime()
   const dispose = registerTools(tools, runtime, { info() {} })
-  assert.deepEqual([...tools.map.keys()].sort(), ['skydive_annotate', 'skydive_clear', 'skydive_say'])
+  assert.deepEqual([...tools.map.keys()].sort(), ['skydive_annotate', 'skydive_clear', 'skydive_report', 'skydive_say'])
   for (const tool of tools.map.values()) {
     assert.equal(typeof tool.description, 'string')
     assert.ok(tool.description.length > 20)
@@ -542,6 +542,17 @@ test('tools register, expose JSON schemas and execute against the shared store',
   assert.equal(said.ok, true)
   assert.equal(runtime.store.snapshot().whale.text, '找到啦～')
   assert.equal(runtime.store.snapshot().whale.mood, 'done')
+
+  const reports = []
+  runtime.onTaskReport = async report => { reports.push(report); return { ok: true } }
+  const reportTool = tools.map.get('skydive_report')
+  const reported = await reportTool.execute({ taskId: 'task-1', ok: true, summary: '已在 B 站打开播放量最高的视频。' }, {})
+  assert.equal(reported.ok, true)
+  assert.match(reported.result, /回注/)
+  assert.deepEqual(reports, [{ taskId: 'task-1', ok: true, summary: '已在 B 站打开播放量最高的视频。' }])
+  runtime.onTaskReport = null
+  const offline = await reportTool.execute({ summary: '任务完成' }, {})
+  assert.match(offline.result, /当前没有进行中的全双工会话/)
 
   const clear = tools.map.get('skydive_clear')
   const cleared = await clear.execute({}, {})

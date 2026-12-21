@@ -3,8 +3,9 @@ import { createSkydiveRuntime, registerCommandRoutes, registerRealtimeRoutes, re
 import { createHotkeyService } from './lib/hotkey.js'
 import { createDeepSeekStreamService } from './lib/deepseek-stream.js'
 import { createDshDelegate, createGeminiLiveService, readGeminiApiKey } from './lib/gemini-live.js'
+import { createDesktopObserver } from './lib/desktop-observer.js'
 import { parseQuickAction, runQuickAction } from './lib/quick-actions.js'
-import { executeDesktopAction } from './lib/native-input.js'
+import { accessibilityTree, executeDesktopAction, frontmostState } from './lib/native-input.js'
 import { recognizeImageBuffer } from './lib/ocr.js'
 import { resolveDshHome } from './lib/state.js'
 
@@ -70,14 +71,22 @@ export function apply(ctx, _config = {}) {
         quickParser: parseQuickAction,
         quickRunner: runQuickAction,
         desktopRunner: executeDesktopAction,
+        observer: createDesktopObserver({
+          capture: runtime.capture,
+          recognizeImage: recognizeImageBuffer,
+          getFrontmostState: frontmostState,
+          getAccessibilityTree: accessibilityTree,
+        }),
         addAnnotation: args => runtime.store.addAnnotation(args),
         delegate: createDshDelegate(() => scope.agents, {
           onRecord: record => runtime.store.recordCommand?.(record),
         }),
         logger: ctx.logger,
       })
+      runtime.onTaskReport = report => geminiLive.notifyDshReport(report)
       const disposeRoutes = registerRealtimeRoutes(scope.webServer, geminiLive, ctx.logger)
       return () => {
+        if (runtime.onTaskReport) runtime.onTaskReport = null
         try { geminiLive.stop('plugin-dispose') } catch { /* ignore */ }
         disposeRoutes()
       }

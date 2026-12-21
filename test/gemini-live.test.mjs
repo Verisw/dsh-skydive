@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildGeminiSetupMessage, createDshDelegate, createGeminiLiveService,
-  GEMINI_LIVE_DEFAULT_MODEL, GEMINI_TOOL_DECLARATIONS, validateRealtimeDesktopAction,
+  GEMINI_LIVE_DEFAULT_MODEL, GEMINI_TOOL_DECLARATIONS, parseHumanNumber, rankValueItems, validateRealtimeDesktopAction,
 } from '../lib/gemini-live.js'
 
 const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms))
@@ -45,6 +45,13 @@ function makeService(overrides = {}) {
     desktopRunner: async action => { actions.push(action); return { ok: true, message: '动作完成' } },
     quickParser: utterance => utterance === '静音' ? { kind: 'mute' } : null,
     quickRunner: async action => { quickActions.push(action); return { ok: true, message: '已静音' } },
+    observer: async ({ includeOcr, includeAx, maxOcrLines } = {}) => ({
+      ok: true, observationId: 'obs-test', capturedAt: 111, elapsedMs: 7,
+      front: { appName: 'Google Chrome', bundleId: 'com.google.Chrome', windowTitle: '哔哩哔哩排行榜', focusedRole: 'AXGroup', focusedTitle: '', window: { x: 0, y: 0, width: 1920, height: 1080 } },
+      ax: includeAx === false ? null : { ok: true, count: 1, total: 1, truncated: false, items: [{ id: 'E1', role: 'AXButton', title: '播放', description: '', identifier: '', x: 10, y: 20, width: 80, height: 30, enabled: true }] },
+      ocr: includeOcr === false ? null : { width: 1920, height: 1080, count: 1, totalLines: 1, truncated: false, items: [{ id: 'O1', text: '657.2万', x: 20, y: 30, width: 60, height: 16 }], text: '657.2万' },
+      options: { includeOcr, includeAx, maxOcrLines },
+    }),
     addAnnotation: async args => { const annotation = { id: `sd-${annotations.length + 1}`, ...args }; annotations.push(annotation); return annotation },
     delegate: async opts => { delegates.push(opts); return { ok: true, taskId: 'task-1', message: '已交给 DSH Computer Use 执行' } },
     ...overrides,
@@ -195,6 +202,8 @@ test('DSH Computer Use delegate queues or steers the active DSH Agent with offic
   const queued = await delegate({ sessionId: 'session-1', task: '打开设置并截图', mode: 'queue' })
   assert.equal(queued.ok, true)
   assert.ok(queued.taskId)
+  assert.match(calls[0].message.content[0].text, /skydive_report/)
+  assert.ok(calls[0].message.content[0].text.includes(queued.taskId))
   assert.equal(calls[0].mode, 'followup')
   assert.match(calls[0].message.content[0].text, /DSH 官方 Computer Use/)
   assert.match(calls[0].message.content[0].text, /cua_run_code \/ cua/)
@@ -211,4 +220,95 @@ test('DSH Computer Use delegate queues or steers the active DSH Agent with offic
   const empty = await delegate({ sessionId: 'session-1', task: '' })
   assert.equal(empty.ok, false)
   assert.equal(empty.code, 'empty-task')
+})
+
+test('parseHumanNumber and rankValueItems compare Chinese/English units deterministically', () => {
+  assert.equal(parseHumanNumber('657.2万'), 6572000)
+  assert.equal(parseHumanNumber('735.4万次播放'), 7354000)
+  assert.equal(parseHumanNumber('1.2亿'), 120000000)
+  assert.equal(parseHumanNumber('12.3k'), 12300)
+  assert.equal(parseHumanNumber('1,234'), 1234)
+  assert.equal(parseHumanNumber('4.5M'), 4500000)
+  assert.equal(parseHumanNumber('2.1w'), 21000)
+  assert.equal(parseHumanNumber('暂无数据'), null)
+  const ranked = rankValueItems([
+    { id: 'O1', label: '你看我像啥', valueText: '657.2万' },
+    { id: 'O2', label: '雨爱，但是冻雨', valueText: '735.4万' },
+    { id: 'O3', label: '推广', valueText: '1.2亿' },
+    { id: 'O4', label: 'bad', valueText: '--' },
+  ], 'desc')
+  assert.equal(ranked.ok, true)
+  assert.equal(ranked.winner.id, 'O3')
+  assert.deepEqual(ranked.sorted.map(item => item.id), ['O3', 'O2', 'O1'])
+  assert.deepEqual(ranked.invalid.map(item => item.id), ['O4'])
+  const asc = rankValueItems([{ id: 'a', valueText: '2万' }, { id: 'b', valueText: '3000' }], 'asc')
+  assert.equal(asc.winner.id, 'b')
+})
+
+test('Gemini Live observe, rank and desktop batch tools reduce round trips and numeric reasoning', async () => {
+  FakeWebSocket.instances = []
+  const { service, events, actions } = makeService()
+  service.start({ sessionId: 'session-obs', withScreen: false, greet: false })
+  const ws = FakeWebSocket.instances[0]
+  ws.open(); ws.message({ setupComplete: {} }); await tick()
+  ws.message({ toolCall: { functionCalls: [
+    { id: 'o1', name: 'skydive_observe', args: { includeOcr: true, includeAx: true, maxOcrLines: 50 } },
+    { id: 'r1', name: 'skydive_rank_items', args: { items: [{ id: 'O1', label: '你看我像啥', valueText: '657.2万' }, { id: 'O2', label: '雨爱，但是冻雨', valueText: '735.4万' }], order: 'desc' } },
+    { id: 'b1', name: 'skydive_desktop_batch', args: { gapMs: 0, actions: [{ kind: 'click', x: 10, y: 20 }, { kind: 'press', title: '任务按钮' }, { kind: 'type', text: '完成-42' }] } },
+  ] } })
+  await tick(20)
+  const responses = ws.sent.find(item => item.toolResponse).toolResponse.functionResponses
+  const byId = Object.fromEntries(responses.map(item => [item.id, item.response]))
+  assert.equal(byId.o1.ok, true)
+  assert.equal(byId.o1.front.appName, 'Google Chrome')
+  assert.equal(byId.o1.ax.items[0].id, 'E1')
+  assert.equal(byId.o1.ocr.items[0].id, 'O1')
+  assert.deepEqual(byId.o1.summary, { axCount: 1, ocrCount: 1 })
+  assert.equal(byId.r1.ok, true)
+  assert.equal(byId.r1.winner.id, 'O2')
+  assert.equal(byId.r1.winner.value, 7354000)
+  assert.deepEqual(byId.b1.results.map(item => item.ok), [true, true, true])
+  assert.equal(byId.b1.completed, 3)
+  assert.deepEqual(actions, [{ kind: 'click', x: 10, y: 20 }, { kind: 'press', title: '任务按钮' }, { kind: 'type', text: '完成-42' }])
+  assert.equal(events.filter(item => item.type === 'desktop-action').length, 3)
+  assert.equal(events.some(item => item.type === 'observation' && item.ok), true)
+  assert.equal(events.some(item => item.type === 'rank-items' && item.winner.id === 'O2'), true)
+  assert.equal(service.notifyDshReport({ taskId: 'task-42', ok: true, summary: '已在 B 站打开播放量最高的视频。' }).ok, true)
+  const reportMessage = ws.sent.at(-1)
+  assert.equal(reportMessage.clientContent.turns[0].role, 'user')
+  assert.match(reportMessage.clientContent.turns[0].parts[0].text, /task-42/)
+  assert.match(reportMessage.clientContent.turns[0].parts[0].text, /播放量最高/)
+  assert.equal(events.some(item => item.type === 'dsh-report' && item.taskId === 'task-42'), true)
+  service.stop()
+})
+
+test('desktop batch validates all actions before starting and stops at the first execution failure', async () => {
+  FakeWebSocket.instances = []
+  let calls = 0
+  const { service, events } = makeService({
+    desktopRunner: async action => {
+      calls += 1
+      if (action.kind === 'type') return { ok: false, code: 'type-failed', message: '输入失败' }
+      return { ok: true, message: '完成' }
+    },
+  })
+  service.start({ sessionId: 'batch-fail', withScreen: false, greet: false })
+  const ws = FakeWebSocket.instances[0]
+  ws.open(); ws.message({ setupComplete: {} }); await tick()
+  ws.message({ toolCall: { functionCalls: [{ id: 'v1', name: 'skydive_desktop_batch', args: { gapMs: 0, actions: [{ kind: 'click', x: 1, y: 2 }, { kind: 'click' }] } }] } })
+  await tick(10)
+  assert.equal(calls, 0, 'invalid batch must not execute any action')
+  let response = ws.sent.at(-1).toolResponse.functionResponses[0].response
+  assert.equal(response.ok, false)
+  assert.match(response.message, /第 2 步/)
+  ws.message({ toolCall: { functionCalls: [{ id: 'f1', name: 'skydive_desktop_batch', args: { gapMs: 0, actions: [{ kind: 'click', x: 1, y: 2 }, { kind: 'type', text: 'x' }, { kind: 'click', x: 3, y: 4 }] } }] } })
+  await tick(10)
+  assert.equal(calls, 2, 'third action must not run after the second fails')
+  response = ws.sent.at(-1).toolResponse.functionResponses[0].response
+  assert.equal(response.ok, false)
+  assert.equal(response.failedAt, 2)
+  assert.equal(response.completed, 1)
+  assert.equal(response.results.length, 2)
+  assert.ok(events.filter(item => item.type === 'desktop-action').length >= 2)
+  service.stop()
 })

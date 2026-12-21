@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Verisw/dsh-skydive?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-%3E%3D0.3.0--rc.2-4f7cff?style=flat-square)](https://github.com/Verisw/dsh-skydive)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-2b2f44?style=flat-square)](#兼容性与限制)
-[![Tests](https://img.shields.io/badge/tests-82%20unit%20%2B%2033%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
+[![Tests](https://img.shields.io/badge/tests-87%20unit%20%2B%2033%20UI-brightgreen?style=flat-square)](docs/TESTING.md)
 
 **[English](README.en.md) · [最新版本](https://github.com/Verisw/dsh-skydive/releases/latest) · [测试记录](docs/TESTING.md) · [素材说明](docs/ASSETS.md)**
 
@@ -92,6 +92,7 @@ npm run build
 | **唯一标签直通与预热** | 「点击/点一下/按下 X [两次]」在当前 AX/OCR 中唯一匹配且非敏感标签时，宿主直接 AXPress 或点击中心，零模型、零 token；标签歧义、找不到或命中发送/删除/支付等风险词时自动回退快引擎。语音转写期间并行预采集屏幕 + OCR 并预热 AX 状态卡（`POST /api/skydive/pilot/prewarm`）。 |
 | **语义目标引用与阶段计时** | 状态卡控件带 E1/E2… 编号，模型可用 `skydive_desktop_action.targetId` 执行 press/click/scroll，由宿主解析为当前观察到的最新控件；每轮动作后刷新 AX 状态卡和编号。动作结果返回 `timings{captureMs,stateMs,modelMs,actionMs,totalMs}`，遥测累计 `fastPathHits` 与 `capture.prewarms`。 |
 | **Gemini Live 全双工** | HUD 点「全双工」后持续上行 16 kHz PCM、下行 24 kHz 原生语音；host 约 1 fps 推送最新 JPEG 屏幕帧，支持自动打断（`interrupted` 立即清空未播音频）、实时输入/输出转写与原生工具调用。工具包括 `skydive_desktop_action`（直接原生操作）、`skydive_local_action`（本机秒办）、`skydive_annotate`（HUD 标注）和 `dsh_computer_use`（把复杂/多步委托交给当前 DSH Agent，使用 DSH 官方 Computer Use 执行）。全双工与单次语音/持续跟航互斥；隐私模式立即停麦停屏。 |
+| **结构化观察与确定性提速** | 新增 `skydive_observe`（一次返回前台 App/窗口 + E# AX 控件 + O# OCR 行与像素坐标）、`skydive_rank_items`（宿主解析 `657.2万/735.4万/1.2亿/12.3k/1,234` 等并确定性排序，返回 winner）、`skydive_desktop_batch`（先整体校验、再顺序执行最多 8 步原生动作，失败即停）。DSH 侧新增 `skydive_report`，Computer Use 完成/失败后把结果回注 Gemini 全双工会话，让鲸鱼娘主动语音汇报。 |
 | **效果优先** | 默认每轮保留完整截图；动作轮输出上限 1024 tokens，默认最多 6 轮（上限 8）、单任务预算 32000 tokens；同轮重复桌面动作自动去重；对话记忆保留最近 8 轮（≤16 条、每条 ≤1200 字符），HUD 显示「记忆 N 条」并可一键清空。 |
 | **复杂任务自动交接** | 当快引擎达到预算或轮次上限、出现 `max-tokens`/不支持动作/AX 失败，或模型明确表示需要完整桌面领航时：面板显示「交给 DSH 执行」，语音模式自动把**原始任务 + 快引擎已执行步骤 + 完整领航提示词**发回当前 DSH 会话继续（运行中 `steer`、空闲 `queue`），避免重复已完成步骤。它继续使用 DSH 的完整 Computer Use 权限、审计与多轮规划。 |
 | **隐私模式** | 一键停止看屏、清空预览、停录音/持续跟航、中止转写并释放麦克风；锁定相关按钮与语音热键。退出隐私模式后看屏与麦克风保持关闭，需手动重新开启。 |
@@ -149,7 +150,7 @@ npm run test:ui                      # 无头 Chrome UI 夹具检查
 npm run verify                       # build + unit + package hygiene + UI fixture
 ```
 
-当前基线：**82 项单元/契约测试**（默认 81 pass + 1 skipped，live capture 全过）、**33 项无头 UI 检查**；包含真实 DeepSeek 端到端任务验收记录（见 [docs/TESTING.md](docs/TESTING.md)）。原生输入助手还有可选的 `npm run test:native-live` 真机探针（会短暂打开自动关闭的测试窗口）。
+当前基线：**87 项单元/契约测试**（默认 86 pass + 1 skipped，live capture 全过）、**33 项无头 UI 检查**；包含真实 DeepSeek 端到端任务验收记录（见 [docs/TESTING.md](docs/TESTING.md)）。原生输入助手还有可选的 `npm run test:native-live` 真机探针（会短暂打开自动关闭的测试窗口）。
 
 <details>
 <summary>项目结构（简）</summary>
@@ -159,6 +160,7 @@ index.js / lib/host.js        Host 入口、路由、工具注册、状态与会
 src/client.jsx → client.js    HUD、角色、录音/VAD、快答/语音状态机
 lib/deepseek-stream.js        DeepSeek 流式快答、看屏动作循环、记忆与交接
 lib/gemini-live.js            Gemini Live 全双工适配层与工具执行
+lib/desktop-observer.js       结构化桌面观察（前台/AX/OCR 一次返回）
 lib/quick-actions.js          本机秒办白名单
 lib/native-input.js           原生输入/AX/状态卡助手桥接
 native/*.swift                macOS 抓帧、Carbon 热键、输入/OCR 助手源码
